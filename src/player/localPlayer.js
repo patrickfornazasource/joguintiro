@@ -3,7 +3,7 @@
 // Sem Three.js e sem DOM: testável no Node (a câmera é atualizada em main.js).
 import { PLAYER, VIEW, MOVE, CHARGE, WEAPONS } from '../../shared/constants.js';
 import { createCharge, updateCharge, refillCharge } from '../../shared/combat/charge.js';
-import { createWeapon, stepWeapon, fireWeapon, fireDischarge, stepBurst, burstActive, cancelBurst, aimDir } from '../../shared/combat/weapons.js';
+import { createWeapon, stepWeapon, fireWeapon, fireDischarge, stepBurst, burstActive, cancelBurst, aimDir, weaponCost } from '../../shared/combat/weapons.js';
 import { createPlayer, stepPlayer, emptyInput } from '../../shared/physics/player.js';
 import { createStepSmoother } from '../core/stepSmoothing.js';
 import { rightOf } from '../../shared/physics/move.js';
@@ -164,7 +164,7 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
   let outOfMap = 0; // vezes que saiu do mapa e voltou (rede de segurança)
   let player = createPlayer(spawn, move);
   const charge = createCharge(chargeCfg); // Carga Cinética (F2-01): começa cheia
-  const weapon = createWeapon('rifle'); // Rifle Cinético (F2-02)
+  const weapon = createWeapon('rifle'); // Rifle Cinético (F2-02); tecla 2 = Spray (F2-06, provisório)
   let lastShot = null; // resultado do último tiro (painel F3)
   let lastDischarge = null; // resultado da última Descarga (painel F3)
   let prev = { ...player.pos };
@@ -298,10 +298,15 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
       // deste passo. Segurar o botão começa outra rajada quando a espera acaba. Sem Carga, só o
       // aperto avisa (evento dryFire), para não repetir o aviso a cada passo.
       stepWeapon(weapon, dt);
+      // Só para testar o Spray (F2-06): tecla 2 = Spray, tecla 1 = volta ao Rifle. A troca
+      // completa (tempo de troca, roda do mouse etc.) é da F2-08. A espera entre disparos continua;
+      // trocar no meio da rajada a corta (stepBurst confere a arma).
+      if (keys.pressed('weapon2')) weapon.id = 'spray';
+      else if (keys.pressed('weapon1')) weapon.id = 'rifle';
       const shooter = { player, charge, weapon };
       for (const s of stepBurst(shooter, this.aim(), { map, targets }, weaponsCfg, move)) lastShot = s;
       const wantsFire = keys.isDown('fire');
-      if (wantsFire && weapon.cooldown <= 1e-9 && !burstActive(weapon) && (keys.pressed('fire') || charge.value + 1e-9 >= weaponsCfg.RIFLE_BURST_COST)) {
+      if (wantsFire && weapon.cooldown <= 1e-9 && !burstActive(weapon) && (keys.pressed('fire') || charge.value + 1e-9 >= weaponCost(weapon.id, weaponsCfg))) {
         const shot = fireWeapon(shooter, this.aim(), { map, targets }, weaponsCfg, move);
         if (shot.fired) lastShot = shot;
       }
