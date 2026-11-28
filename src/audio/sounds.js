@@ -1,5 +1,5 @@
 // Sons sintetizados (F2-11): gerados na hora pelo navegador (Web Audio), sem arquivos.
-// Tiro, acerto, pulo, deslize e plataforma de salto. Só som: os números daqui não são
+// Tiro, acerto, pulo, deslize, plataforma de salto e a Lata (lançar e explodir). Só som: os números daqui não são
 // balanceamento (volume, notas e durações), por isso ficam neste arquivo.
 // O navegador só deixa tocar som depois de um clique da pessoa: unlock() é chamado no primeiro clique.
 
@@ -25,6 +25,10 @@ const SOUND = {
   slide: { time: 0.35, gain: 0.3, noiseFreq: 700 },
   // Plataforma de salto: subida longa e brilhante.
   pad: { wave: 'triangle', from: 140, to: 1100, time: 0.4, gain: 0.35 },
+  // Lata lançada: um "fuup" curto que sobe, com um sopro de ar.
+  canThrow: { wave: 'triangle', from: 260, to: 620, time: 0.12, gain: 0.25, noise: 0.1, noiseGain: 0.15, noiseFreq: 1200 },
+  // Explosão da Lata: estrondo grave que cai, com chiado longo.
+  explosion: { wave: 'sawtooth', from: 120, to: 30, time: 0.5, gain: 0.55, noise: 0.6, noiseGain: 0.5, noiseFreq: 400 },
 };
 
 /** Duração do chiado guardado (s). Cada som usa um pedaço dele. */
@@ -49,8 +53,12 @@ export function soundsForEvent(e) {
       return e.hits > 0
         ? [['shot', { weapon: 'discharge' }], ['hit', { head: false, killed: false }]]
         : [['shot', { weapon: 'discharge' }]];
+    case 'canThrow':
+      return [['canThrow', {}]];
     case 'explosion':
-      return e.hits > 0 ? [['hit', { head: false, killed: e.kills > 0 }]] : [];
+      return e.hits > 0
+        ? [['explosion', {}], ['hit', { head: false, killed: e.kills > 0 }]]
+        : [['explosion', {}]];
     case 'jump':
     case 'doubleJump':
     case 'wallJump':
@@ -186,6 +194,18 @@ export function createSounds({ createContext = defaultContext, storage = null, v
     },
     pad() {
       if (ready()) tone(SOUND.pad);
+    },
+    canThrow() {
+      if (!ready()) return;
+      const s = SOUND.canThrow;
+      tone(s);
+      noise({ time: s.noise, gain: s.noiseGain, freq: s.noiseFreq });
+    },
+    explosion() {
+      if (!ready()) return;
+      const s = SOUND.explosion;
+      tone(s);
+      noise({ time: s.noise, gain: s.noiseGain, freq: s.noiseFreq, filter: 'lowpass' });
     },
 
     /** Toca o(s) som(ns) de um acontecimento do jogo (veja soundsForEvent). */

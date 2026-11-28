@@ -50,7 +50,7 @@ function spied() {
   const sounds = createSounds({ createContext: () => ctx });
   assert.equal(sounds.unlock(), true);
   const calls = [];
-  for (const name of ['shot', 'hit', 'jump', 'slide', 'pad']) sounds[name] = (detail) => calls.push([name, detail]);
+  for (const name of ['shot', 'hit', 'jump', 'slide', 'pad', 'canThrow', 'explosion']) sounds[name] = (detail) => calls.push([name, detail]);
   return { sounds, calls, log };
 }
 
@@ -64,8 +64,10 @@ test('mapa de acontecimentos: cada um chama a função de som certa', () => {
       [['shot', { weapon: 'sniper' }], ['hit', { head: true, killed: true }]]],
     [{ type: 'discharge', hits: 0 }, [['shot', { weapon: 'discharge' }]]],
     [{ type: 'discharge', hits: 2 }, [['shot', { weapon: 'discharge' }], ['hit', { head: false, killed: false }]]],
-    [{ type: 'explosion', hits: 1, kills: 1 }, [['hit', { head: false, killed: true }]]],
-    [{ type: 'explosion', hits: 0, kills: 0 }, []],
+    [{ type: 'canThrow', weapon: 'can' }, [['canThrow', {}]]],
+    [{ type: 'explosion', hits: 1, kills: 1 }, [['explosion', {}], ['hit', { head: false, killed: true }]]],
+    [{ type: 'explosion', hits: 2, kills: 0 }, [['explosion', {}], ['hit', { head: false, killed: false }]]],
+    [{ type: 'explosion', hits: 0, kills: 0 }, [['explosion', {}]]],
     [{ type: 'jump' }, [['jump', {}]]],
     [{ type: 'doubleJump' }, [['jump', {}]]],
     [{ type: 'wallJump' }, [['jump', {}]]],
@@ -107,6 +109,8 @@ test('cada som monta e toca nós de áudio (sem erro)', () => {
     ['jump', {}, 1, 0],
     ['slide', {}, 0, 1],
     ['pad', {}, 1, 0],
+    ['canThrow', {}, 1, 1],
+    ['explosion', {}, 1, 1],
   ]) {
     const { ctx, log } = fakeContext();
     const sounds = createSounds({ createContext: () => ctx });
