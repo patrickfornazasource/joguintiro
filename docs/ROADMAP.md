@@ -73,7 +73,7 @@ Objetivo: correr, pular, deslizar e correr na parede precisa ser gostoso **antes
 - [x] **[F2-02](tarefas/F2-02.md)** Rifle Cinético. Tiro instantâneo (raycast), custo de Carga, dano escala com velocidade, coice.
 - [ ] **[F2-02b](tarefas/F2-02b.md)** Rifle em rajada de 3. Um clique dá 3 tiros rápidos; custo da rajada, espera entre rajadas (decisão do dono em 28/11).
 - [ ] **[F2-03](tarefas/F2-03.md)** Descarga (disparo alternativo). Gasta toda a Carga, impulso proporcional, dano em cone.
-- [ ] **[F2-04](tarefas/F2-04.md)** HUD de combate. Barra de Carga dividida em "tiros disponíveis", vida, "dano do próximo tiro", marcador de acerto.
+- [x] **[F2-04](tarefas/F2-04.md)** HUD de combate. Barra de Carga dividida em "tiros disponíveis", vida, "dano do próximo tiro", marcador de acerto.
 - [x] **[F2-05](tarefas/F2-05.md)** Alvos treináveis (bots offline). Bonecos que andam e pulam para treinar sozinho.
 - [ ] **[F2-06](tarefas/F2-06.md)** Spray (escopeta).
 - [ ] **[F2-07](tarefas/F2-07.md)** Lata (projétil explosivo). Projétil com física, explosão com dano em área e empurrão.

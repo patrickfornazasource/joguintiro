@@ -150,6 +150,12 @@ export const WEAPON_TUNING_GROUPS = Object.freeze([
       ['HEADSHOT_MULT', 'Acerto na cabeça: dano', 'vezes', NUM],
     ],
   },
+  {
+    name: 'Descarga',
+    items: [
+      ['DISCHARGE_MIN_CHARGE', 'Descarga: Carga mínima (marca na barra)', 'pontos de Carga', NUM],
+    ],
+  },
 ]);
 
 /** Grupo dos alvos de treino (F2-05). Toda chave de TARGETS aparece aqui (um teste confere). */
