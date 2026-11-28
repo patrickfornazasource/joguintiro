@@ -333,9 +333,7 @@ export const WEAPONS = Object.freeze({
   CAN_FIRE_INTERVAL: 0.9,
   /** Troca de arma (F2-08): tempo da troca, em que a arma nova ainda não atira (s). Sugestão da ficha. Provisório. */
   WEAPON_SWITCH_TIME: 0.2,
-  /** Sniper de Carga (F2-13): tempo segurando o botão para o tiro sair (s). Soltar antes cancela sem gastar Carga. Decisão do dono em 28/11. Provisório. */
-  SNIPER_CHARGE_TIME: 0.8,
-  /** Sniper: velocidade horizontal mínima de quem atira para o tiro matar na hora (m/s). Decisão do dono em 28/11 ("21 ms", assumido m/s). */
+  /** Sniper de Carga (F2-13): o tiro sai na hora ao clicar, sem tempo de carga (decisão do dono depois do teste da F2). Velocidade horizontal mínima de quem atira para o tiro matar na hora (m/s). Decisão do dono em 28/11 ("21 ms", assumido m/s). */
   SNIPER_HITKILL_SPEED: 21,
   /** Sniper: dano abaixo da velocidade-limite (pontos de vida), sem o multiplicador de velocidade. Decisão do dono em 28/11. Provisório. */
   SNIPER_DAMAGE: 10,

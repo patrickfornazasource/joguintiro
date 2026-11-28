@@ -8,7 +8,7 @@
 // Coice do Rifle: só a parte HORIZONTAL (WEAPONS.RECOIL_VERTICAL_SCALE = 0).
 // F2-03: Descarga (botão direito) e o teto de 20 m/s para cima em todo impulso de arma
 // (decisão do dono em 28/11, applyWeaponImpulse). F2-07: Lata (fireCan, stepCans). F2-08: troca de
-// arma (switchWeapon, selectSlot, cycleWeapon). F2-13: Sniper de Carga (stepSniper, fireSniper).
+// arma (switchWeapon, selectSlot, cycleWeapon). F2-13: Sniper de Carga (fireSniper).
 import { WEAPONS, MOVE, PLAYER } from '../constants.js';
 import { spendCharge } from './charge.js';
 import { castRay } from './hitscan.js';
@@ -73,7 +73,7 @@ export const WEAPON_NAMES = Object.freeze({ rifle: 'Rifle', spray: 'Spray', can:
  * Spray (F2-06; repetível: mesma semente e mesmos disparos = mesmos bagos).
  */
 export function createWeapon(id = 'rifle', seed = 1) {
-  return { id, cooldown: 0, switchTimer: 0, burst: { left: 0, timer: 0, weaponId: null }, seed: seed >>> 0, hold: 0 };
+  return { id, cooldown: 0, switchTimer: 0, burst: { left: 0, timer: 0, weaponId: null }, seed: seed >>> 0 };
 }
 
 /** Avança os relógios da arma um passo. */
@@ -97,7 +97,6 @@ export function switching(weapon) {
 export function switchWeapon(weapon, id, cfg = WEAPONS, available = AVAILABLE_WEAPONS) {
   if (!available.includes(id) || weapon.id === id) return false;
   cancelBurst(weapon);
-  weapon.hold = 0; // trocar de arma solta a carga da Sniper (F2-13), sem gastar
   weapon.id = id;
   weapon.switchTimer = Math.max(0, cfg.WEAPON_SWITCH_TIME);
   return true;
@@ -487,29 +486,20 @@ export function sniperDamage(speed, part, health, cfg = WEAPONS) {
   return { damage: cfg.SNIPER_DAMAGE * (part === 'head' ? cfg.SNIPER_HEADSHOT_MULT : 1), hitkill: false };
 }
 
-/** Progresso da carga do tiro da Sniper (0 a 1) para o HUD: tempo segurado / SNIPER_CHARGE_TIME. */
-export function sniperChargeProgress(weapon, cfg = WEAPONS) {
-  if (weapon.id !== 'sniper') return 0;
-  if (!(cfg.SNIPER_CHARGE_TIME > 0)) return 1;
-  return Math.max(0, Math.min(1, (weapon.hold ?? 0) / cfg.SNIPER_CHARGE_TIME));
-}
-
 /**
- * Sniper de Carga (F2-13, GDD Pilar 1): um tiro de raio (hitscan), alcance SNIPER_RANGE. Só sai
- * com o botão segurado por pelo menos SNIPER_CHARGE_TIME (`held`, s); com menos, é cancelado e
- * não gasta Carga (motivo 'notCharged'). Custa SNIPER_COST, cobrado só quando o tiro sai; um a cada
+ * Sniper de Carga (F2-13, GDD Pilar 1): um tiro de raio (hitscan), alcance SNIPER_RANGE. Sai na
+ * hora ao clicar, sem tempo de carga (decisão do dono depois do teste da F2). Custa SNIPER_COST
+ * (o nome "de Carga" vem desse custo alto); um a cada
  * SNIPER_FIRE_INTERVAL. Sem Carga suficiente, não atira (evento 'dryFire'). Dano em sniperDamage
  * (hitkill a partir de SNIPER_HITKILL_SPEED). Coice SNIPER_RECOIL só na horizontal. Evento 'shot'
  * com o campo `hitkill`.
- * @param {number} held tempo segurando o botão (s)
- * @returns {{ fired: boolean, reason?: 'switching'|'cooldown'|'notCharged'|'noCharge', hit?: string,
+ * @returns {{ fired: boolean, reason?: 'switching'|'cooldown'|'noCharge', hit?: string,
  *   part?: string, damage?: number, killed?: boolean, hitkill?: boolean, point?: object, target?: object, speed?: number }}
  */
-export function fireSniper(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE, held = shooter.weapon.hold ?? 0) {
+export function fireSniper(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE) {
   const { player, charge, weapon } = shooter;
   if (switching(weapon)) return { fired: false, reason: 'switching' };
   if (weapon.cooldown > 1e-9 || burstActive(weapon)) return { fired: false, reason: 'cooldown' };
-  if (!(held + 1e-9 >= cfg.SNIPER_CHARGE_TIME)) return { fired: false, reason: 'notCharged' };
   if (!spendCharge(charge, cfg.SNIPER_COST)) {
     player.events.push({ type: 'dryFire', weapon: 'sniper' });
     return { fired: false, reason: 'noCharge' };
@@ -532,36 +522,9 @@ export function fireSniper(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE,
 }
 
 /**
- * Um passo do gatilho da Sniper (F2-13): com a Sniper na mão e o botão segurado (`down`), conta o
- * tempo segurado (só quando a arma está pronta: sem troca e sem espera entre tiros). Ao soltar,
- * tenta o tiro com o tempo contado (fireSniper: menos que SNIPER_CHARGE_TIME cancela sem gastar) e
- * zera o tempo. Chamar uma vez por passo, depois de stepWeapon.
- * @param {boolean} down botão de tiro segurado neste passo
- * @returns {object|null} o resultado de fireSniper quando soltou, senão null
- */
-export function stepSniper(shooter, down, aim, world = {}, dt, cfg = WEAPONS, move = MOVE) {
-  const { weapon } = shooter;
-  if (weapon.id !== 'sniper') {
-    weapon.hold = 0;
-    return null;
-  }
-  if (down) {
-    if (!switching(weapon) && weapon.cooldown <= 1e-9) weapon.hold = (weapon.hold ?? 0) + dt;
-    return null;
-  }
-  const held = weapon.hold ?? 0;
-  if (!(held > 0)) return null;
-  weapon.hold = 0;
-  const r = fireSniper(shooter, aim, world, cfg, move, held);
-  if (r.reason === 'notCharged') shooter.player.events.push({ type: 'sniperCancel', weapon: 'sniper', held });
-  return r;
-}
-
-/**
  * Dispara a arma atual de quem atira: o Rifle começa uma rajada (os outros tiros saem em
  * stepBurst); o Spray (F2-06) solta os bagos de uma vez; a Lata (F2-07) lança uma lata (a
- * explosão sai em stepCans); a Sniper (F2-13) só sai com o tempo de carga segurado (o jogador
- * local usa stepSniper, que conta o tempo e atira ao soltar).
+ * explosão sai em stepCans); a Sniper (F2-13) dá um tiro de raio na hora.
  */
 export function fireWeapon(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE) {
   switch (shooter.weapon.id) {

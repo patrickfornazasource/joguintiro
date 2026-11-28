@@ -81,13 +81,6 @@ export function damageReadout(speed, weaponId = 'rifle', cfg = WEAPONS, move = M
   return { damage, text: hitkill ? 'MATA' : String(Math.round(damage)), tier: speedTier(speed), hitkill };
 }
 
-/** Texto da carga do tiro da Sniper (F2-13) perto da mira: vazio sem carregar, "CARREGANDO N%", "PRONTO" (solte). */
-export function sniperChargeText(progress) {
-  if (!(progress > 0)) return '';
-  if (progress >= 1) return 'PRONTO';
-  return `CARREGANDO ${Math.floor(progress * 100)}%`;
-}
-
 /** Vida para mostrar (0 ao máximo). Sem vida (undefined), mostra cheia. */
 export function healthReadout(health, max = PLAYER.MAX_HEALTH) {
   const h = Math.max(0, Math.min(max, Number.isFinite(health) ? health : max));
@@ -168,13 +161,6 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
   const nearTrack = make('div', { position: 'relative', height: `${HUD.CROSSHAIR_CHARGE_BAR_HEIGHT}px`, background: 'rgba(255, 255, 255, 0.18)' }, nearBox);
   const nearFill = make('div', { position: 'absolute', left: '0', top: '0', bottom: '0', width: '0', background: '#00e5ff' }, nearTrack);
 
-  // Carga do tiro da Sniper (F2-13): texto e barrinha acima da mira, só enquanto segura o botão.
-  const sniperBox = make('div', { position: 'absolute', left: '50%', top: 'calc(50% - 44px)', transform: 'translateX(-50%)', width: `${HUD.CROSSHAIR_CHARGE_BAR_WIDTH}px`, textAlign: 'center', display: 'none' }, root);
-  sniperBox.id = 'hud-sniper-charge';
-  const sniperText = make('div', { fontSize: `${HUD.CROSSHAIR_CHARGE_FONT_SIZE}px`, whiteSpace: 'nowrap', marginBottom: '3px' }, sniperBox);
-  const sniperTrack = make('div', { position: 'relative', height: `${HUD.CROSSHAIR_CHARGE_BAR_HEIGHT}px`, background: 'rgba(255, 255, 255, 0.18)' }, sniperBox);
-  const sniperFill = make('div', { position: 'absolute', left: '0', top: '0', bottom: '0', width: '0', background: '#ff3df0' }, sniperTrack);
-
   // Marcador de acerto: "x" no centro.
   const markerEl = make('div', { position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', fontWeight: '700', display: 'none' }, root);
   markerEl.id = 'hud-hitmarker';
@@ -211,7 +197,7 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
   const marker = createHitMarker();
   let lastCost = null;
   let lastDischargeAt = null;
-  const view = { weapon: null, shots: null, damageText: null, tier: null, health: null, markerKind: undefined, sniper: '', death: null };
+  const view = { weapon: null, shots: null, damageText: null, tier: null, health: null, markerKind: undefined, death: null };
 
   function drawDivisions(cost) {
     divisionsBox.textContent = '';
@@ -226,11 +212,11 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
     /**
      * Atualiza a cada quadro.
      * @param {{ charge: number, speed: number, health?: number, weaponId?: string, switching?: boolean,
-     *   events?: Array, dt: number, weaponsCfg?: object, move?: object, sniperCharge?: number,
+     *   events?: Array, dt: number, weaponsCfg?: object, move?: object,
      *   dead?: boolean, respawnIn?: number|null }} s
-     *   sniperCharge: progresso da carga do tiro da Sniper (0 a 1), F2-13. dead/respawnIn: tela "você caiu" (F2-09).
+     *   dead/respawnIn: tela "você caiu" (F2-09).
      */
-    update({ charge, speed, health, weaponId = 'rifle', switching = false, events = [], dt = 0, weaponsCfg = WEAPONS, move = MOVE, sniperCharge = 0, dead = false, respawnIn = null }) {
+    update({ charge, speed, health, weaponId = 'rifle', switching = false, events = [], dt = 0, weaponsCfg = WEAPONS, move = MOVE, dead = false, respawnIn = null }) {
       const ds = deathScreen(dead, respawnIn);
       const dKey = ds.show ? ds.text : '';
       if (dKey !== view.death) {
@@ -277,14 +263,6 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
         damageEl.style.color = HUD.SPEED_COLORS[tier];
         view.tier = tier;
       }
-
-      const st = weaponId === 'sniper' ? sniperChargeText(sniperCharge) : '';
-      if (st !== view.sniper) {
-        sniperBox.style.display = st ? 'block' : 'none';
-        sniperText.textContent = st;
-        view.sniper = st;
-      }
-      if (st) sniperFill.style.width = `${Math.max(0, Math.min(1, sniperCharge)) * 100}%`;
 
       const h = healthReadout(health, healthMax);
       if (h.text !== view.health) {

@@ -34,7 +34,6 @@ test('coice: segue os eventos de disparo do jogo', () => {
   assert.equal(recoilKind({ type: 'discharge' }), 'discharge');
   assert.equal(recoilKind({ type: 'dryFire', weapon: 'rifle' }), null, 'sem Carga não tem coice');
   assert.equal(recoilKind({ type: 'explosion', weapon: 'can' }), null, 'a explosão longe não mexe a arma');
-  assert.equal(recoilKind({ type: 'sniperCancel', weapon: 'sniper' }), null);
 });
 
 test('brilho: apagado com Carga 0, forte com Carga cheia, proporcional no meio', () => {
