@@ -3,18 +3,13 @@
 // A lógica (funções puras e o marcador) não usa DOM e é testada no Node; o desenho fica em
 // createCombatHud. Os números de jogo vêm de shared/constants.js; os visuais, de src/config/camera.js.
 import { CHARGE, WEAPONS, MOVE, PLAYER } from '../../shared/constants.js';
-import { rifleDamage } from '../../shared/combat/weapons.js';
+import { rifleDamage, weaponCost as sharedWeaponCost } from '../../shared/combat/weapons.js';
 import { HUD } from '../config/camera.js';
 import { speedTier } from '../player/localPlayer.js';
 
-/** Custo de um disparo da arma atual (pontos de Carga). Hoje só o Rifle: uma rajada (F2-02b). */
+/** Custo de um disparo da arma atual (pontos de Carga): a mesma conta das armas (Rifle = uma rajada, Lata = uma lata). */
 export function weaponCost(weaponId = 'rifle', cfg = WEAPONS) {
-  switch (weaponId) {
-    case 'rifle':
-      return cfg.RIFLE_BURST_COST;
-    default:
-      throw new Error(`Arma desconhecida: ${weaponId}`);
-  }
+  return sharedWeaponCost(weaponId, cfg);
 }
 
 /** Quantos disparos a Carga paga agora (mesma folga de spendCharge). */
@@ -26,6 +21,7 @@ export function shotsAvailable(charge, cost) {
 /** Texto da barra: o Rifle conta rajadas ("1 rajada", "N rajadas", F2-02b); as outras, tiros. */
 export function shotsText(n, weaponId = 'rifle') {
   if (weaponId === 'rifle') return n === 1 ? '1 rajada' : `${n} rajadas`;
+  if (weaponId === 'can') return n === 1 ? '1 lata' : `${n} latas`;
   return n === 1 ? '1 tiro' : `${n} tiros`;
 }
 
@@ -50,6 +46,8 @@ export function nextShotDamage(speed, weaponId = 'rifle', cfg = WEAPONS, move = 
   switch (weaponId) {
     case 'rifle':
       return rifleDamage(speed, cfg, move);
+    case 'can':
+      return cfg.CAN_DAMAGE; // Lata: dano no centro da explosão (não muda com a velocidade)
     default:
       throw new Error(`Arma desconhecida: ${weaponId}`);
   }
@@ -61,7 +59,7 @@ export function damageReadout(speed, weaponId = 'rifle', cfg = WEAPONS, move = M
   return { damage, text: String(Math.round(damage)), tier: speedTier(speed) };
 }
 
-/** Vida para mostrar (0 ao máximo). O jogador ainda não leva dano: sem vida, mostra cheia. */
+/** Vida para mostrar (0 ao máximo). Sem vida (undefined), mostra cheia. */
 export function healthReadout(health, max = PLAYER.MAX_HEALTH) {
   const h = Math.max(0, Math.min(max, Number.isFinite(health) ? health : max));
   return { value: h, text: String(Math.ceil(h)), fraction: max > 0 ? h / max : 0 };

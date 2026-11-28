@@ -76,7 +76,7 @@ Objetivo: correr, pular, deslizar e correr na parede precisa ser gostoso **antes
 - [x] **[F2-04](tarefas/F2-04.md)** HUD de combate. Barra de Carga dividida em "tiros disponíveis", vida, "dano do próximo tiro", marcador de acerto.
 - [x] **[F2-05](tarefas/F2-05.md)** Alvos treináveis (bots offline). Bonecos que andam e pulam para treinar sozinho.
 - [ ] **[F2-06](tarefas/F2-06.md)** Spray (escopeta).
-- [ ] **[F2-07](tarefas/F2-07.md)** Lata (projétil explosivo). Projétil com física, explosão com dano em área e empurrão.
+- [x] **[F2-07](tarefas/F2-07.md)** Lata (projétil explosivo). Projétil com física, explosão com dano em área e empurrão.
 - [ ] **[F2-08](tarefas/F2-08.md)** Troca de armas. Teclas 1 a 4 e roda do mouse (4 armas).
 - [ ] **[F2-09](tarefas/F2-09.md)** Morte e renascimento. Pontos de nascimento longe dos inimigos; renasce com Carga cheia.
 - [ ] **[F2-10](tarefas/F2-10.md)** Arma na tela (viewmodel). Modelo simples, animação de coice, brilho pela Carga.

@@ -3,7 +3,7 @@
 // Sem Three.js e sem DOM: testável no Node (a câmera é atualizada em main.js).
 import { PLAYER, VIEW, MOVE, CHARGE, WEAPONS } from '../../shared/constants.js';
 import { createCharge, updateCharge, refillCharge } from '../../shared/combat/charge.js';
-import { createWeapon, stepWeapon, fireWeapon, fireDischarge, stepBurst, burstActive, cancelBurst, aimDir } from '../../shared/combat/weapons.js';
+import { createWeapon, stepWeapon, fireWeapon, fireDischarge, stepBurst, burstActive, cancelBurst, aimDir, weaponCost, stepCans } from '../../shared/combat/weapons.js';
 import { createPlayer, stepPlayer, emptyInput } from '../../shared/physics/player.js';
 import { createStepSmoother } from '../core/stepSmoothing.js';
 import { rightOf } from '../../shared/physics/move.js';
@@ -149,6 +149,15 @@ export function mapArea(map) {
 }
 
 /**
+ * Põe a vida cheia no jogador (F2-07: a Lata machuca quem atira). Chegar a 0 ainda não faz
+ * nada: morrer e renascer é a F2-09. Renascer (R ou queda) volta com a vida cheia.
+ */
+function withHealth(p) {
+  p.health = PLAYER.MAX_HEALTH;
+  return p;
+}
+
+/**
  * Cria o jogador local.
  * @param {{ map: object, spawnIndex?: number, sensitivity?: number, fovBase?: number, move?: object }} opts
  *   move: números do movimento (padrão MOVE). O painel de ajuste (F1-20) passa uma cópia
@@ -162,9 +171,11 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
   const smoother = createStepSmoother(move);
   const area = mapArea(map);
   let outOfMap = 0; // vezes que saiu do mapa e voltou (rede de segurança)
-  let player = createPlayer(spawn, move);
+  let player = withHealth(createPlayer(spawn, move));
   const charge = createCharge(chargeCfg); // Carga Cinética (F2-01): começa cheia
-  const weapon = createWeapon('rifle'); // Rifle Cinético (F2-02)
+  const weapon = createWeapon('rifle'); // Rifle Cinético (F2-02); tecla 3 = Lata (F2-07, só para testar)
+  const shooter = { player, charge, weapon, projectiles: [] }; // latas em voo (F2-07)
+  let lastExplosion = null; // resultado da última explosão de lata (painel F3)
   let lastShot = null; // resultado do último tiro (painel F3)
   let lastDischarge = null; // resultado da última Descarga (painel F3)
   let prev = { ...player.pos };
@@ -199,7 +210,9 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
   function respawn(at = nearestSpawn(lastGround.x, lastGround.z)) {
     spawn = at;
     lastGround = { x: at.x, z: at.z };
-    player = createPlayer(spawn, move);
+    player = withHealth(createPlayer(spawn, move));
+    shooter.player = player;
+    shooter.projectiles = [];
     refillCharge(charge, chargeCfg); // GDD seção 11: renasce com Carga cheia
     cancelBurst(weapon); // morrer ou renascer corta a rajada (F2-02b)
     prev = { ...player.pos };
@@ -267,6 +280,14 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
     get lastDischarge() {
       return lastDischarge;
     },
+    /** Latas em voo (F2-07), para desenhar. */
+    get projectiles() {
+      return shooter.projectiles;
+    },
+    /** Resultado da última explosão de lata (dano, quem pegou), ou null (F2-07). */
+    get lastExplosion() {
+      return lastExplosion;
+    },
     /** Origem e direção da mira agora: o olho do jogador e para onde ele olha. */
     aim() {
       const eye = player.crouching ? PLAYER.CROUCH_EYE_HEIGHT : PLAYER.EYE_HEIGHT;
@@ -298,10 +319,14 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
       // deste passo. Segurar o botão começa outra rajada quando a espera acaba. Sem Carga, só o
       // aperto avisa (evento dryFire), para não repetir o aviso a cada passo.
       stepWeapon(weapon, dt);
-      const shooter = { player, charge, weapon };
+      // Só para testar a Lata (F2-07): tecla 3 = Lata, tecla 1 = volta ao Rifle. A troca de
+      // armas de verdade (teclas 1 a 4 e roda do mouse) é a F2-08.
+      if (keys.pressed('weapon3')) weapon.id = 'can';
+      else if (keys.pressed('weapon1')) weapon.id = 'rifle';
+      for (const x of stepCans(shooter, { map, targets }, dt, weaponsCfg, move)) lastExplosion = x;
       for (const s of stepBurst(shooter, this.aim(), { map, targets }, weaponsCfg, move)) lastShot = s;
       const wantsFire = keys.isDown('fire');
-      if (wantsFire && weapon.cooldown <= 1e-9 && !burstActive(weapon) && (keys.pressed('fire') || charge.value + 1e-9 >= weaponsCfg.RIFLE_BURST_COST)) {
+      if (wantsFire && weapon.cooldown <= 1e-9 && !burstActive(weapon) && (keys.pressed('fire') || charge.value + 1e-9 >= weaponCost(weapon.id, weaponsCfg))) {
         const shot = fireWeapon(shooter, this.aim(), { map, targets }, weaponsCfg, move);
         if (shot.fired) lastShot = shot;
       }

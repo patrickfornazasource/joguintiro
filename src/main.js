@@ -4,6 +4,7 @@ import { rifleDamage } from '../shared/combat/weapons.js';
 import { createTracers } from './world/tracers.js';
 import { createTargets, stepTarget, resolveTargetCount } from '../shared/combat/targets.js';
 import { createTargetMeshes } from './world/targets.js';
+import { createProjectileMeshes } from './world/projectiles.js';
 import { createLoop } from './core/loop.js';
 import { attachInput, ACTIONS } from './core/input.js';
 import { createDebugPanel, createRateCounter } from './ui/debug.js';
@@ -122,6 +123,7 @@ window.addEventListener('keydown', (e) => {
 const deg = (rad) => Math.round((rad * 180) / Math.PI);
 const tracers = createTracers(scene);
 const targetMeshes = createTargetMeshes(scene, targets);
+const projectileMeshes = createProjectileMeshes(scene); // Lata (F2-07)
 let lastFrame = performance.now();
 // Diagnóstico do mouse no F3 (bug relatado: câmera travada na corrida na parede).
 let lastFrameMouse = { x: 0, y: 0 };
@@ -155,6 +157,12 @@ const loop = createLoop({
     me.step(input, dt);
     // Traço de cada tiro deste passo (F2-02).
     for (const e of me.player.events) {
+      // Explosão da Lata (F2-07): o desenho e o marcador de acerto (se pegou algum alvo).
+      if (e.type === 'explosion') {
+        projectileMeshes.explode(e.point, me.weaponsCfg.CAN_RADIUS);
+        if (e.hits > 0) combatHud.marker.onEvent({ type: 'shot', hit: 'target', part: 'body', killed: e.kills > 0 });
+        continue;
+      }
       if (e.type !== 'shot') continue;
       tracers.add(e.origin, e.dir, e.point, e.weapon);
       combatHud.marker.onEvent(e); // marcador de acerto (F2-04)
@@ -183,6 +191,8 @@ const loop = createLoop({
     combatHud.update({ charge: me.charge.value, speed: me.speed, health: me.player.health, weaponId: me.weapon?.id, dt: frameDt, weaponsCfg: me.weaponsCfg, move: me.move });
     tracers.update(frameDt);
     targetMeshes.update(frameDt);
+    projectileMeshes.sync(me.projectiles);
+    projectileMeshes.update(frameDt);
     if (circuit) {
       circuit.update(me.player.pos, now / 1000);
       timerDisplay.show(circuit);
@@ -203,6 +213,8 @@ const loop = createLoop({
     debug.set('dano do Rifle agora', rifleDamage(me.speed, me.weaponsCfg, me.move).toFixed(1));
     debug.set('último tiro', me.lastShot ? `${me.lastShot.damage.toFixed(1)} de dano, acertou ${{ box: 'parede', target: me.lastShot.part === 'head' ? 'alvo na cabeça' : 'alvo no corpo', none: 'nada' }[me.lastShot.hit]}` : '-');
     debug.set('última Descarga', me.lastDischarge ? `${me.lastDischarge.spent.toFixed(0)} de Carga, ${me.lastDischarge.damage.toFixed(1)} de dano em ${me.lastDischarge.hits.length} alvo(s)` : '-');
+    debug.set('arma (teste: 1 = Rifle, 3 = Lata)', { rifle: 'Rifle', can: 'Lata' }[me.weapon.id] ?? me.weapon.id);
+    debug.set('última Lata', me.lastExplosion ? `${me.lastExplosion.damage.toFixed(1)} de dano em ${me.lastExplosion.hits.filter((h) => !h.self).length} alvo(s)${me.lastExplosion.hits.some((h) => h.self) ? ', pegou você' : ''}` : '-');
     debug.set('alvos vivos', targets.length ? `${targets.filter((t) => !t.dead).length} de ${targets.length}` : '-');
     debug.set('dash (cargas)', `${p.dashCharges} de ${me.move.DASH_CHARGES}`);
     debug.set('estado', { ground: 'no chão', air: 'no ar', slide: 'deslizando', crouch: 'agachado', wallrun: 'correndo na parede', dash: 'dash', rail: 'no corrimão' }[p.state] ?? p.state);
