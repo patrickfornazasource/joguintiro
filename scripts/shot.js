@@ -1,5 +1,6 @@
 // Captura de tela automática do jogo.
-// Uso: npm run shot [-- --url-params "?mapa=treino"] [-- --out nome.png] [-- --sem-clique] [-- --tecla F4]
+// Uso: npm run shot [-- --url-params "?mapa=treino"] [-- --out nome.png] [-- --sem-clique] [-- --tecla F4] [-- --atirar-todas]
+// --atirar-todas: escolhe cada arma (teclas 1 a 3), atira uma vez e espera o jogo seguir; um erro na página falha a captura.
 // Por padrão, clica no jogo antes da foto (como uma pessoa: a tela "Clique para jogar" some).
 // Com --sem-clique, fotografa a tela inicial. --tecla aperta uma tecla antes da foto (pode repetir),
 // ex.: --tecla F4 abre o painel de ajuste (com ?ajuste=1).
@@ -17,10 +18,11 @@ import { chromium } from 'playwright';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const READY_TIMEOUT_MS = 10_000;
 const VIEWPORT = { width: 1280, height: 720 };
+const FIRE_SETTLE_MS = 1500; // depois de cada tiro: a lata voa, explode e a explosão some
 const CLICK_SETTLE_MS = 400; // depois do clique, tempo para a tela inicial sumir e a imagem assentar
 
 function parseArgs(argv) {
-  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [] };
+  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], fireAll: false };
   for (let i = 0; i < argv.length; i++) {
     const [key, inline] = argv[i].split(/=(.*)/s);
     const value = () => (inline !== undefined ? inline : argv[++i]);
@@ -28,6 +30,7 @@ function parseArgs(argv) {
     else if (key === '--out') opts.out = value() ?? opts.out;
     else if (key === '--sem-clique') opts.click = false;
     else if (key === '--tecla') opts.keys.push(value());
+    else if (key === '--atirar-todas') opts.fireAll = true;
     else throw new Error(`Opção desconhecida: ${argv[i]}`);
   }
   if (opts.urlParams && !opts.urlParams.startsWith('?')) opts.urlParams = `?${opts.urlParams}`;
@@ -109,6 +112,21 @@ async function main() {
       await page.waitForTimeout(CLICK_SETTLE_MS);
     }
 
+    if (opts.fireAll) {
+      // Cada arma atira uma vez (Rifle, Spray, Lata) e o jogo precisa seguir rodando depois.
+      for (const k of ['Digit1', 'Digit2', 'Digit3']) {
+        await page.keyboard.press(k);
+        await page.waitForTimeout(CLICK_SETTLE_MS);
+        await page.mouse.down();
+        await page.waitForTimeout(80);
+        await page.mouse.up();
+        await page.waitForTimeout(FIRE_SETTLE_MS);
+      }
+      const before = await page.evaluate(() => window.__FRAMES ?? null);
+      await page.waitForTimeout(300);
+      const after = await page.evaluate(() => window.__FRAMES ?? null);
+      if (before !== null && !(after > before)) errors.push('o jogo parou de desenhar depois dos tiros');
+    }
     fs.mkdirSync(path.dirname(opts.out), { recursive: true });
     await page.screenshot({ path: opts.out });
     console.log(`Captura salva em ${path.relative(ROOT, opts.out)}`);
