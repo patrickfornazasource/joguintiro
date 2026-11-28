@@ -7,7 +7,8 @@
 //
 // Coice do Rifle: só a parte HORIZONTAL (WEAPONS.RECOIL_VERTICAL_SCALE = 0).
 // F2-03: Descarga (botão direito) e o teto de 20 m/s para cima em todo impulso de arma
-// (decisão do dono em 28/11, applyWeaponImpulse). F2-07: Lata (fireCan, stepCans).
+// (decisão do dono em 28/11, applyWeaponImpulse). F2-07: Lata (fireCan, stepCans). F2-08: troca de
+// arma (switchWeapon, selectSlot, cycleWeapon).
 import { WEAPONS, MOVE, PLAYER } from '../constants.js';
 import { spendCharge } from './charge.js';
 import { castRay } from './hitscan.js';
@@ -51,19 +52,76 @@ export function weaponCost(weaponId = 'rifle', cfg = WEAPONS) {
 }
 
 /**
- * Estado da arma de um jogador: qual arma, o tempo até poder começar outro disparo (s), a
+ * As 4 vagas de arma, na ordem das teclas 1 a 4 (decisão do dono em 28/11, F2-08): 1 Rifle,
+ * 2 Spray, 3 Lata, 4 Sniper de Carga (F2-13). Ordem, não balanceamento.
+ */
+export const WEAPON_SLOTS = Object.freeze(['rifle', 'spray', 'can', 'sniper']);
+
+/**
+ * Armas que já existem no jogo. A Sniper de Carga (F2-13) ainda não existe: a vaga 4 está pronta
+ * e a tecla 4 não faz nada até a F2-13 pôr 'sniper' aqui.
+ */
+export const AVAILABLE_WEAPONS = Object.freeze(['rifle', 'spray', 'can']);
+
+/** Nome de cada arma para o jogador (HUD). */
+export const WEAPON_NAMES = Object.freeze({ rifle: 'Rifle', spray: 'Spray', can: 'Lata', sniper: 'Sniper de Carga' });
+
+/**
+ * Estado da arma de um jogador: qual arma, o tempo até poder começar outro disparo (s), o tempo
+ * que falta da troca de arma (`switchTimer`, s, F2-08), a
  * rajada em andamento (F2-02b): `burst.left` tiros que faltam, `burst.timer` segundos até o
  * próximo, `burst.weaponId` a arma que começou a rajada; e a semente do sorteio dos bagos do
  * Spray (F2-06; repetível: mesma semente e mesmos disparos = mesmos bagos).
  */
 export function createWeapon(id = 'rifle', seed = 1) {
-  return { id, cooldown: 0, burst: { left: 0, timer: 0, weaponId: null }, seed: seed >>> 0 };
+  return { id, cooldown: 0, switchTimer: 0, burst: { left: 0, timer: 0, weaponId: null }, seed: seed >>> 0 };
 }
 
 /** Avança os relógios da arma um passo. */
 export function stepWeapon(weapon, dt) {
   weapon.cooldown = Math.max(0, weapon.cooldown - dt);
+  weapon.switchTimer = Math.max(0, (weapon.switchTimer ?? 0) - dt);
   if (weapon.burst?.left > 0) weapon.burst.timer -= dt;
+}
+
+/** true enquanto a troca de arma não acabou (a arma nova ainda não atira). */
+export function switching(weapon) {
+  return (weapon.switchTimer ?? 0) > 1e-9;
+}
+
+/**
+ * Troca para a arma `id` (F2-08, GDD seção 6). Só entre as que existem (`available`); a mesma arma
+ * não troca. Corta os tiros que faltam da rajada do Rifle e começa o tempo da troca
+ * (WEAPON_SWITCH_TIME), em que nenhuma arma atira. A Carga é a mesma para todas: não muda.
+ * @returns {boolean} se trocou
+ */
+export function switchWeapon(weapon, id, cfg = WEAPONS, available = AVAILABLE_WEAPONS) {
+  if (!available.includes(id) || weapon.id === id) return false;
+  cancelBurst(weapon);
+  weapon.id = id;
+  weapon.switchTimer = Math.max(0, cfg.WEAPON_SWITCH_TIME);
+  return true;
+}
+
+/** Tecla 1 a 4: troca para a arma da vaga (só se ela existir). */
+export function selectSlot(weapon, slot, cfg = WEAPONS, available = AVAILABLE_WEAPONS) {
+  const id = WEAPON_SLOTS[slot - 1];
+  return id ? switchWeapon(weapon, id, cfg, available) : false;
+}
+
+/**
+ * Roda do mouse: `dir` > 0 vai para a próxima arma, < 0 para a anterior, dando a volta, só entre
+ * as que existem (na ordem das vagas).
+ * @returns {boolean} se trocou
+ */
+export function cycleWeapon(weapon, dir, cfg = WEAPONS, available = AVAILABLE_WEAPONS) {
+  if (!dir) return false;
+  const list = WEAPON_SLOTS.filter((id) => available.includes(id));
+  if (list.length < 2) return false;
+  const i = list.indexOf(weapon.id);
+  const step = dir > 0 ? 1 : -1;
+  const next = list[(((i < 0 ? 0 : i) + step) % list.length + list.length) % list.length];
+  return switchWeapon(weapon, next, cfg, available);
 }
 
 /** Corta os tiros que faltam da rajada (trocar de arma, morrer). A Carga já gasta não volta. */
@@ -178,11 +236,12 @@ export function pelletDirs(dir, count, spreadDeg, state) {
  * applyWeaponImpulse: mirar para baixo no ar levanta ("shotgun jump"). Não machuca quem atira.
  * Pode atirar na corrida na parede e no corrimão (não solta). Põe um evento 'shot' por bago
  * (traço e marcador de acerto) ou 'dryFire' (sem Carga).
- * @returns {{ fired: boolean, reason?: 'cooldown'|'noCharge', pellets?: Array, damage?: number,
+ * @returns {{ fired: boolean, reason?: 'switching'|'cooldown'|'noCharge', pellets?: Array, damage?: number,
  *   hits?: number, killed?: boolean, speed?: number }}
  */
 export function fireSpray(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE) {
   const { player, charge, weapon } = shooter;
+  if (switching(weapon)) return { fired: false, reason: 'switching' };
   if (weapon.cooldown > 1e-9) return { fired: false, reason: 'cooldown' };
   if (!spendCharge(charge, cfg.SPRAY_COST)) {
     player.events.push({ type: 'dryFire', weapon: 'spray' });
@@ -300,6 +359,7 @@ function burstShots(cfg) {
  */
 export function fireRifle(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE) {
   const { player, charge, weapon } = shooter;
+  if (switching(weapon)) return { fired: false, reason: 'switching' };
   if (weapon.cooldown > 1e-9 || burstActive(weapon)) return { fired: false, reason: 'cooldown' };
   if (!spendCharge(charge, cfg.RIFLE_BURST_COST)) {
     player.events.push({ type: 'dryFire', weapon: 'rifle' });
@@ -362,6 +422,7 @@ function rifleShot(shooter, aim, world, cfg, move, burstIndex) {
  */
 export function fireCan(shooter, aim, world = {}, cfg = WEAPONS) {
   const { player, charge, weapon } = shooter;
+  if (switching(weapon)) return { fired: false, reason: 'switching' };
   if (weapon.cooldown > 1e-9 || burstActive(weapon)) return { fired: false, reason: 'cooldown' };
   if (!spendCharge(charge, cfg.CAN_COST)) {
     player.events.push({ type: 'dryFire', weapon: 'can' });

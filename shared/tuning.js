@@ -193,6 +193,12 @@ export const WEAPON_TUNING_GROUPS = Object.freeze([
       ['CAN_FIRE_INTERVAL', 'Lata: espera entre latas', 's', NUM],
     ],
   },
+  {
+    name: 'Troca de arma',
+    items: [
+      ['WEAPON_SWITCH_TIME', 'Troca de arma: tempo sem atirar', 's', NUM],
+    ],
+  },
 ]);
 
 /** Grupo dos alvos de treino (F2-05). Toda chave de TARGETS aparece aqui (um teste confere). */

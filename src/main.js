@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PHYSICS, PLAYER, DEMO, VIEW, MOVE, CHARGE, WEAPONS, TARGETS } from '../shared/constants.js';
-import { rifleDamage } from '../shared/combat/weapons.js';
+import { rifleDamage, WEAPON_NAMES } from '../shared/combat/weapons.js';
 import { createTracers } from './world/tracers.js';
 import { createTargets, stepTarget, resolveTargetCount } from '../shared/combat/targets.js';
 import { createTargetMeshes } from './world/targets.js';
@@ -145,6 +145,7 @@ const ACTION_LABELS = {
   weapon1: 'arma 1',
   weapon2: 'arma 2',
   weapon3: 'arma 3',
+  weapon4: 'arma 4',
 };
 const keyText = (k) => (k ? `${k.code || '(sem código)'} / ${k.key === ' ' ? 'Espaço' : k.key}` : '-');
 
@@ -188,7 +189,7 @@ const loop = createLoop({
       camera.updateProjectionMatrix();
     }
     hud.update(me.speed);
-    combatHud.update({ charge: me.charge.value, speed: me.speed, health: me.player.health, weaponId: me.weapon?.id, dt: frameDt, weaponsCfg: me.weaponsCfg, move: me.move });
+    combatHud.update({ charge: me.charge.value, speed: me.speed, health: me.player.health, weaponId: me.weapon?.id, switching: (me.weapon?.switchTimer ?? 0) > 1e-9, dt: frameDt, weaponsCfg: me.weaponsCfg, move: me.move });
     tracers.update(frameDt);
     targetMeshes.update(frameDt);
     projectileMeshes.sync(me.projectiles);
@@ -213,7 +214,7 @@ const loop = createLoop({
     debug.set('dano do Rifle agora', rifleDamage(me.speed, me.weaponsCfg, me.move).toFixed(1));
     debug.set('último tiro', me.lastShot ? `${me.lastShot.damage.toFixed(1)} de dano, acertou ${{ box: 'parede', target: me.lastShot.part === 'head' ? 'alvo na cabeça' : 'alvo no corpo', none: 'nada' }[me.lastShot.hit]}` : '-');
     debug.set('última Descarga', me.lastDischarge ? `${me.lastDischarge.spent.toFixed(0)} de Carga, ${me.lastDischarge.damage.toFixed(1)} de dano em ${me.lastDischarge.hits.length} alvo(s)` : '-');
-    debug.set('arma (teste: 1 = Rifle, 2 = Spray, 3 = Lata)', { rifle: 'Rifle', spray: 'Spray', can: 'Lata' }[me.weapon.id] ?? me.weapon.id);
+    debug.set('arma (1 a 4 ou roda)', `${WEAPON_NAMES[me.weapon.id] ?? me.weapon.id}${me.weapon.switchTimer > 1e-9 ? ' (trocando)' : ''}`);
     debug.set('última Lata', me.lastExplosion ? `${me.lastExplosion.damage.toFixed(1)} de dano em ${me.lastExplosion.hits.filter((h) => !h.self).length} alvo(s)${me.lastExplosion.hits.some((h) => h.self) ? ', pegou você' : ''}` : '-');
     debug.set('alvos vivos', targets.length ? `${targets.filter((t) => !t.dead).length} de ${targets.length}` : '-');
     debug.set('dash (cargas)', `${p.dashCharges} de ${me.move.DASH_CHARGES}`);
