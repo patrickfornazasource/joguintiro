@@ -387,3 +387,58 @@ test('tempo total: tocar o chão zera e a corrida volta a valer', () => {
   for (let i = 0; i < 30 && !again; i++) { stepPlayer(p, input({ moveZ: 1, yaw: 0 }), map, DT, TOTAL_CFG); again = !!p.wallrun; }
   assert.ok(again, 'correu de novo');
 });
+
+// ---- Limite de entradas na corrida na parede por voo (decisão do dono, 28/11) ----
+// Tempo total alto aqui para que só o limite de entradas conte.
+const ENTRY_CFG = { ...TOTAL_CFG, WALLRUN_TOTAL_TIME: 100, WALLRUN_MAX_ENTRIES: 2 };
+const wallC = box(52.25, 0, 0, 0.5, 60, 400, T.WALLRUN);
+
+/** Leva o jogador para perto da parede C (nova, longe das outras), indo para ela. */
+function toC(p, map, cfg = ENTRY_CFG) {
+  p.pos = { x: 52 - R - 0.3, y: p.pos.y, z: 150 };
+  for (let i = 0; i < 5 && p.wallrun; i++) stepPlayer(p, input({ moveZ: 1, yaw: 0 }), map, DT, cfg); // solta da B
+  p.pos = { x: 52 - R - 0.3, y: p.pos.y, z: 150 };
+  p.vel = { x: 2, y: 0, z: -12 };
+}
+
+test('entradas: a entrada além do limite não vira corrida nem recarrega pulos', () => {
+  const map = mapWith(wallA, wallB, wallC);
+  const p = airNearA(map, ENTRY_CFG);
+  assert.ok(runFor(p, map, 0.2, ENTRY_CFG) > 0, 'entrada 1 (A)');
+  toB(p, map);
+  assert.ok(runFor(p, map, 0.2, ENTRY_CFG) > 0, 'entrada 2 (B)');
+  assert.equal(p.wallrunEntries, 2);
+  p.jumpsLeft = 0;
+  p.wallJumpsLeft = 0;
+  toC(p, map); // C é nova neste voo, mas já foram 2 entradas
+  let ran = false;
+  for (let i = 0; i < 60; i++) { stepPlayer(p, input({ moveZ: 1, yaw: 0 }), map, DT, ENTRY_CFG); ran ||= !!p.wallrun; }
+  assert.equal(ran, false, 'a terceira entrada não correu');
+  assert.equal(p.jumpsLeft, 0, 'não recarregou o pulo duplo');
+  assert.equal(p.wallJumpsLeft, 0, 'não recarregou os pulos na parede');
+  // Com um limite maior, a mesma entrada corre (o teste mede o limite, não a geometria).
+  const q = airNearA(map, ENTRY_CFG);
+  const more = { ...ENTRY_CFG, WALLRUN_MAX_ENTRIES: 3 };
+  runFor(q, map, 0.2, more);
+  toB(q, map);
+  runFor(q, map, 0.2, more);
+  toC(q, map, more);
+  let ranMore = false;
+  for (let i = 0; i < 60; i++) { stepPlayer(q, input({ moveZ: 1, yaw: 0 }), map, DT, more); ranMore ||= !!q.wallrun; }
+  assert.ok(ranMore, 'com 3 entradas a parede C corre');
+});
+
+test('entradas: tocar o chão zera', () => {
+  const map = { id: 't', name: 't', boxes: [box(0, -0.5, 0, 400, 1, 400), wallA], spawns: [] };
+  const p = airNearA(map, ENTRY_CFG, 20);
+  runFor(p, map, 0.2, ENTRY_CFG);
+  assert.equal(p.wallrunEntries, 1);
+  for (let i = 0; i < 5 / DT && !p.onGround; i++) stepPlayer(p, input({ moveZ: 1, yaw: 0 }), map, DT, ENTRY_CFG);
+  stepPlayer(p, input({ moveZ: 1, yaw: 0 }), map, DT, ENTRY_CFG);
+  assert.equal(p.wallrunEntries, 0, 'zerou no chão');
+});
+
+test('entradas: o valor do jogo deixa 4 corridas por voo (corredor de 4 paredes)', () => {
+  assert.equal(MOVE.WALLRUN_MAX_ENTRIES, 4);
+  assert.ok(Number.isInteger(MOVE.WALLRUN_MAX_ENTRIES));
+});
