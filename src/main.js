@@ -189,7 +189,7 @@ const loop = createLoop({
       camera.updateProjectionMatrix();
     }
     hud.update(me.speed);
-    combatHud.update({ charge: me.charge.value, speed: me.speed, health: me.player.health, weaponId: me.weapon?.id, switching: (me.weapon?.switchTimer ?? 0) > 1e-9, dt: frameDt, weaponsCfg: me.weaponsCfg, move: me.move });
+    combatHud.update({ charge: me.charge.value, speed: me.speed, health: me.player.health, weaponId: me.weapon?.id, switching: (me.weapon?.switchTimer ?? 0) > 1e-9, dt: frameDt, weaponsCfg: me.weaponsCfg, move: me.move, sniperCharge: me.sniperCharge });
     tracers.update(frameDt);
     targetMeshes.update(frameDt);
     projectileMeshes.sync(me.projectiles);
