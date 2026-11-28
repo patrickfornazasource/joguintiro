@@ -3,7 +3,7 @@
 // (de TUNING.MIN_FACTOR x a TUNING.MAX_FACTOR x o padrão) e limpa valores vindos de fora
 // (painel, valores salvos no navegador): fora da faixa é cortado, inválido volta ao padrão.
 // O painel em si (lil-gui) fica em src/ui/tuning.js.
-import { MOVE, CHARGE, WEAPONS, TUNING } from './constants.js';
+import { MOVE, CHARGE, WEAPONS, TARGETS, TUNING } from './constants.js';
 
 /** Tipos de valor: número livre, inteiro (contagens) ou fração de 0 a 1. */
 const NUM = 'número';
@@ -147,6 +147,27 @@ export const WEAPON_TUNING_GROUPS = Object.freeze([
       ['RIFLE_FIRE_INTERVAL', 'Rifle: tempo entre tiros', 's', NUM],
       ['RIFLE_RANGE', 'Rifle: alcance', 'm', NUM],
       ['RIFLE_RECOIL', 'Rifle: coice (empurrão para trás)', 'm/s', NUM],
+      ['HEADSHOT_MULT', 'Acerto na cabeça: dano', 'vezes', NUM],
+    ],
+  },
+]);
+
+/** Grupo dos alvos de treino (F2-05). Toda chave de TARGETS aparece aqui (um teste confere). */
+export const TARGET_TUNING_GROUPS = Object.freeze([
+  {
+    name: 'Alvos de treino',
+    items: [
+      ['TARGET_HEALTH', 'Alvo: vida', 'pontos de vida', NUM],
+      ['TARGET_RESPAWN_TIME', 'Alvo: tempo para voltar', 's', NUM],
+      ['TARGET_JUMP_CHANCE', 'Alvo: chance de pular', 'por segundo', NUM],
+      ['TARGET_BHOP_CHANCE', 'Alvo: chance de bunny hop', 'por segundo', NUM],
+      ['TARGET_BHOP_TIME', 'Alvo: duração do bunny hop', 's', NUM],
+      ['TARGET_HEAD_HEIGHT', 'Alvo: altura da cabeça', 'm', NUM],
+      ['TARGET_WAYPOINT_RADIUS', 'Alvo: distância de chegada ao ponto', 'm', NUM],
+      ['TARGET_STUCK_TIME', 'Alvo: tempo parado até mudar de rumo', 's', NUM],
+      ['TARGET_STUCK_SPEED', 'Alvo: velocidade de "quase parado"', 'm/s', NUM],
+      ['TARGET_TRAINING_COUNT', 'Alvos no treino (vale ao recarregar)', 'alvos', INT],
+      ['TARGET_MAX_COUNT', 'Máximo de alvos por ?alvos=N (vale ao recarregar)', 'alvos', INT],
     ],
   },
 ]);
@@ -159,6 +180,7 @@ export const TUNING_SETS = Object.freeze([
   { id: 'MOVE', base: MOVE, groups: TUNING_GROUPS },
   { id: 'CHARGE', base: CHARGE, groups: CHARGE_TUNING_GROUPS },
   { id: 'WEAPONS', base: WEAPONS, groups: WEAPON_TUNING_GROUPS },
+  { id: 'TARGETS', base: TARGETS, groups: TARGET_TUNING_GROUPS },
 ]);
 
 /** Item da lista por chave: { key, label, unit, kind, group }. */

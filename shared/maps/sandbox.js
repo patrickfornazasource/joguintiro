@@ -125,4 +125,7 @@ export const sandbox = Object.freeze({
     { x: -14, y: 0, z: -20, yaw: -0.75 * Math.PI }, // era x = -20 (dentro do corredor da F1-12)
     { x: 20, y: 0, z: 20, yaw: 0.25 * Math.PI },
   ],
+  // Área dos alvos de treino (F2-05): chão livre atrás do corrimão do meio (z = -18). Sem ?alvos=N,
+  // o Sandbox não tem alvos.
+  targetArea: { minX: -6, maxX: 10, minZ: -27, maxZ: -20, y: 0 },
 });

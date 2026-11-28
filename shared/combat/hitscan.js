@@ -44,7 +44,8 @@ export function targetBox(t) {
  * @param {number} maxDist (m)
  * @param {{ map?: { boxes: Array }, targets?: Array, ignore?: object }} world alvos com { pos, ... };
  *   `ignore` é quem atira (não acerta a si mesmo)
- * @returns {{ kind: 'box'|'target'|'none', dist: number, point: {x,y,z}, target?: object, box?: object }}
+ * @returns {{ kind: 'box'|'target'|'none', dist: number, point: {x,y,z}, target?: object, box?: object,
+ *   part?: 'head'|'body' }}
  */
 export function castRay(origin, dir, maxDist, world = {}) {
   let best = { kind: 'none', dist: maxDist };
@@ -59,5 +60,17 @@ export function castRay(origin, dir, maxDist, world = {}) {
     if (t !== null && t < best.dist) best = { kind: 'target', dist: t, target };
   }
   best.point = { x: origin.x + dir.x * best.dist, y: origin.y + dir.y * best.dist, z: origin.z + dir.z * best.dist };
+  if (best.kind === 'target') best.part = hitPart(best.target, best.point);
   return best;
+}
+
+/**
+ * Parte do corpo acertada (F2-05): 'head' se o ponto de entrada fica na parte de cabeça (os
+ * `headHeight` m do topo da caixa do corpo), senão 'body'. Sem `headHeight`, o corpo não tem cabeça.
+ */
+export function hitPart(target, point) {
+  const head = target.headHeight ?? 0;
+  if (!(head > 0)) return 'body';
+  const top = targetBox(target).max.y;
+  return point.y >= top - head - 1e-9 ? 'head' : 'body';
 }

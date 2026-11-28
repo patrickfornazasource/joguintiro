@@ -252,6 +252,34 @@ export const WEAPONS = Object.freeze({
   RIFLE_RANGE: 200,
   /** Rifle: empurrão por tiro, na direção oposta à mira (m/s). */
   RIFLE_RECOIL: 2,
+  /** Acerto na cabeça: multiplicador do dano (vezes). Decisão do dono em 28/11. Provisório. */
+  HEADSHOT_MULT: 1.5,
+});
+
+/** Alvos de treino (F2-05): bonecos offline que andam e pulam. Valores provisórios (sugestões da ficha). */
+export const TARGETS = Object.freeze({
+  /** Vida de um alvo (pontos de vida), igual à do jogador. */
+  TARGET_HEALTH: 100,
+  /** Tempo até o alvo voltar depois de morrer (s). */
+  TARGET_RESPAWN_TIME: 3,
+  /** Chance de pular a cada segundo andando (por segundo). */
+  TARGET_JUMP_CHANCE: 0.3,
+  /** Chance de começar uma sequência de bunny hop a cada segundo andando (por segundo). */
+  TARGET_BHOP_CHANCE: 0.1,
+  /** Duração de uma sequência de bunny hop (s). */
+  TARGET_BHOP_TIME: 2,
+  /** Altura da parte de cabeça, no topo do corpo (m). */
+  TARGET_HEAD_HEIGHT: 0.35,
+  /** Distância em que o alvo considera que chegou ao ponto e escolhe outro (m). */
+  TARGET_WAYPOINT_RADIUS: 1.5,
+  /** Tempo quase parado (bateu numa parede) até escolher outro ponto (s). */
+  TARGET_STUCK_TIME: 0.6,
+  /** Abaixo desta velocidade horizontal o alvo conta como "quase parado" (m/s). */
+  TARGET_STUCK_SPEED: 1,
+  /** Quantos alvos o mapa de treino tem sem ?alvos=N (alvos). */
+  TARGET_TRAINING_COUNT: 4,
+  /** Máximo de alvos pedidos por ?alvos=N (alvos). */
+  TARGET_MAX_COUNT: 16,
 });
 
 /** Painel de ajuste ao vivo (F4, F1-20): só com ?ajuste=1 no endereço. */
