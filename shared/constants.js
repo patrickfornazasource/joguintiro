@@ -256,7 +256,7 @@ export const WEAPONS = Object.freeze({
   RIFLE_RANGE: 200,
   /** Rifle: empurrão por tiro, na direção oposta à mira (m/s). Provisório. */
   RIFLE_RECOIL: 1,
-  /** Acerto na cabeça: multiplicador do dano (vezes), só do Rifle. O Spray usa SPRAY_HEADSHOT_MULT; a Sniper (F2-13) terá SNIPER_HEADSHOT_MULT. Decisão do dono em 28/11. Provisório. */
+  /** Acerto na cabeça: multiplicador do dano (vezes), só do Rifle. O Spray usa SPRAY_HEADSHOT_MULT; a Sniper (F2-13) usa SNIPER_HEADSHOT_MULT. Decisão do dono em 28/11. Provisório. */
   HEADSHOT_MULT: 1.5,
   /**
    * Teto da velocidade para cima vinda de armas (m/s): depois de qualquer impulso de arma (Descarga,
@@ -333,6 +333,22 @@ export const WEAPONS = Object.freeze({
   CAN_FIRE_INTERVAL: 0.9,
   /** Troca de arma (F2-08): tempo da troca, em que a arma nova ainda não atira (s). Sugestão da ficha. Provisório. */
   WEAPON_SWITCH_TIME: 0.2,
+  /** Sniper de Carga (F2-13): tempo segurando o botão para o tiro sair (s). Soltar antes cancela sem gastar Carga. Decisão do dono em 28/11. Provisório. */
+  SNIPER_CHARGE_TIME: 0.8,
+  /** Sniper: velocidade horizontal mínima de quem atira para o tiro matar na hora (m/s). Decisão do dono em 28/11 ("21 ms", assumido m/s). */
+  SNIPER_HITKILL_SPEED: 21,
+  /** Sniper: dano abaixo da velocidade-limite (pontos de vida), sem o multiplicador de velocidade. Decisão do dono em 28/11. Provisório. */
+  SNIPER_DAMAGE: 10,
+  /** Sniper: multiplicador do dano na cabeça abaixo da velocidade-limite (vezes), só da Sniper. Decisão do dono em 28/11. Provisório. */
+  SNIPER_HEADSHOT_MULT: 2,
+  /** Sniper: custo por tiro (pontos de Carga), cobrado só quando o tiro sai. Decisão do dono em 28/11. */
+  SNIPER_COST: 50,
+  /** Sniper: tempo mínimo entre tiros (s). Decisão do dono em 28/11. */
+  SNIPER_FIRE_INTERVAL: 1.2,
+  /** Sniper: alcance máximo do raio (m). Sugestão da ficha. Provisório. */
+  SNIPER_RANGE: 300,
+  /** Sniper: coice, empurrão para trás só na horizontal (m/s). Sugestão da ficha. Provisório. */
+  SNIPER_RECOIL: 3,
 });
 
 /** Alvos de treino (F2-05): bonecos offline que andam e pulam. Valores provisórios (sugestões da ficha). */

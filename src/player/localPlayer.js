@@ -5,7 +5,7 @@ import { PLAYER, VIEW, MOVE, CHARGE, WEAPONS, HEALTH } from '../../shared/consta
 import { createCharge, updateCharge, refillCharge } from '../../shared/combat/charge.js';
 import { initHealth, stepHealth, chooseSpawn } from '../../shared/combat/health.js';
 import { createRng } from '../../shared/combat/targets.js';
-import { createWeapon, stepWeapon, fireWeapon, fireDischarge, stepBurst, burstActive, cancelBurst, aimDir, weaponCost, stepCans, selectSlot, cycleWeapon, switching } from '../../shared/combat/weapons.js';
+import { createWeapon, stepWeapon, fireWeapon, fireDischarge, stepBurst, burstActive, cancelBurst, aimDir, weaponCost, stepCans, selectSlot, cycleWeapon, switching, stepSniper, sniperChargeProgress } from '../../shared/combat/weapons.js';
 import { createPlayer, stepPlayer, emptyInput } from '../../shared/physics/player.js';
 import { createStepSmoother } from '../core/stepSmoothing.js';
 import { rightOf } from '../../shared/physics/move.js';
@@ -233,11 +233,15 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
     respawns++;
   }
 
-  /** Acabou de morrer (F2-09): corta a rajada, tira as latas em voo e começa a contar RESPAWN_DELAY. */
+  /**
+   * Acabou de morrer (F2-09): corta a rajada e a carga da Sniper, tira as latas em voo e começa a
+   * contar RESPAWN_DELAY.
+   */
   function onDeath() {
     deaths++;
     deathTimer = healthCfg.RESPAWN_DELAY;
     cancelBurst(weapon);
+    weapon.hold = 0;
     shooter.projectiles = [];
   }
 
@@ -300,6 +304,10 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
     weapon,
     /** Números das armas em uso (WEAPONS, ou a cópia do painel de ajuste). */
     weaponsCfg,
+    /** Progresso da carga do tiro da Sniper (0 a 1; 0 com outra arma), F2-13. */
+    get sniperCharge() {
+      return sniperChargeProgress(weapon, weaponsCfg);
+    },
     /** Resultado do último tiro (dano, acerto), ou null. */
     get lastShot() {
       return lastShot;
@@ -362,7 +370,7 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
       // deste passo. Segurar o botão começa outra rajada quando a espera acaba. Sem Carga, só o
       // aperto avisa (evento dryFire), para não repetir o aviso a cada passo.
       stepWeapon(weapon, dt);
-      // Troca de arma (F2-08): teclas 1 a 4 (a 4 só quando a Sniper da F2-13 existir) ou a roda do
+      // Troca de arma (F2-08): teclas 1 a 4 (a 4 é a Sniper de Carga, F2-13) ou a roda do
       // mouse (para baixo = próxima). Trocar corta a rajada e dá WEAPON_SWITCH_TIME sem atirar.
       const slot = [1, 2, 3, 4].find((n) => keys.pressed(`weapon${n}`));
       if (slot) selectSlot(weapon, slot, weaponsCfg);
@@ -376,7 +384,10 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
       }
       for (const s of stepBurst(shooter, this.aim(), { map, targets }, weaponsCfg, move)) lastShot = s;
       const wantsFire = keys.isDown('fire');
-      if (wantsFire && !switching(weapon) && weapon.cooldown <= 1e-9 && !burstActive(weapon) && (keys.pressed('fire') || charge.value + 1e-9 >= weaponCost(weapon.id, weaponsCfg))) {
+      // Sniper de Carga (F2-13): segurar conta o tempo; soltar atira (ou cancela, sem gastar Carga).
+      const sniperShot = stepSniper(shooter, wantsFire, this.aim(), { map, targets }, dt, weaponsCfg, move);
+      if (sniperShot?.fired) lastShot = sniperShot;
+      if (weapon.id !== 'sniper' && wantsFire && !switching(weapon) && weapon.cooldown <= 1e-9 && !burstActive(weapon) && (keys.pressed('fire') || charge.value + 1e-9 >= weaponCost(weapon.id, weaponsCfg))) {
         const shot = fireWeapon(shooter, this.aim(), { map, targets }, weaponsCfg, move);
         // A Lata não é tiro de raio (sem dano na hora): o resultado dela vai para lastExplosion.
         if (shot.fired && !shot.projectile) lastShot = shot;
