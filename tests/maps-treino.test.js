@@ -3,11 +3,15 @@ import assert from 'node:assert/strict';
 import { PHYSICS, PLAYER, MOVE } from '../shared/constants.js';
 import { validateMap } from '../shared/maps/format.js';
 import { getMap } from '../shared/maps/index.js';
-import { treino as M, TREINO_CORRIDOR as CO, TREINO_TOWER as S } from '../shared/maps/treino.js';
+import { BOX_TYPES } from '../shared/maps/format.js';
+import { treino as M, TREINO_CORRIDOR as CO, TREINO_TOWER as S, TREINO_RANGE as R } from '../shared/maps/treino.js';
+import { createTargets, stepTarget, targetAreas, resolveTargetCount } from '../shared/combat/targets.js';
+import { castRay } from '../shared/combat/hitscan.js';
 import { createPlayer, stepPlayer, emptyInput } from '../shared/physics/player.js';
 import { createLocalPlayer } from '../src/player/localPlayer.js';
 import { createCircuitTimer, formatTime, BEST_KEY_PREFIX } from '../src/ui/timer.js';
 import { searchEscapes } from './helpers/escape-search.js';
+import { searchClimb } from './helpers/climb-search.js';
 
 const DT = PHYSICS.FIXED_DT;
 const input = (over = {}) => ({ ...emptyInput(), ...over });
@@ -303,4 +307,173 @@ test('estação 4 do jeito da placa: 15 tentativas (3 distâncias x 5 tempos de 
   assert.ok(now >= 10, `entradas: ${now}/15`);
   assert.equal(now, count({ ...MOVE, GROUND_ACCEL: 14 }), 'igual ao arranque antigo');
   assert.ok(count({ ...MOVE, JUMP_STEER_ACCEL: MOVE.GROUND_ACCEL }) < now, 'o defeito entrava menos');
+});
+
+// ---- Área dos alvos com paredes de corrida e faixa de deslize (pedido do dono no teste da F2) ----
+const AREAS = targetAreas(M);
+const center = (a) => ({ x: (a.minX + a.maxX) / 2, y: a.y ?? 0, z: (a.minZ + a.maxZ) / 2 });
+
+/** Vê o peito de um alvo no meio da área `a` a partir do olho em `eye` (nenhuma caixa no caminho)? */
+function sees(eye, a) {
+  const c = center(a);
+  const to = { x: c.x - eye.x, y: c.y + 1.2 - eye.y, z: c.z - eye.z };
+  const d = Math.hypot(to.x, to.y, to.z);
+  const hit = castRay(eye, { x: to.x / d, y: to.y / d, z: to.z / d }, d, { map: M });
+  return hit.kind === 'none';
+}
+
+test('área dos alvos: duas paredes de corrida boas (20 m, 6 m de altura) com alvos perto', () => {
+  assert.equal(R.walls.length, 2);
+  for (const w of R.walls) {
+    const b = M.boxes.find((x) => x.type === BOX_TYPES.WALLRUN && Math.abs((x.min.x + x.max.x) / 2 - w.x) < 1e-9 && x.min.z === w.minZ && x.max.z === w.maxZ);
+    assert.ok(b, `parede em x = ${w.x}`);
+    // Comprimento: a corrida inteira (WALLRUN_MAX_TIME) a 12 m/s cabe quase toda nela.
+    assert.ok(b.max.z - b.min.z >= 0.9 * 12 * MOVE.WALLRUN_MAX_TIME, `comprimento ${b.max.z - b.min.z}`);
+    assert.ok(b.max.y >= 5 && b.min.y <= 0, `altura ${b.max.y}`);
+    // Alvos perto: áreas de alvos a até 12 m da face de corrida, do lado certo.
+    const sign = w.side === 'east' ? 1 : -1;
+    const near = AREAS.filter((a) => {
+      const c = center(a);
+      const dx = (c.x - w.face) * sign;
+      return dx > 0 && dx < 12 && c.z > w.minZ - 10 && c.z < w.maxZ + 10;
+    });
+    assert.ok(near.length >= 2, `parede em x = ${w.x}: ${near.length} áreas de alvos perto`);
+  }
+});
+
+test('área dos alvos: alvos no chão e em plataformas de alturas variadas, perto e longe', () => {
+  const heights = [...new Set(AREAS.map((a) => a.y ?? 0))].sort((a, b) => a - b);
+  assert.ok(heights.includes(0), 'alvos no chão');
+  assert.ok(heights.filter((h) => h > 0).length >= 3, `alturas: ${heights}`);
+  assert.ok(Math.max(...heights) >= 4, `mais alta: ${Math.max(...heights)}`);
+  // Cada área elevada fica em cima de um bloco sólido do mapa (o alvo não nasce no ar).
+  for (const a of AREAS.filter((x) => (x.y ?? 0) > 0)) {
+    const c = center(a);
+    const under = M.boxes.find((b) => b.type === BOX_TYPES.SOLID && b.max.y === a.y && b.min.x <= a.minX && b.max.x >= a.maxX && b.min.z <= a.minZ && b.max.z >= a.maxZ);
+    assert.ok(under, `plataforma sob a área em ${c.x}, ${c.z}`);
+  }
+  // Perto e longe de quem entra na faixa de deslize (fim do corrimão).
+  const entry = { x: -79, z: R.slideLane.minZ };
+  const dist = AREAS.map((a) => Math.hypot(center(a).x - entry.x, center(a).z - entry.z));
+  assert.ok(Math.min(...dist) < 15 && Math.max(...dist) > 35, `distâncias: ${dist.map((d) => d.toFixed(0))}`);
+  // Sem ?alvos=N: pelo menos um alvo por área.
+  assert.ok(resolveTargetCount('', M) >= AREAS.length);
+});
+
+test('área dos alvos: faixa de deslize lisa e livre (chão inteiro, nada no caminho) e dá para deslizar nela', () => {
+  const L = R.slideLane;
+  // A faixa aparece no chão (marca colorida) e começa onde o corrimão da estação 9 termina.
+  assert.ok(M.marks.some((m) => m.minX === L.minX && m.maxX === L.maxX && m.minZ === L.minZ && m.maxZ === L.maxZ), 'marca da faixa');
+  assert.ok(L.minX < -79.4 && L.maxX > -79.4 && L.minZ <= -12, 'o corrimão desemboca na faixa');
+  for (const b of M.boxes) {
+    if (b.type === BOX_TYPES.RAIL || b.max.y <= 0) continue;
+    const overlap = b.min.x < L.maxX && b.max.x > L.minX && b.min.z < L.maxZ && b.max.z > L.minZ && b.min.y < 2.5;
+    assert.ok(!overlap, `caixa no caminho da faixa: ${JSON.stringify(b.min)}`);
+  }
+  // Desliza do começo da faixa para +z, abaixado, sem sair dela.
+  const p = createPlayer({ x: (L.minX + L.maxX) / 2, y: 0, z: L.minZ + 1, yaw: Math.PI });
+  stepPlayer(p, input({ yaw: Math.PI }), M, DT);
+  p.vel = { x: 0, y: 0, z: 12 };
+  let slideTime = 0;
+  for (let i = 0; i < 2 / DT; i++) {
+    stepPlayer(p, input({ moveZ: 1, yaw: Math.PI, crouch: true, crouchPressed: i === 0 }), M, DT);
+    if (p.sliding) slideTime += DT;
+    assert.ok(p.onGround && p.pos.y === 0, `no chão liso: y = ${p.pos.y}`);
+    assert.ok(p.pos.x > L.minX && p.pos.x < L.maxX && p.pos.z < L.maxZ, 'dentro da faixa');
+  }
+  assert.ok(slideTime > 1, `deslizou ${slideTime.toFixed(2)} s`);
+  // Da faixa, abaixado (olho a ~1 m), vê alvos dos dois lados.
+  const eye = { x: -79, y: 1, z: 10 };
+  const seen = AREAS.filter((a) => sees(eye, a));
+  assert.ok(seen.some((a) => center(a).x < -81) && seen.some((a) => center(a).x > -77), `vê ${seen.length} áreas`);
+});
+
+test('área dos alvos: corre em cada parede (pulo simples: ~1 s, uns 8 m) e, correndo, vê alvos no chão e no alto', () => {
+  for (const w of R.walls) {
+    const sign = w.side === 'east' ? 1 : -1; // a face de corrida olha para +x (leste) ou -x (oeste)
+    const yaw = Math.PI; // correndo para +z
+    // Olhando para +z, a direita é -x: a parede oeste fica à direita (D), a leste à esquerda (A).
+    const toWall = sign === 1 ? 1 : -1;
+    const p = createPlayer({ x: w.face + sign * (PLAYER.RADIUS + 0.4), y: 0, z: w.minZ - 1.5, yaw });
+    stepPlayer(p, input({ yaw }), M, DT);
+    p.vel = { x: 0, y: 0, z: 11 };
+    let onWall = 0;
+    let runFrom = null;
+    const seenWhileRunning = new Set();
+    const J = Math.round(0.05 / DT);
+    for (let i = 0; i < 3 / DT; i++) {
+      const jump = i === J;
+      stepPlayer(p, input({ moveZ: 1, moveX: i >= J ? toWall : 0, yaw, jump, jumpPressed: jump }), M, DT);
+      if (p.wallrun) {
+        onWall += DT;
+        runFrom ??= p.pos.z;
+        const eye = { x: p.pos.x, y: p.pos.y + PLAYER.EYE_HEIGHT, z: p.pos.z };
+        AREAS.forEach((a, k) => sees(eye, a) && seenWhileRunning.add(k));
+      }
+      if (onWall > 0 && !p.wallrun) break;
+    }
+    // Um pulo simples a partir do chão dá ~1 s na parede (a corrida quase não cai, mas começa a
+    // ~1,3 m); com pulo duplo ou vindo de uma plataforma dura mais (até WALLRUN_MAX_TIME).
+    assert.ok(onWall > 0.7, `parede em x = ${w.x}: correu ${onWall.toFixed(2)} s`);
+    assert.ok(p.pos.z - runFrom > 6, `parede em x = ${w.x}: correu ${(p.pos.z - runFrom).toFixed(1)} m`);
+    const seen = [...seenWhileRunning].map((k) => AREAS[k].y ?? 0);
+    assert.ok(seen.includes(0) && seen.some((y) => y > 0), `parede em x = ${w.x}: viu alturas ${seen}`);
+  }
+});
+
+test('alvos nas plataformas ficam lá em cima (e quem cai da beira volta para a plataforma)', () => {
+  const targets = createTargets(M, AREAS.length, { seed: 3 });
+  for (let i = 0; i < 40 / DT; i++) {
+    for (const t of targets) {
+      stepTarget(t, M, DT);
+      const y = t.brain.area.y ?? 0;
+      if (y > 0 && t.onGround) assert.ok(Math.abs(t.pos.y - y) < 1e-6, `alvo da plataforma de ${y} m parado a ${t.pos.y.toFixed(2)} m`);
+    }
+  }
+  // Empurrado para fora da beira: cai no chão e volta para cima da plataforma.
+  const high = targets.find((t) => (t.brain.area.y ?? 0) >= 4);
+  const pl = R.platforms.find((x) => x.top === high.brain.area.y);
+  high.pos = { x: pl.maxX + PLAYER.RADIUS + 0.2, y: pl.top, z: (pl.minZ + pl.maxZ) / 2 }; // já fora da beira
+  high.vel = { x: 3, y: 0, z: 0 };
+  let left = false;
+  let back = false;
+  for (let i = 0; i < 5 / DT && !back; i++) {
+    stepTarget(high, M, DT);
+    if (high.pos.y < high.brain.area.y - 0.5) left = true;
+    back = left && high.onGround && Math.abs(high.pos.y - high.brain.area.y) < 1e-6;
+  }
+  assert.ok(left, 'caiu da plataforma');
+  assert.ok(back, 'voltou para a plataforma');
+});
+
+test('nada sai do mapa a partir da área dos alvos (faixa, alto das paredes de corrida e das plataformas)', () => {
+  const starts = [
+    { x: -79, y: 0, z: -10 },
+    { x: -79, y: 0, z: 30 },
+    ...R.walls.map((w) => ({ x: w.x, y: w.height, z: (w.minZ + w.maxZ) / 2 })),
+    ...R.platforms.map((pl) => ({ x: (pl.minX + pl.maxX) / 2, y: pl.top, z: (pl.minZ + pl.maxZ) / 2 })),
+  ];
+  const r = searchEscapes(M, starts, 100);
+  assert.deepEqual(r.escapes, [], `saiu em ${r.escapes.length} de ${r.tries}`);
+});
+
+test('escalada na área dos alvos: junto das paredes de corrida, das plataformas e da parede externa não sai do mapa', () => {
+  const starts = [
+    { x: -96, y: 0, z: 10 }, // entre a parede de corrida oeste e a parede externa (vão de ~8 m)
+    { x: -89, y: 0, z: 10 }, // face de corrida da parede oeste
+    { x: -59, y: 0, z: 16 }, // entre a parede de corrida leste e o bloco central
+    { x: -64, y: 0, z: 16 }, // face de corrida da parede leste
+    { x: -88, y: 0, z: -1 }, // entre a plataforma alta e a parede oeste
+    { x: -66, y: 0, z: 28 }, // entre a parede leste e a plataforma mais alta
+    ...R.platforms.map((pl) => ({ x: (pl.minX + pl.maxX) / 2, y: pl.top, z: (pl.minZ + pl.maxZ) / 2 })),
+  ];
+  let best = 0;
+  for (const [i, s] of starts.entries()) {
+    const shape = { map: M, area: { x0: s.x - 2, x1: s.x + 2, z0: s.z - 2, z1: s.z + 2 } };
+    const r = searchClimb(shape, { tries: 50, seed: i + 1, startY: s.y, limit: 100 });
+    assert.equal(r.escapes, 0, `saiu do mapa a partir de ${JSON.stringify(s)}`);
+    best = Math.max(best, r.height);
+  }
+  // Paredes externas e bloco central: 20 m e 18 m. A escalada aqui fica bem abaixo.
+  assert.ok(best < 18 - 2, `altura máxima ${best.toFixed(2)} m`);
 });
