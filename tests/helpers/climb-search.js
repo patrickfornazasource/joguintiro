@@ -63,10 +63,11 @@ function rng(seed) {
  * giro do mouse (constante, vai e volta ou virando de lado de tempos em tempos), teclas de
  * direção trocando, Espaço num ritmo (ou só quando encosta / no alto do pulo) e dash às vezes.
  * @param {object} [opts] tries, seconds, seed, cfg; startY (altura de partida); limit (|x| ou |z|
- *   acima disto = saiu do mapa, para usar em mapas de verdade)
+ *   acima disto = saiu do mapa, para usar em mapas de verdade); onStep(p, k) chamado depois de cada
+ *   passo da física (k = número da tentativa), para medir outras coisas (ex.: Carga por voo)
  * @returns {{ height: number, tries: number, escapes: number }} maior altura dos pés (m)
  */
-export function searchClimb(shape, { tries = 400, seconds = 5, seed = 1, cfg, startY = 0, limit = Infinity } = {}) {
+export function searchClimb(shape, { tries = 400, seconds = 5, seed = 1, cfg, startY = 0, limit = Infinity, onStep } = {}) {
   const rand = rng(seed);
   const { map, area } = shape;
   let best = 0;
@@ -99,6 +100,7 @@ export function searchClimb(shape, { tries = 400, seconds = 5, seed = 1, cfg, st
       if (p.wallrun && rand() < 0.03) jump = true; // sai da corrida em momentos variados
       const dash = rand() < dashChance;
       stepPlayer(p, { ...emptyInput(), moveX, moveZ, yaw, jump, jumpPressed: jump, dashPressed: dash }, map, DT, cfg);
+      onStep?.(p, k);
       if (p.pos.y > best) best = p.pos.y;
       if (p.pos.y < -PLAYER.RESPAWN_FALL_DEPTH) break; // no jogo, renasce na estação
       if (Math.abs(p.pos.x) > limit || Math.abs(p.pos.z) > limit) {

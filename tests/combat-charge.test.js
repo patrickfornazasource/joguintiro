@@ -7,6 +7,7 @@ import { createPlayer, stepPlayer, emptyInput } from '../shared/physics/player.j
 import { createCharge, updateCharge, addChargeBonus, spendCharge, refillCharge } from '../shared/combat/charge.js';
 import { createLocalPlayer } from '../src/player/localPlayer.js';
 import { getMap } from '../shared/maps/index.js';
+import { measureShaftFarm, measureSlideFarm } from './helpers/charge-farm.js';
 
 const DT = PHYSICS.FIXED_DT;
 const input = (over = {}) => ({ ...emptyInput(), ...over });
@@ -156,4 +157,74 @@ test('refillCharge enche até o máximo', () => {
   const c = empty();
   refillCharge(c);
   assert.equal(c.value, CHARGE.CHARGE_MAX);
+});
+
+// Limite da "fazenda" de Carga (decisão do dono em 28/11, item 18).
+const wj = { type: 'wallJump' };
+const slideEnd = (duration) => ({ type: 'slideEnd', duration });
+
+test('fazenda: no máximo CHARGE_WALLJUMP_BONUS_MAX bônus de pulo na parede por voo; zera ao tocar o chão', () => {
+  assert.equal(CHARGE.CHARGE_WALLJUMP_BONUS_MAX, 3);
+  const c = empty();
+  const bonusOf = (player) => {
+    const before = c.value;
+    updateCharge(c, player, DT);
+    return c.value - before - c.rate * DT;
+  };
+  const got = [];
+  for (let i = 0; i < 5; i++) got.push(bonusOf(fake(0, { onGround: false, events: [wj] })));
+  const B = CHARGE.CHARGE_WALLJUMP_BONUS;
+  assert.deepEqual(got.map((b) => Math.round(b * 1e6) / 1e6), [B, B, B, 0, 0], `bônus no voo: ${got}`);
+  // Correr numa parede nova no mesmo voo não libera mais bônus (só o chão).
+  assert.ok(Math.abs(bonusOf(fake(0, { onGround: false, wallrun: {}, events: [wj] }))) < 1e-6);
+  bonusOf(fake(0, { onGround: true }));
+  assert.ok(Math.abs(bonusOf(fake(0, { onGround: false, events: [wj] })) - B) < 1e-6, 'depois do chão, volta a valer');
+  // Ao renascer também zera.
+  for (let i = 0; i < 3; i++) bonusOf(fake(0, { onGround: false, events: [wj] }));
+  refillCharge(c);
+  c.value = 0;
+  assert.ok(Math.abs(bonusOf(fake(0, { onGround: false, events: [wj] })) - B) < 1e-6, 'ao renascer, volta a valer');
+});
+
+test('fazenda: dois bônus de deslize longo precisam de CHARGE_LONG_SLIDE_INTERVAL entre eles', () => {
+  const c = empty();
+  const bonusOf = (events, dt = DT) => {
+    const before = c.value;
+    updateCharge(c, fake(0, { onGround: true, events }), dt);
+    return c.value - before - c.rate * dt;
+  };
+  const S = CHARGE.CHARGE_LONG_SLIDE_BONUS;
+  assert.ok(Math.abs(bonusOf([slideEnd(1)]) - S) < 1e-6, 'o primeiro vale');
+  // Pouco antes do intervalo: não vale.
+  for (let t = DT; t < CHARGE.CHARGE_LONG_SLIDE_INTERVAL - 2 * DT; t += DT) bonusOf([]);
+  assert.ok(Math.abs(bonusOf([slideEnd(1)])) < 1e-6, 'antes do intervalo, sem bônus');
+  // Um deslize sem bônus não reinicia a espera: passado o intervalo desde o último bônus, vale.
+  bonusOf([], 2 * DT);
+  assert.ok(Math.abs(bonusOf([slideEnd(1)]) - S) < 1e-6, 'depois do intervalo, vale de novo');
+});
+
+test('deslize longo a partir de 0,5 s (decisão do dono em 28/11)', () => {
+  assert.equal(CHARGE.CHARGE_LONG_SLIDE_TIME, 0.5);
+  const at = (duration) => {
+    const c = empty();
+    const before = c.value;
+    updateCharge(c, fake(0, { onGround: true, events: [slideEnd(duration)] }), DT);
+    return c.value - before - c.rate * DT;
+  };
+  assert.ok(Math.abs(at(0.5) - CHARGE.CHARGE_LONG_SLIDE_BONUS) < 1e-6, '0,5 s já é longo');
+  assert.ok(Math.abs(at(0.45)) < 1e-6, '0,45 s ainda é curto');
+});
+
+test('fazenda medida com a física: poço de 2 m e deslize repetido no chão ganham menos que antes', () => {
+  const before = { ...CHARGE, CHARGE_WALLJUMP_BONUS_MAX: Infinity, CHARGE_LONG_SLIDE_INTERVAL: 0 };
+  const shaftOld = measureShaftFarm(before, { tries: 150 });
+  const shaftNew = measureShaftFarm(CHARGE, { tries: 150 });
+  assert.ok(shaftOld.wallJumpBonusesPerFlight > CHARGE.CHARGE_WALLJUMP_BONUS_MAX, `sem limite o poço dá mais bônus: ${shaftOld.wallJumpBonusesPerFlight}`);
+  assert.ok(shaftNew.wallJumpBonusesPerFlight <= CHARGE.CHARGE_WALLJUMP_BONUS_MAX, `bônus por voo: ${shaftNew.wallJumpBonusesPerFlight}`);
+  assert.ok(shaftNew.bonusPerFlight <= CHARGE.CHARGE_WALLJUMP_BONUS_MAX * CHARGE.CHARGE_WALLJUMP_BONUS + 1e-6, `bônus por voo: ${shaftNew.bonusPerFlight}`);
+  assert.ok(shaftNew.perFlight < shaftOld.perFlight, `por voo: ${shaftNew.perFlight} < ${shaftOld.perFlight}`);
+  const slideOld = measureSlideFarm(before);
+  const slideNew = measureSlideFarm(CHARGE);
+  assert.ok(slideNew.bonuses <= Math.ceil(10 / CHARGE.CHARGE_LONG_SLIDE_INTERVAL), `bônus de deslize em 10 s: ${slideNew.bonuses}`);
+  assert.ok(slideNew.perSecond < slideOld.perSecond / 2 + 1e-6, `por segundo: ${slideNew.perSecond} (antes ${slideOld.perSecond})`);
 });

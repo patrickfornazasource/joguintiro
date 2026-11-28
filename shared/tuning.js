@@ -120,8 +120,10 @@ export const CHARGE_TUNING_GROUPS = Object.freeze([
       ['CHARGE_PER_SPEED', 'Carga por m/s acima de andar', 'pontos/s por m/s', NUM],
       ['CHARGE_WALLRUN_RATE', 'Carga extra na corrida na parede', 'pontos/s', NUM],
       ['CHARGE_WALLJUMP_BONUS', 'Bônus por pulo na parede', 'pontos', NUM],
+      ['CHARGE_WALLJUMP_BONUS_MAX', 'Máximo de bônus de pulo na parede por voo', 'bônus', INT],
       ['CHARGE_LONG_SLIDE_TIME', 'Deslize longo a partir de', 's', NUM],
       ['CHARGE_LONG_SLIDE_BONUS', 'Bônus por deslize longo', 'pontos', NUM],
+      ['CHARGE_LONG_SLIDE_INTERVAL', 'Intervalo mínimo entre bônus de deslize longo', 's', NUM],
     ],
   },
 ]);
