@@ -271,7 +271,7 @@ test('nada sai do mapa a partir das estações (varredura: pulo, duplo, dash, pu
 // ---- Revisão do #39: entrada na corrida na parede andando e pulando com W + A (estação 4) ----
 // Com o arranque mais lento no chão (GROUND_ACCEL 4), o empurrão para o lado no passo do pulo
 // caiu de 0,74 para 0,19 m/s e o jogador pousava antes da parede. O passo do pulo usa
-// JUMP_STEER_ACCEL (14, o valor antigo), sem mexer no arranque no chão.
+// JUMP_STEER_ACCEL (16), sem mexer no arranque no chão.
 /** Da plataforma da estação 4, a `gap` m da parede da esquerda: anda `walk` s com W e pula com W + A. */
 function station4Entry(gap, walk, cfg = MOVE) {
   const s = M.spawns[3];

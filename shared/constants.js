@@ -62,11 +62,12 @@ export const MOVE = Object.freeze({
   STOP_SPEED: 3,
   /**
    * Aceleração das teclas só no passo do pulo (1/s, x WALK_SPEED), sem atrito, na parte de lado da
-   * velocidade (para a frente vale GROUND_ACCEL, e o bunny hop parado segue igual a andar). Igual ao GROUND_ACCEL
-   * antigo (14): com o arranque mais lento (4), o empurrão para o lado no pulo caiu de 0,74 para 0,19 m/s
-   * e o jogador pousava antes de chegar à parede. Mantém a entrada na corrida na parede (revisão do #39).
+   * velocidade (para a frente vale GROUND_ACCEL, e o bunny hop parado segue igual a andar). Com o
+   * arranque mais lento (4) e WALK_SPEED 8, 16 dá 0,75 m/s de empurrão para o lado com W + A, igual
+   * ou acima do main (0,74, com 14 x 9): mantém a entrada na corrida na parede (revisão do #39).
+   * Com 14 eram só 0,66 m/s e quem pulava a 0,6 m de uma parede plana pousava antes dela.
    */
-  JUMP_STEER_ACCEL: 14,
+  JUMP_STEER_ACCEL: 16,
   /** Velocidade para cima no pulo (m/s). Altura máxima = JUMP_SPEED² / (2 x GRAVITY), cerca de 1,33 m. */
   JUMP_SPEED: 8,
   /** Tolerância de borda (s): ainda dá para pular este tempo depois de sair do chão. */

@@ -329,22 +329,24 @@ function endSlide(p) {
 }
 
 /**
- * Teclas no passo do pulo (sem atrito). Para a frente e para trás, o mesmo ritmo do chão
- * (GROUND_ACCEL): o bunny hop desde parado segue igual a andar. Para o lado da velocidade atual,
- * o empurrão é o de JUMP_STEER_ACCEL (revisão do #39): com o arranque lento, o empurrão do chão
- * caiu de 0,74 para 0,19 m/s e quem pulava com W + A pousava antes de chegar à parede.
+ * Teclas no passo do pulo (sem atrito). Para a frente e para trás da velocidade atual, o mesmo
+ * ritmo do chão (GROUND_ACCEL): o bunny hop desde parado segue igual a andar. Para o lado da
+ * velocidade atual, exatamente o empurrão de accelerate com JUMP_STEER_ACCEL (revisão do #39):
+ * com o arranque lento, o empurrão do chão caiu de 0,74 para 0,19 m/s e quem pulava com W + A
+ * pousava antes de chegar à parede.
  */
 function jumpSteer(vel, dir, target, cfg, dt) {
-  const out = accelerate(vel, dir, target, cfg.GROUND_ACCEL, dt);
+  const ground = accelerate(vel, dir, target, cfg.GROUND_ACCEL, dt);
   const speed = Math.hypot(vel.x, vel.z);
-  const extra = Math.max(0, cfg.JUMP_STEER_ACCEL - cfg.GROUND_ACCEL) * target * dt;
-  if (speed < 1e-6 || extra <= 0) return out;
+  if (speed < 1e-6) return ground;
+  const steer = accelerate(vel, dir, target, cfg.JUMP_STEER_ACCEL, dt);
   const ux = vel.x / speed;
   const uz = vel.z / speed;
-  const along = dir.x * ux + dir.z * uz;
-  out.x += (dir.x - along * ux) * extra; // só a parte das teclas de lado da velocidade
-  out.z += (dir.z - along * uz) * extra;
-  return out;
+  const g = (ground.x - vel.x) * ux + (ground.z - vel.z) * uz; // frente: o do chão
+  const sx = steer.x - vel.x;
+  const sz = steer.z - vel.z;
+  const a = sx * ux + sz * uz; // lado: o de JUMP_STEER_ACCEL inteiro
+  return { ...ground, x: vel.x + g * ux + (sx - a * ux), z: vel.z + g * uz + (sz - a * uz) };
 }
 
 /**
