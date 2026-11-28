@@ -3,7 +3,7 @@
 // Sem Three.js e sem DOM: testável no Node (a câmera é atualizada em main.js).
 import { PLAYER, VIEW, MOVE, CHARGE, WEAPONS } from '../../shared/constants.js';
 import { createCharge, updateCharge, refillCharge } from '../../shared/combat/charge.js';
-import { createWeapon, stepWeapon, fireWeapon, fireDischarge, aimDir } from '../../shared/combat/weapons.js';
+import { createWeapon, stepWeapon, fireWeapon, fireDischarge, aimDir, weaponCost } from '../../shared/combat/weapons.js';
 import { createPlayer, stepPlayer, emptyInput } from '../../shared/physics/player.js';
 import { createStepSmoother } from '../core/stepSmoothing.js';
 import { rightOf } from '../../shared/physics/move.js';
@@ -164,7 +164,7 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
   let outOfMap = 0; // vezes que saiu do mapa e voltou (rede de segurança)
   let player = createPlayer(spawn, move);
   const charge = createCharge(chargeCfg); // Carga Cinética (F2-01): começa cheia
-  const weapon = createWeapon('rifle'); // Rifle Cinético (F2-02)
+  const weapon = createWeapon('rifle'); // Rifle Cinético (F2-02); tecla 2 = Spray (F2-06, provisório)
   let lastShot = null; // resultado do último tiro (painel F3)
   let lastDischarge = null; // resultado da última Descarga (painel F3)
   let prev = { ...player.pos };
@@ -296,8 +296,12 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
       // Tiro (F2-02): segurar o botão atira na cadência da arma. Sem Carga, só o aperto avisa
       // (evento dryFire), para não repetir o aviso a cada passo.
       stepWeapon(weapon, dt);
+      // Só para testar o Spray (F2-06): tecla 2 = Spray, tecla 1 = volta ao Rifle. A troca
+      // completa (tempo de troca, roda do mouse etc.) é da F2-08. A espera entre tiros continua.
+      if (keys.pressed('weapon2')) weapon.id = 'spray';
+      else if (keys.pressed('weapon1')) weapon.id = 'rifle';
       const wantsFire = keys.isDown('fire');
-      if (wantsFire && weapon.cooldown <= 1e-9 && (keys.pressed('fire') || charge.value + 1e-9 >= weaponsCfg.RIFLE_COST)) {
+      if (wantsFire && weapon.cooldown <= 1e-9 && (keys.pressed('fire') || charge.value + 1e-9 >= weaponCost(weapon.id, weaponsCfg))) {
         const shot = fireWeapon({ player, charge, weapon }, this.aim(), { map, targets }, weaponsCfg, move);
         if (shot.fired) lastShot = shot;
       }

@@ -3,18 +3,13 @@
 // A lógica (funções puras e o marcador) não usa DOM e é testada no Node; o desenho fica em
 // createCombatHud. Os números de jogo vêm de shared/constants.js; os visuais, de src/config/camera.js.
 import { CHARGE, WEAPONS, MOVE, PLAYER } from '../../shared/constants.js';
-import { rifleDamage } from '../../shared/combat/weapons.js';
+import { rifleDamage, sprayCloseDamage, weaponCost as sharedWeaponCost } from '../../shared/combat/weapons.js';
 import { HUD } from '../config/camera.js';
 import { speedTier } from '../player/localPlayer.js';
 
-/** Custo de um disparo da arma atual (pontos de Carga). Hoje só o Rifle. */
+/** Custo de um disparo da arma atual (pontos de Carga): Rifle ou Spray (regra em shared/). */
 export function weaponCost(weaponId = 'rifle', cfg = WEAPONS) {
-  switch (weaponId) {
-    case 'rifle':
-      return cfg.RIFLE_COST;
-    default:
-      throw new Error(`Arma desconhecida: ${weaponId}`);
-  }
+  return sharedWeaponCost(weaponId, cfg);
 }
 
 /** Quantos disparos a Carga paga agora (mesma folga de spendCharge). */
@@ -43,12 +38,14 @@ export function dischargeReady(charge, cfg = WEAPONS) {
 
 /**
  * "Dano do próximo tiro" na velocidade horizontal atual: o mesmo cálculo do disparo
- * (rifleDamage, com speedDamageMultiplier), num tiro no corpo.
+ * (rifleDamage, com speedDamageMultiplier), num tiro no corpo. Spray: todos os bagos de perto.
  */
 export function nextShotDamage(speed, weaponId = 'rifle', cfg = WEAPONS, move = MOVE) {
   switch (weaponId) {
     case 'rifle':
       return rifleDamage(speed, cfg, move);
+    case 'spray':
+      return sprayCloseDamage(speed, cfg, move);
     default:
       throw new Error(`Arma desconhecida: ${weaponId}`);
   }
