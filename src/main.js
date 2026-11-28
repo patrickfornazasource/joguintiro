@@ -5,6 +5,7 @@ import { createTracers } from './world/tracers.js';
 import { createTargets, stepTarget, resolveTargetCount } from '../shared/combat/targets.js';
 import { createTargetMeshes } from './world/targets.js';
 import { createProjectileMeshes } from './world/projectiles.js';
+import { createViewmodel } from './world/viewmodel.js';
 import { createLoop } from './core/loop.js';
 import { attachInput, ACTIONS } from './core/input.js';
 import { createDebugPanel, createRateCounter } from './ui/debug.js';
@@ -124,6 +125,7 @@ const deg = (rad) => Math.round((rad * 180) / Math.PI);
 const tracers = createTracers(scene);
 const targetMeshes = createTargetMeshes(scene, targets);
 const projectileMeshes = createProjectileMeshes(scene); // Lata (F2-07)
+const viewmodel = createViewmodel(); // arma na tela (F2-10)
 let lastFrame = performance.now();
 // Diagnóstico do mouse no F3 (bug relatado: câmera travada na corrida na parede).
 let lastFrameMouse = { x: 0, y: 0 };
@@ -158,6 +160,7 @@ const loop = createLoop({
     me.step(input, dt);
     // Traço de cada tiro deste passo (F2-02).
     for (const e of me.player.events) {
+      viewmodel.onEvent(e); // coice da arma na tela (F2-10)
       // Explosão da Lata (F2-07): o desenho e o marcador de acerto (se pegou algum alvo).
       if (e.type === 'explosion') {
         projectileMeshes.explode(e.point, me.weaponsCfg.CAN_RADIUS);
@@ -199,6 +202,17 @@ const loop = createLoop({
       timerDisplay.show(circuit);
     }
     renderer.render(scene, camera);
+    viewmodel.update({
+      weaponId: me.weapon?.id,
+      charge: me.charge.value,
+      chargeMax: me.chargeCfg.CHARGE_MAX,
+      speed: me.speed,
+      walking: me.player.onGround && me.player.state === 'ground',
+      landDip: me.landDip,
+      dt: frameDt,
+      aspect: camera.aspect,
+    });
+    viewmodel.render(renderer);
     const p = me.player;
     debug.set('posição', p.pos);
     debug.set('velocidade (m/s)', Math.hypot(p.vel.x, p.vel.z));
