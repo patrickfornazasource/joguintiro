@@ -320,3 +320,70 @@ test('andando 2 s (e 0,62 s) a 0,6 m de uma parede plana, pular com W + A entra 
     assert.equal(walkJumpIntoWall(walk, { ...MOVE, JUMP_STEER_ACCEL: 14 }), null, 'com a regra antiga pousava antes');
   }
 });
+
+// ---- Tempo total da corrida na parede por voo (decisão do dono, 28/11) ----
+// WALLRUN_MAX_TIME alto aqui para que só o tempo total corte a corrida.
+const TOTAL_CFG = { ...MOVE, WALLRUN_MAX_TIME: 10, WALLRUN_TOTAL_TIME: 3 };
+const wallA = box(2.25, 0, 0, 0.5, 60, 400, T.WALLRUN);
+const wallB = box(-2.25, 0, 0, 0.5, 60, 400, T.WALLRUN);
+
+/** No ar perto da parede A, correndo em -z. */
+function airNearA(map, cfg = TOTAL_CFG, y = 30) {
+  const p = createPlayer({ x: 2 - R - 0.3, y, z: 150, yaw: 0 }, cfg);
+  p.vel = { x: 2, y: 0, z: -12 };
+  return p;
+}
+/** Corre até `seconds` na parede atual (ou até a corrida acabar). Devolve o tempo corrido. */
+function runFor(p, map, seconds, cfg = TOTAL_CFG) {
+  let t = 0;
+  for (let i = 0; i < 40 && !p.wallrun; i++) stepPlayer(p, input({ moveZ: 1, yaw: 0 }), map, DT, cfg);
+  while (p.wallrun && t < seconds) { stepPlayer(p, input({ moveZ: 1, yaw: 0 }), map, DT, cfg); t += DT; }
+  return t;
+}
+/** Leva o jogador para perto da parede B, indo para ela, e espera soltar da A. */
+function toB(p, map) {
+  p.pos.x = -2 + R + 0.1;
+  p.vel.x = -3;
+  for (let i = 0; i < 5 && p.wallrun && p.wallrun.box === wallA; i++) stepPlayer(p, input({ moveZ: 1, yaw: 0 }), map, DT, TOTAL_CFG);
+}
+
+test('tempo total: soma as paredes do voo; 2 s na A deixam só 1 s na B', () => {
+  const map = mapWith(wallA, wallB);
+  const p = airNearA(map);
+  assert.ok(runFor(p, map, 2) >= 2 - 1e-9, 'correu 2 s na A');
+  toB(p, map);
+  const tB = runFor(p, map, 5);
+  assert.ok(Math.abs(tB - 1) < 0.05, `na B correu ${tB.toFixed(2)} s (esperado ~1 s)`);
+  assert.equal(p.wallrun, null);
+  assert.ok(p.wallrunUsed >= TOTAL_CFG.WALLRUN_TOTAL_TIME - 1e-9);
+});
+
+test('tempo total esgotado: parede nova não entra nem recarrega pulo duplo e pulos na parede', () => {
+  const map = mapWith(wallA, wallB);
+  const p = airNearA(map);
+  runFor(p, map, 5);
+  assert.equal(p.wallrun, null, 'a corrida terminou ao esgotar');
+  p.jumpsLeft = 0;
+  p.wallJumpsLeft = 0;
+  toB(p, map); // B é nova neste voo
+  let ran = false;
+  for (let i = 0; i < 20; i++) { stepPlayer(p, input({ moveZ: 1, yaw: 0 }), map, DT, TOTAL_CFG); ran ||= !!p.wallrun; }
+  assert.equal(ran, false, 'não entrou na parede nova');
+  assert.equal(p.jumpsLeft, 0, 'não recarregou o pulo duplo');
+  assert.equal(p.wallJumpsLeft, 0, 'não recarregou os pulos na parede');
+});
+
+test('tempo total: tocar o chão zera e a corrida volta a valer', () => {
+  const map = { id: 't', name: 't', boxes: [box(0, -0.5, 0, 400, 1, 400), wallA], spawns: [] };
+  const p = airNearA(map, TOTAL_CFG, 20);
+  runFor(p, map, 5);
+  assert.ok(p.wallrunUsed >= TOTAL_CFG.WALLRUN_TOTAL_TIME - 1e-9, 'esgotou');
+  for (let i = 0; i < 5 / DT && !p.onGround; i++) stepPlayer(p, input({ moveZ: 1, yaw: 0 }), map, DT, TOTAL_CFG);
+  stepPlayer(p, input({ moveZ: 1, yaw: 0 }), map, DT, TOTAL_CFG);
+  assert.equal(p.wallrunUsed, 0, 'zerou no chão');
+  p.vel.z = -12;
+  stepPlayer(p, input({ moveZ: 1, yaw: 0, jump: true, jumpPressed: true }), map, DT, TOTAL_CFG);
+  let again = false;
+  for (let i = 0; i < 30 && !again; i++) { stepPlayer(p, input({ moveZ: 1, yaw: 0 }), map, DT, TOTAL_CFG); again = !!p.wallrun; }
+  assert.ok(again, 'correu de novo');
+});

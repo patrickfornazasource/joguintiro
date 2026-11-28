@@ -11,6 +11,8 @@
 // Voltar à mesma parede: depois de sair por TEMPO ou VELOCIDADE BAIXA, só depois de tocar
 // o chão ou de grudar em outra parede (o limite de ~1,5 s não pode ser renovado na mesma
 // parede). Nas outras saídas (pulo, tecla, fim da parede), após WALLRUN_REATTACH_DELAY.
+// Tempo total: o tempo de corrida soma todas as paredes do voo. Passou de WALLRUN_TOTAL_TIME,
+// a corrida termina e não entra mais (nem recarrega pulos) até tocar o chão.
 import { MOVE } from '../constants.js';
 import { BOX_TYPES as T } from '../maps/format.js';
 import { wishDir } from './move.js';
@@ -59,6 +61,7 @@ export function updateWallrun(p, input, dt, cfg = MOVE) {
     if (p.onGround) p.wallrunLast.exhausted = false; // tocar o chão libera a parede de novo
   }
   if (p.onGround && p.wallsUsed.length) p.wallsUsed = []; // tocar o chão: todas voltam a ser novas
+  if (p.onGround) p.wallrunUsed = 0; // tocar o chão: o tempo total volta inteiro
 
   const wish = wishDir(input);
   const amount = Math.hypot(wish.x, wish.z);
@@ -66,6 +69,7 @@ export function updateWallrun(p, input, dt, cfg = MOVE) {
   if (p.wallrun) {
     const w = p.wallrun;
     w.time += dt;
+    p.wallrunUsed += dt;
     const n = w.normal;
     // Pular: sai em diagonal (para fora e para cima), mantendo a velocidade ao longo da parede.
     // Numa parede repetida (sem tocar o chão ou outra parede), o salto gasta um pulo na
@@ -89,7 +93,7 @@ export function updateWallrun(p, input, dt, cfg = MOVE) {
     const touching = p.wall && p.wall.age === 0 && p.wall.box === w.box;
     const t = alongWall(p.vel, n);
     const awayFromWall = amount > 0 && (wish.x * n.x + wish.z * n.z) / amount > cfg.WALLRUN_RELEASE_DOT;
-    const exhausted = w.time >= cfg.WALLRUN_MAX_TIME || Math.hypot(t.x, t.z) < cfg.WALLRUN_MIN_SPEED;
+    const exhausted = w.time >= cfg.WALLRUN_MAX_TIME || p.wallrunUsed >= cfg.WALLRUN_TOTAL_TIME || Math.hypot(t.x, t.z) < cfg.WALLRUN_MIN_SPEED;
     if (p.onGround || !touching || exhausted || awayFromWall) {
       endWallrun(p, exhausted);
       return null;
@@ -101,6 +105,8 @@ export function updateWallrun(p, input, dt, cfg = MOVE) {
   // Entrar.
   const wall = p.wall;
   if (p.onGround || !wall || wall.age !== 0) return null;
+  // Tempo total do voo esgotado: não entra (e por isso também não recarrega pulos).
+  if (p.wallrunUsed >= cfg.WALLRUN_TOTAL_TIME) return null;
   // Toda parede vale (pedido do dono). Paredes que não são de corrida (cinza) precisam passar
   // da cabeça: a lateral de um caixote baixo não vira corrida na parede.
   if (wall.type !== T.WALLRUN && wall.box.max.y < p.pos.y + p.height) return null;

@@ -115,6 +115,12 @@ export const MOVE = Object.freeze({
   WALLRUN_MIN_SPEED: 6,
   /** Tempo máximo correndo numa parede (s). */
   WALLRUN_MAX_TIME: 1.5,
+  /**
+   * Tempo total de corrida na parede por voo (s), somando todas as paredes. Zera ao tocar o chão
+   * ou ao pisar numa plataforma de salto. Esgotado, não corre mais (nem recarrega pulos) até
+   * tocar o chão. Decisão do dono (28/11, como no Titanfall 2): poços de parede não sobem sem fim.
+   */
+  WALLRUN_TOTAL_TIME: 3,
   /** Fração da gravidade durante a corrida na parede (0 a 1): quase não cai. */
   WALLRUN_GRAVITY_SCALE: 0.12,
   /** Ganho de velocidade ao longo da parede (m/s²). */
