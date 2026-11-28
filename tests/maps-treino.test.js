@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PHYSICS } from '../shared/constants.js';
+import { PHYSICS, PLAYER, MOVE } from '../shared/constants.js';
 import { validateMap } from '../shared/maps/format.js';
 import { getMap } from '../shared/maps/index.js';
 import { treino as M, TREINO_CORRIDOR as CO, TREINO_TOWER as S } from '../shared/maps/treino.js';
@@ -266,4 +266,41 @@ test('nada sai do mapa a partir das estações (varredura: pulo, duplo, dash, pu
   starts.push({ x: 77, y: 3.5, z: -16.5 }); // alto da torre de pulo na parede
   const r = searchEscapes(M, starts, 100); // faces internas das paredes externas em ±100
   assert.deepEqual(r.escapes, [], `saiu em ${r.escapes.length} de ${r.tries}`);
+});
+
+// ---- Revisão do #39: entrada na corrida na parede andando e pulando com W + A (estação 4) ----
+// Com o arranque mais lento no chão (GROUND_ACCEL 4), o empurrão para o lado no passo do pulo
+// caiu de 0,74 para 0,19 m/s e o jogador pousava antes da parede. O passo do pulo usa
+// JUMP_STEER_ACCEL (16), sem mexer no arranque no chão.
+/** Da plataforma da estação 4, a `gap` m da parede da esquerda: anda `walk` s com W e pula com W + A. */
+function station4Entry(gap, walk, cfg = MOVE) {
+  const s = M.spawns[3];
+  const p = createPlayer({ ...s, x: CO.leftFace + PLAYER.RADIUS + gap }, cfg);
+  stepPlayer(p, input({ yaw: s.yaw }), M, DT, cfg);
+  const J = Math.round(walk / DT);
+  for (let i = 0; i < 3 / DT; i++) {
+    const jump = i === J;
+    stepPlayer(p, input({ moveZ: 1, moveX: i >= J ? -1 : 0, yaw: s.yaw, jump, jumpPressed: jump }), M, DT, cfg);
+    if (has(p, 'wallrunStart')) return true;
+  }
+  return false;
+}
+
+test('estação 4: andando 0,62 s e pulando com W + A a 0,6 m da parede entra na corrida na parede', () => {
+  assert.equal(station4Entry(0.6, 0.62), true);
+  // O mesmo pulo com o empurrão lento do chão (o defeito) não chega à parede.
+  assert.equal(station4Entry(0.6, 0.62, { ...MOVE, JUMP_STEER_ACCEL: MOVE.GROUND_ACCEL }), false);
+});
+
+test('estação 4 do jeito da placa: 15 tentativas (3 distâncias x 5 tempos de corrida) entram como antes', () => {
+  const count = (cfg) => {
+    let n = 0;
+    for (const gap of [0.3, 0.6, 0.9]) for (const walk of [0.3, 0.4, 0.5, 0.62, 0.8]) if (station4Entry(gap, walk, cfg)) n++;
+    return n;
+  };
+  // Medido: 11/15 agora, 11/15 com o arranque antigo (14) e 7/15 com o defeito.
+  const now = count(MOVE);
+  assert.ok(now >= 10, `entradas: ${now}/15`);
+  assert.equal(now, count({ ...MOVE, GROUND_ACCEL: 14 }), 'igual ao arranque antigo');
+  assert.ok(count({ ...MOVE, JUMP_STEER_ACCEL: MOVE.GROUND_ACCEL }) < now, 'o defeito entrava menos');
 });

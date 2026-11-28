@@ -51,13 +51,23 @@ export const MOVE = Object.freeze({
   /** Aceleração no chão (1/s): quanto da velocidade alvo é somado por segundo (x WALK_SPEED). */
   /**
    * Era 14 (chegava a 90% da velocidade de andar em 0,09 s, "robotizado"). O dono pediu um
-   * arranque com peso no Teste humano #1: com 8, chega a 90% em ~0,23 s. A parada não mudou.
+   * arranque com peso no Teste humano #1. Na revisão do PR #39, o atrito deixou de frear quem anda
+   * com a tecla apertada (a velocidade máxima é sempre WALK_SPEED, qualquer que seja este número no F4);
+   * por isso caiu de 8 para 4: chega a 90% em ~0,23 s e à velocidade toda em 0,25 s. A parada não mudou.
    */
-  GROUND_ACCEL: 8,
+  GROUND_ACCEL: 4,
   /** Atrito no chão (1/s): fração da velocidade perdida por segundo. */
   FRICTION: 7,
   /** Abaixo desta velocidade (m/s), o atrito freia como se fosse esta: para de vez, sem "patinar". */
   STOP_SPEED: 3,
+  /**
+   * Aceleração das teclas só no passo do pulo (1/s, x WALK_SPEED), sem atrito, na parte de lado da
+   * velocidade (para a frente vale GROUND_ACCEL, e o bunny hop parado segue igual a andar). Com o
+   * arranque mais lento (4) e WALK_SPEED 8, 16 dá 0,75 m/s de empurrão para o lado com W + A, igual
+   * ou acima do main (0,74, com 14 x 9): mantém a entrada na corrida na parede (revisão do #39).
+   * Com 14 eram só 0,66 m/s e quem pulava a 0,6 m de uma parede plana pousava antes dela.
+   */
+  JUMP_STEER_ACCEL: 16,
   /** Velocidade para cima no pulo (m/s). Altura máxima = JUMP_SPEED² / (2 x GRAVITY), cerca de 1,33 m. */
   JUMP_SPEED: 8,
   /** Tolerância de borda (s): ainda dá para pular este tempo depois de sair do chão. */

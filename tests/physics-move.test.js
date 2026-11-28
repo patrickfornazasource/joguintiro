@@ -4,6 +4,7 @@ import { PHYSICS, MOVE, PLAYER } from '../shared/constants.js';
 import { box } from '../shared/maps/format.js';
 import { accelerate, applyFriction } from '../shared/physics/move.js';
 import { createPlayer, stepPlayer, emptyInput } from '../shared/physics/player.js';
+import { tuningRange } from '../shared/tuning.js';
 
 const DT = PHYSICS.FIXED_DT;
 const floorMap = { id: 't', name: 't', boxes: [box(0, -0.5, 0, 400, 1, 400)], spawns: [] };
@@ -127,4 +128,19 @@ test('applyFriction: proporcional acima de STOP_SPEED, freio mínimo abaixo, nun
   const tiny = applyFriction({ x: 0.05, y: 0, z: -0.05 }, 7, 3, DT);
   assert.deepEqual([tiny.x, tiny.z], [0, 0], 'para sem inverter');
   assert.deepEqual(applyFriction({ x: 0, y: 0, z: 0 }, 7, 3, DT), { x: 0, y: 0, z: 0 });
+});
+
+// Revisão do PR #39: antes, a velocidade máxima andando era GROUND_ACCEL x WALK_SPEED / FRICTION
+// (no mínimo do F4 andava a 0,13 m/s). Agora é sempre WALK_SPEED.
+test('com a aceleração no chão no mínimo do F4, ainda chega à velocidade de andar', () => {
+  const cfg = { ...MOVE, GROUND_ACCEL: tuningRange('GROUND_ACCEL').min };
+  const p = createPlayer({ x: 0, y: 0, z: 0 });
+  stepPlayer(p, emptyInput(), floorMap, DT, cfg);
+  let max = 0;
+  for (let i = 0; i < 3 / DT; i++) {
+    stepPlayer(p, input({ moveZ: 1 }), floorMap, DT, cfg);
+    max = Math.max(max, speedOf(p));
+  }
+  assert.ok(Math.abs(speedOf(p) - MOVE.WALK_SPEED) < 1e-9, `final ${speedOf(p)}`);
+  assert.ok(max <= MOVE.WALK_SPEED + 1e-9, `máximo ${max}`);
 });

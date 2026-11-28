@@ -20,7 +20,7 @@ import { updateWall } from './walls.js';
 import { updateWallrun, endWallrun } from './wallrun.js';
 import { startDash, stepDash, rechargeDash } from './dash.js';
 import { updateRail } from './rail.js';
-import { wishDir, forwardOf, accelerate, airAccelerate, applyFriction, redirectHorizontal } from './move.js';
+import { wishDir, forwardOf, accelerate, airAccelerate, applyFriction, redirectHorizontal, walkAccelerate } from './move.js';
 
 /** Entrada vazia (nada apertado), útil como padrão e em testes. */
 export function emptyInput() {
@@ -220,23 +220,29 @@ export function stepPlayer(p, input, map, dt, cfg = MOVE) {
     const v = applyFriction(p.vel, cfg.SLIDE_FRICTION, 0, dt);
     p.vel = redirectHorizontal(v, dir, Math.min(1, cfg.SLIDE_STEER * dt));
   } else if (p.onGround || jumping) {
-    const v = jumping ? { ...p.vel } : applyFriction(p.vel, cfg.FRICTION, cfg.STOP_SPEED, dt);
-    const target = p.crouching ? cfg.CROUCH_SPEED : cfg.WALK_SPEED; // agachado anda devagar
-    p.vel = dir ? accelerate(v, dir, target * amount, cfg.GROUND_ACCEL, dt) : v;
+    const target = (p.crouching ? cfg.CROUCH_SPEED : cfg.WALK_SPEED) * amount; // agachado anda devagar
+    // No passo do pulo, o empurrão para o lado usa JUMP_STEER_ACCEL (ver jumpSteer).
+    if (jumping) p.vel = dir ? jumpSteer(p.vel, dir, target, cfg, dt) : { ...p.vel };
+    // Com tecla, a velocidade máxima é a velocidade alvo, qualquer que seja GROUND_ACCEL (revisão do #39).
+    else if (dir) p.vel = walkAccelerate(p.vel, dir, target, cfg.GROUND_ACCEL, cfg.FRICTION, cfg.STOP_SPEED, dt);
+    else p.vel = applyFriction(p.vel, cfg.FRICTION, cfg.STOP_SPEED, dt);
   } else if (doubleJumping) {
     // Mistura a direção atual com a das teclas, sem perder velocidade.
     p.vel = redirectHorizontal(p.vel, dir, cfg.DOUBLE_JUMP_REDIRECT);
-  } else if (dir && p.hopAccel && Math.hypot(p.vel.x, p.vel.z) < cfg.WALK_SPEED * amount) {
+  } else if (dir && p.hopAccel && p.vel.x * dir.x + p.vel.z * dir.z >= 0 && Math.hypot(p.vel.x, p.vel.z) < cfg.WALK_SPEED * amount) {
     // Bunny hop desde parado (Teste humano #1): o pulo é o único passo de chão de cada salto, então,
-    // depois de um pulo do chão e abaixo da velocidade de andar, o ar acelera como o chão
-    // (GROUND_ACCEL, com o atrito do chão): o mesmo ritmo de quem anda. Nunca passa da velocidade de andar.
+    // depois de um pulo do chão e abaixo da velocidade de andar, o ar soma velocidade a favor das teclas
+    // como o chão (GROUND_ACCEL): o mesmo ritmo de quem anda. Nunca passa da velocidade de andar.
+    // Só serve ao arranque (revisão do #39): sem atrito, nunca freia nem inverte no ar. Se a velocidade
+    // estiver contra as teclas, vale o controle no ar normal até o fim do voo (ver abaixo).
     const wish = cfg.WALK_SPEED * amount;
-    const v = applyFriction(p.vel, cfg.FRICTION, cfg.STOP_SPEED, dt);
-    const a = accelerate(v, dir, wish, cfg.GROUND_ACCEL, dt);
+    const a = accelerate(p.vel, dir, wish, cfg.GROUND_ACCEL, dt);
     const h = Math.hypot(a.x, a.z);
     const k = h > wish ? wish / h : 1;
     p.vel = { x: a.x * k, y: a.y, z: a.z * k };
   } else if (dir) {
+    // Teclas contra a velocidade no ar: acaba a aceleração de bunny hop neste voo (não vira freio nem ré).
+    if (p.vel.x * dir.x + p.vel.z * dir.z < 0) p.hopAccel = false;
     p.vel = airAccelerate(p.vel, dir, cfg.WALK_SPEED * amount, cfg.AIR_ACCEL, cfg.AIR_WISH_CAP, dt);
   }
   // Impulso do deslize, gradual (Teste humano #1): SLIDE_BOOST no total, espalhado em SLIDE_BOOST_TIME,
@@ -320,6 +326,27 @@ function endSlide(p) {
   if (!p.sliding) return;
   p.sliding = false;
   p.events.push({ type: 'slideEnd', duration: p.slideTime });
+}
+
+/**
+ * Teclas no passo do pulo (sem atrito). Para a frente e para trás da velocidade atual, o mesmo
+ * ritmo do chão (GROUND_ACCEL): o bunny hop desde parado segue igual a andar. Para o lado da
+ * velocidade atual, exatamente o empurrão de accelerate com JUMP_STEER_ACCEL (revisão do #39):
+ * com o arranque lento, o empurrão do chão caiu de 0,74 para 0,19 m/s e quem pulava com W + A
+ * pousava antes de chegar à parede.
+ */
+function jumpSteer(vel, dir, target, cfg, dt) {
+  const ground = accelerate(vel, dir, target, cfg.GROUND_ACCEL, dt);
+  const speed = Math.hypot(vel.x, vel.z);
+  if (speed < 1e-6) return ground;
+  const steer = accelerate(vel, dir, target, cfg.JUMP_STEER_ACCEL, dt);
+  const ux = vel.x / speed;
+  const uz = vel.z / speed;
+  const g = (ground.x - vel.x) * ux + (ground.z - vel.z) * uz; // frente: o do chão
+  const sx = steer.x - vel.x;
+  const sz = steer.z - vel.z;
+  const a = sx * ux + sz * uz; // lado: o de JUMP_STEER_ACCEL inteiro
+  return { ...ground, x: vel.x + g * ux + (sx - a * ux), z: vel.z + g * uz + (sz - a * uz) };
 }
 
 /**
