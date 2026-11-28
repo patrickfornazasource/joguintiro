@@ -8,6 +8,7 @@
 // semente dá o mesmo caminho. Os alvos ainda não atiram (decisão do dono em 28/11).
 import { TARGETS, MOVE, PLAYER } from '../constants.js';
 import { createPlayer, stepPlayer, emptyInput } from '../physics/player.js';
+import { applyDamage } from './health.js';
 
 /** Sorteio repetível (mulberry32): mesma semente, mesma sequência de números entre 0 e 1. */
 export function createRng(seed) {
@@ -54,8 +55,8 @@ export function createTarget({ area, seed = 1, cfg = TARGETS, move = MOVE }) {
     isTarget: true,
     health: cfg.TARGET_HEALTH,
     dead: false,
-    /** Tempo até voltar (s); null = acabou de morrer (o próximo passo começa a contar). */
-    respawnIn: 0,
+    /** Tempo até voltar (s), só morto; null = ainda não conta (vivo, ou acabou de morrer). */
+    respawnIn: null,
     deaths: 0,
     headHeight: cfg.TARGET_HEAD_HEIGHT,
     brain: { rng, area, goal: null, stuck: 0, bhop: 0 },
@@ -71,20 +72,10 @@ export function createTargets(map, count, { seed = 1, cfg = TARGETS, move = MOVE
 }
 
 /**
- * Dano num alvo (ou em qualquer coisa com `health`): a vida cai e nunca fica abaixo de 0. Em 0, um
- * alvo de treino "morre" (some e volta depois de TARGET_RESPAWN_TIME). Devolve o dano que valeu.
+ * Dano: a mesma regra de morte do jogador (F2-09, shared/combat/health.js). Em 0, o alvo morre
+ * (some) e volta depois de TARGET_RESPAWN_TIME (stepTarget).
  */
-export function applyDamage(target, amount) {
-  if (typeof target.health !== 'number' || !(amount > 0) || target.dead) return 0;
-  const before = target.health;
-  target.health = Math.max(0, before - amount);
-  if (target.health <= 0 && target.isTarget) {
-    target.dead = true;
-    target.respawnIn = null;
-    target.deaths++;
-  }
-  return before - target.health;
-}
+export { applyDamage };
 
 /** Volta o alvo: física zerada (parado), vida cheia, num ponto sorteado da área. */
 export function respawnTarget(t, cfg = TARGETS, move = MOVE) {
@@ -92,7 +83,7 @@ export function respawnTarget(t, cfg = TARGETS, move = MOVE) {
   Object.assign(t, createPlayer(randomPoint(b.area, b.rng), move));
   t.health = cfg.TARGET_HEALTH;
   t.dead = false;
-  t.respawnIn = 0;
+  t.respawnIn = null;
   b.goal = randomPoint(b.area, b.rng);
   b.stuck = 0;
   b.bhop = 0;

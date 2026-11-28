@@ -377,6 +377,16 @@ export const TARGETS = Object.freeze({
   TARGET_MAX_COUNT: 16,
 });
 
+/** Vida, morte e renascimento (F2-09, GDD seção 11). Valores provisórios. */
+export const HEALTH = Object.freeze({
+  /** Tempo entre morrer e renascer, com a tela "você caiu" (s). Sugestão da ficha. Provisório. */
+  RESPAWN_DELAY: 2,
+  /** Tempo sem levar dano até a vida começar a voltar (s). Decisão do dono em 28/11. Provisório. */
+  HEALTH_REGEN_DELAY: 10,
+  /** Quanto de vida volta por segundo depois da espera (pontos de vida/s). Decisão do dono em 28/11. Provisório. */
+  HEALTH_REGEN_RATE: 10,
+});
+
 /** Painel de ajuste ao vivo (F4, F1-20): só com ?ajuste=1 no endereço. */
 export const TUNING = Object.freeze({
   /** Menor valor de cada controle, em vezes o valor padrão (0,25 = um quarto do padrão). */

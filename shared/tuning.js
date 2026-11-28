@@ -3,7 +3,7 @@
 // (de TUNING.MIN_FACTOR x a TUNING.MAX_FACTOR x o padrão) e limpa valores vindos de fora
 // (painel, valores salvos no navegador): fora da faixa é cortado, inválido volta ao padrão.
 // O painel em si (lil-gui) fica em src/ui/tuning.js.
-import { MOVE, CHARGE, WEAPONS, TARGETS, TUNING } from './constants.js';
+import { MOVE, CHARGE, WEAPONS, TARGETS, HEALTH, TUNING } from './constants.js';
 
 /** Tipos de valor: número livre, inteiro (contagens) ou fração de 0 a 1. */
 const NUM = 'número';
@@ -235,6 +235,18 @@ export const TARGET_TUNING_GROUPS = Object.freeze([
   },
 ]);
 
+/** Grupo da vida e do renascimento (F2-09). Toda chave de HEALTH aparece aqui. */
+export const HEALTH_TUNING_GROUPS = Object.freeze([
+  {
+    name: 'Vida e renascimento',
+    items: [
+      ['RESPAWN_DELAY', 'Tempo para renascer depois de morrer', 's', NUM],
+      ['HEALTH_REGEN_DELAY', 'Vida: tempo sem dano até começar a voltar', 's', NUM],
+      ['HEALTH_REGEN_RATE', 'Vida: quanto volta por segundo', 'pontos de vida/s', NUM],
+    ],
+  },
+]);
+
 /**
  * Conjuntos de números do painel: cada um com o objeto padrão (congelado) e os grupos.
  * Chaves são únicas entre os conjuntos (assim os valores salvos podem ficar juntos).
@@ -244,6 +256,7 @@ export const TUNING_SETS = Object.freeze([
   { id: 'CHARGE', base: CHARGE, groups: CHARGE_TUNING_GROUPS },
   { id: 'WEAPONS', base: WEAPONS, groups: WEAPON_TUNING_GROUPS },
   { id: 'TARGETS', base: TARGETS, groups: TARGET_TUNING_GROUPS },
+  { id: 'HEALTH', base: HEALTH, groups: HEALTH_TUNING_GROUPS },
 ]);
 
 /** Item da lista por chave: { key, label, unit, kind, group }. */

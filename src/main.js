@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PHYSICS, PLAYER, DEMO, VIEW, MOVE, CHARGE, WEAPONS, TARGETS } from '../shared/constants.js';
+import { PHYSICS, PLAYER, DEMO, VIEW, MOVE, CHARGE, WEAPONS, TARGETS, HEALTH } from '../shared/constants.js';
 import { rifleDamage, WEAPON_NAMES } from '../shared/combat/weapons.js';
 import { createTracers } from './world/tracers.js';
 import { createTargets, stepTarget, resolveTargetCount } from '../shared/combat/targets.js';
@@ -94,8 +94,8 @@ const tuning = tuningOn ? loadTuning(storage) : null;
 // Alvos de treino (F2-05): ?alvos=N no endereço; sem ele, alguns no treino e nenhum no Sandbox.
 const targetsCfg = tuning ? tuning.targets : TARGETS;
 const targets = createTargets(map, resolveTargetCount(window.location.search, map, targetsCfg), { cfg: targetsCfg, move: tuning ? tuning.cfg : MOVE });
-const me = createLocalPlayer({ map, sensitivity, fovBase, spawnIndex, move: tuning ? tuning.cfg : MOVE, chargeCfg: tuning ? tuning.charge : CHARGE, weaponsCfg: tuning ? tuning.weapons : WEAPONS, targets });
-const tuningPanel = tuning ? createTuningPanel({ cfg: tuning.cfg, charge: tuning.charge, weapons: tuning.weapons, targets: tuning.targets, storage, loaded: tuning.loaded }) : null;
+const me = createLocalPlayer({ map, sensitivity, fovBase, spawnIndex, move: tuning ? tuning.cfg : MOVE, chargeCfg: tuning ? tuning.charge : CHARGE, weaponsCfg: tuning ? tuning.weapons : WEAPONS, targets, healthCfg: tuning ? tuning.health : HEALTH });
+const tuningPanel = tuning ? createTuningPanel({ cfg: tuning.cfg, charge: tuning.charge, weapons: tuning.weapons, targets: tuning.targets, health: tuning.health, storage, loaded: tuning.loaded }) : null;
 if (tuningPanel) {
   // Na fase de captura: os controles do painel (lil-gui) seguram as teclas apertadas neles,
   // e o F4 precisa funcionar também com o foco dentro do painel.
@@ -189,7 +189,7 @@ const loop = createLoop({
       camera.updateProjectionMatrix();
     }
     hud.update(me.speed);
-    combatHud.update({ charge: me.charge.value, speed: me.speed, health: me.player.health, weaponId: me.weapon?.id, switching: (me.weapon?.switchTimer ?? 0) > 1e-9, dt: frameDt, weaponsCfg: me.weaponsCfg, move: me.move, sniperCharge: me.sniperCharge });
+    combatHud.update({ charge: me.charge.value, speed: me.speed, health: me.player.health, weaponId: me.weapon?.id, switching: (me.weapon?.switchTimer ?? 0) > 1e-9, dt: frameDt, weaponsCfg: me.weaponsCfg, move: me.move, sniperCharge: me.sniperCharge, dead: me.dead, respawnIn: me.respawnIn });
     tracers.update(frameDt);
     targetMeshes.update(frameDt);
     projectileMeshes.sync(me.projectiles);
@@ -235,6 +235,8 @@ const loop = createLoop({
     debug.set('sensibilidade', me.sensitivity.toFixed(4));
     debug.set('campo de visão (graus)', me.fov.toFixed(1));
     debug.set('renasceu', me.respawns);
+    debug.set('vida (F2-09)', me.dead ? `morto, renasce em ${me.respawnIn.toFixed(1)} s` : `${Math.ceil(p.health)} de ${PLAYER.MAX_HEALTH}`);
+    debug.set('mortes', me.deaths);
     debug.set('chamadas de desenho', renderer.info.render.calls);
     debug.set('triângulos', renderer.info.render.triangles);
     debug.set('teclas', ACTIONS.filter((a) => input.isDown(a)).map((a) => ACTION_LABELS[a] ?? a));
