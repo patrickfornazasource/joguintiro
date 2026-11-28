@@ -213,7 +213,7 @@ const loop = createLoop({
     debug.set('dano do Rifle agora', rifleDamage(me.speed, me.weaponsCfg, me.move).toFixed(1));
     debug.set('último tiro', me.lastShot ? `${me.lastShot.damage.toFixed(1)} de dano, acertou ${{ box: 'parede', target: me.lastShot.part === 'head' ? 'alvo na cabeça' : 'alvo no corpo', none: 'nada' }[me.lastShot.hit]}` : '-');
     debug.set('última Descarga', me.lastDischarge ? `${me.lastDischarge.spent.toFixed(0)} de Carga, ${me.lastDischarge.damage.toFixed(1)} de dano em ${me.lastDischarge.hits.length} alvo(s)` : '-');
-    debug.set('arma (teste: 1 = Rifle, 3 = Lata)', { rifle: 'Rifle', can: 'Lata' }[me.weapon.id] ?? me.weapon.id);
+    debug.set('arma (teste: 1 = Rifle, 2 = Spray, 3 = Lata)', { rifle: 'Rifle', spray: 'Spray', can: 'Lata' }[me.weapon.id] ?? me.weapon.id);
     debug.set('última Lata', me.lastExplosion ? `${me.lastExplosion.damage.toFixed(1)} de dano em ${me.lastExplosion.hits.filter((h) => !h.self).length} alvo(s)${me.lastExplosion.hits.some((h) => h.self) ? ', pegou você' : ''}` : '-');
     debug.set('alvos vivos', targets.length ? `${targets.filter((t) => !t.dead).length} de ${targets.length}` : '-');
     debug.set('dash (cargas)', `${p.dashCharges} de ${me.move.DASH_CHARGES}`);

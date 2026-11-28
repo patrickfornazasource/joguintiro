@@ -17,18 +17,6 @@ import { endWallrun } from '../physics/wallrun.js';
 import { endRail } from '../physics/rail.js';
 import { createCan, stepProjectile, canExplosionHits } from './projectiles.js';
 
-/** Custo de um disparo da arma (pontos de Carga): Rifle = uma rajada (F2-02b), Lata = uma lata. O HUD e o jogador local usam. */
-export function weaponCost(weaponId = 'rifle', cfg = WEAPONS) {
-  switch (weaponId) {
-    case 'rifle':
-      return cfg.RIFLE_BURST_COST;
-    case 'can':
-      return cfg.CAN_COST;
-    default:
-      throw new Error(`Arma desconhecida: ${weaponId}`);
-  }
-}
-
 /**
  * Multiplicador do dano pela velocidade horizontal: 1 até a velocidade de andar, sobe em linha
  * reta até `multMax` em WEAPONS.DAMAGE_SPEED_FULL e fica travado em `multMax` acima disso.
@@ -48,13 +36,28 @@ export function rifleDamage(speed, cfg = WEAPONS, move = MOVE) {
   return cfg.RIFLE_DAMAGE * speedDamageMultiplier(speed, cfg.RIFLE_SPEED_MULT_MAX, cfg, move);
 }
 
+/** Custo de um disparo da arma (pontos de Carga): Rifle = uma rajada (F2-02b), Spray = um disparo, Lata = uma lata. O HUD (F2-04) e o jogador local usam. */
+export function weaponCost(weaponId = 'rifle', cfg = WEAPONS) {
+  switch (weaponId) {
+    case 'rifle':
+      return cfg.RIFLE_BURST_COST;
+    case 'spray':
+      return cfg.SPRAY_COST;
+    case 'can':
+      return cfg.CAN_COST;
+    default:
+      throw new Error(`Arma desconhecida: ${weaponId}`);
+  }
+}
+
 /**
- * Estado da arma de um jogador: qual arma, o tempo até poder começar outro disparo (s) e a
+ * Estado da arma de um jogador: qual arma, o tempo até poder começar outro disparo (s), a
  * rajada em andamento (F2-02b): `burst.left` tiros que faltam, `burst.timer` segundos até o
- * próximo, `burst.weaponId` a arma que começou a rajada.
+ * próximo, `burst.weaponId` a arma que começou a rajada; e a semente do sorteio dos bagos do
+ * Spray (F2-06; repetível: mesma semente e mesmos disparos = mesmos bagos).
  */
-export function createWeapon(id = 'rifle') {
-  return { id, cooldown: 0, burst: { left: 0, timer: 0, weaponId: null } };
+export function createWeapon(id = 'rifle', seed = 1) {
+  return { id, cooldown: 0, burst: { left: 0, timer: 0, weaponId: null }, seed: seed >>> 0 };
 }
 
 /** Avança os relógios da arma um passo. */
@@ -111,6 +114,104 @@ export function applyWeaponImpulse(player, impulse, cfg = WEAPONS, move = MOVE) 
  */
 export function applyRecoil(player, dir, amount, cfg = WEAPONS, move = MOVE) {
   applyWeaponImpulse(player, { x: -dir.x * amount, y: -dir.y * amount * cfg.RECOIL_VERTICAL_SCALE, z: -dir.z * amount }, cfg, move);
+}
+
+/**
+ * Dano de um bago do Spray (F2-06): cheio até SPRAY_FALLOFF_START, caindo em linha reta até zero
+ * em SPRAY_RANGE; vezes o multiplicador da velocidade (mesma trava do Rifle em DAMAGE_SPEED_FULL).
+ * @param {number} dist distância até o acerto (m)
+ * @param {number} speed velocidade horizontal no disparo (m/s)
+ */
+export function sprayPelletDamage(dist, speed, cfg = WEAPONS, move = MOVE) {
+  const start = cfg.SPRAY_FALLOFF_START;
+  const span = cfg.SPRAY_RANGE - start;
+  let k;
+  if (dist <= start) k = 1;
+  else if (!(span > 0) || dist >= cfg.SPRAY_RANGE) k = 0;
+  else k = 1 - (dist - start) / span;
+  return cfg.SPRAY_PELLET_DAMAGE * k * speedDamageMultiplier(speed, cfg.SPRAY_SPEED_MULT_MAX, cfg, move);
+}
+
+/** Dano do Spray com todos os bagos de perto, no corpo (HUD: "dano do próximo tiro"). */
+export function sprayCloseDamage(speed, cfg = WEAPONS, move = MOVE) {
+  return Math.max(0, Math.round(cfg.SPRAY_PELLETS)) * sprayPelletDamage(0, speed, cfg, move);
+}
+
+/** Próximo número sorteado (0 a 1) a partir de `state.seed` (mulberry32), avançando a semente. */
+function nextRandom(state) {
+  state.seed = (state.seed + 0x6d2b79f5) >>> 0;
+  let t = state.seed;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+/**
+ * Direções dos bagos: `count` raios sorteados por igual dentro do cone de abertura total
+ * `spreadDeg` em volta de `dir` (comprimento 1). O sorteio usa e avança `state.seed`.
+ */
+export function pelletDirs(dir, count, spreadDeg, state) {
+  // Base perpendicular à mira.
+  const up = Math.abs(dir.y) < 0.99 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 };
+  let u = { x: up.y * dir.z - up.z * dir.y, y: up.z * dir.x - up.x * dir.z, z: up.x * dir.y - up.y * dir.x };
+  const ul = Math.hypot(u.x, u.y, u.z);
+  u = { x: u.x / ul, y: u.y / ul, z: u.z / ul };
+  const v = { x: dir.y * u.z - dir.z * u.y, y: dir.z * u.x - dir.x * u.z, z: dir.x * u.y - dir.y * u.x };
+  const cosMax = Math.cos(((spreadDeg / 2) * Math.PI) / 180);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const c = 1 - nextRandom(state) * (1 - cosMax); // cosseno do ângulo: área igual no cone
+    const sn = Math.sqrt(Math.max(0, 1 - c * c));
+    const a = nextRandom(state) * Math.PI * 2;
+    const ca = Math.cos(a) * sn;
+    const sa = Math.sin(a) * sn;
+    out.push({ x: dir.x * c + u.x * ca + v.x * sa, y: dir.y * c + u.y * ca + v.y * sa, z: dir.z * c + u.z * ca + v.z * sa });
+  }
+  return out;
+}
+
+/**
+ * Dispara o Spray (F2-06, GDD seção 6): escopeta de tinta de curto alcance. Gasta SPRAY_COST,
+ * solta SPRAY_PELLETS raios num cone (sorteio pela semente da arma), cada bago com o seu dano
+ * (sprayPelletDamage; cabeça vezes HEADSHOT_MULT, por bago). Coice grande (SPRAY_RECOIL) na
+ * direção oposta à mira, com parte vertical (SPRAY_RECOIL_VERTICAL_SCALE) e o teto de
+ * applyWeaponImpulse: mirar para baixo no ar levanta ("shotgun jump"). Não machuca quem atira.
+ * Pode atirar na corrida na parede e no corrimão (não solta). Põe um evento 'shot' por bago
+ * (traço e marcador de acerto) ou 'dryFire' (sem Carga).
+ * @returns {{ fired: boolean, reason?: 'cooldown'|'noCharge', pellets?: Array, damage?: number,
+ *   hits?: number, killed?: boolean, speed?: number }}
+ */
+export function fireSpray(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE) {
+  const { player, charge, weapon } = shooter;
+  if (weapon.cooldown > 1e-9) return { fired: false, reason: 'cooldown' };
+  if (!spendCharge(charge, cfg.SPRAY_COST)) {
+    player.events.push({ type: 'dryFire', weapon: 'spray' });
+    return { fired: false, reason: 'noCharge' };
+  }
+  weapon.cooldown = cfg.SPRAY_FIRE_INTERVAL;
+  if (weapon.seed === undefined) weapon.seed = 1;
+  const speed = Math.hypot(player.vel.x, player.vel.z); // velocidade no momento do disparo
+  const dirs = pelletDirs(aim.dir, Math.max(0, Math.round(cfg.SPRAY_PELLETS)), cfg.SPRAY_SPREAD_DEG, weapon);
+  const pellets = [];
+  let damage = 0;
+  let killed = false;
+  for (const dir of dirs) {
+    const hit = castRay(aim.origin, dir, cfg.SPRAY_RANGE, { ...world, ignore: player });
+    let d = 0;
+    let kill = false;
+    if (hit.kind === 'target') {
+      d = sprayPelletDamage(hit.dist, speed, cfg, move) * (hit.part === 'head' ? cfg.HEADSHOT_MULT : 1);
+      kill = applyDamage(hit.target, d) > 0 && hit.target.health <= 0;
+    }
+    damage += d;
+    killed ||= kill;
+    pellets.push({ dir, hit: hit.kind, part: hit.part, dist: hit.dist, damage: d, killed: kill, point: hit.point, target: hit.target });
+    player.events.push({ type: 'shot', weapon: 'spray', origin: { ...aim.origin }, dir: { ...dir }, point: hit.point, hit: hit.kind, part: hit.part, damage: d, killed: kill });
+  }
+  const r = cfg.SPRAY_RECOIL;
+  applyWeaponImpulse(player, { x: -aim.dir.x * r, y: -aim.dir.y * r * cfg.SPRAY_RECOIL_VERTICAL_SCALE, z: -aim.dir.z * r }, cfg, move);
+  const hits = pellets.filter((p) => p.hit === 'target').length;
+  return { fired: true, pellets, damage, hits, killed, speed };
 }
 
 /** Pontos do eixo do corpo usados pelo cone (fração da altura, dos pés à cabeça). Geometria, não balanceamento. */
@@ -312,12 +413,15 @@ export function stepCans(shooter, world = {}, dt, cfg = WEAPONS, move = MOVE) {
 
 /**
  * Dispara a arma atual de quem atira: o Rifle começa uma rajada (os outros tiros saem em
- * stepBurst); a Lata lança uma lata (a explosão sai em stepCans). O Spray (F2-06) entra aqui.
+ * stepBurst); o Spray (F2-06) solta os bagos de uma vez; a Lata (F2-07) lança uma lata (a
+ * explosão sai em stepCans).
  */
 export function fireWeapon(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE) {
   switch (shooter.weapon.id) {
     case 'rifle':
       return fireRifle(shooter, aim, world, cfg, move);
+    case 'spray':
+      return fireSpray(shooter, aim, world, cfg, move);
     case 'can':
       return fireCan(shooter, aim, world, cfg);
     default:

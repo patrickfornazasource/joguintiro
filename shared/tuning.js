@@ -165,6 +165,21 @@ export const WEAPON_TUNING_GROUPS = Object.freeze([
     ],
   },
   {
+    name: 'Spray',
+    items: [
+      ['SPRAY_COST', 'Spray: custo por disparo', 'pontos de Carga', NUM],
+      ['SPRAY_PELLETS', 'Spray: bagos por disparo', 'bagos', INT],
+      ['SPRAY_PELLET_DAMAGE', 'Spray: dano de um bago de perto', 'pontos de vida', NUM],
+      ['SPRAY_SPEED_MULT_MAX', 'Spray: dano máximo pela velocidade', 'vezes', NUM],
+      ['SPRAY_SPREAD_DEG', 'Spray: abertura do cone', 'graus', NUM],
+      ['SPRAY_FALLOFF_START', 'Spray: dano cheio até', 'm', NUM],
+      ['SPRAY_RANGE', 'Spray: alcance (dano zero aqui)', 'm', NUM],
+      ['SPRAY_FIRE_INTERVAL', 'Spray: tempo entre disparos', 's', NUM],
+      ['SPRAY_RECOIL', 'Spray: coice (empurrão para trás)', 'm/s', NUM],
+      ['SPRAY_RECOIL_VERTICAL_SCALE', 'Spray: parte do coice para cima/baixo', '0 a 1', FRAC],
+    ],
+  },
+  {
     name: 'Lata',
     items: [
       ['CAN_COST', 'Lata: custo por lata', 'pontos de Carga', NUM],

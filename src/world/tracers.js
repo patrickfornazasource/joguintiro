@@ -9,7 +9,7 @@ const MUZZLE_DOWN = 0.18;
 const MUZZLE_RIGHT = 0.22;
 
 /** Cor do traço por arma. */
-const COLORS = { rifle: 0x00e5ff };
+const COLORS = { rifle: 0x00e5ff, spray: 0xff2bd6 };
 
 export function createTracers(scene) {
   const live = [];

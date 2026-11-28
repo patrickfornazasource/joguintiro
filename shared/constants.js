@@ -279,6 +279,32 @@ export const WEAPONS = Object.freeze({
    * 100% (colado) até esta fração (em DISCHARGE_RANGE). Provisório.
    */
   DISCHARGE_FALLOFF_MIN: 0.5,
+  /** Spray (F2-06): custo de um disparo (pontos de Carga). Provisório. */
+  SPRAY_COST: 20,
+  /** Spray: bagos (raios) por disparo (bagos). Provisório. */
+  SPRAY_PELLETS: 8,
+  /** Spray: dano base de um bago, de perto, parado ou andando (pontos de vida): 8 x 8 = 64. Provisório. */
+  SPRAY_PELLET_DAMAGE: 8,
+  /** Spray: abertura total do cone dos bagos (graus; metade para cada lado da mira). Provisório. */
+  SPRAY_SPREAD_DEG: 8,
+  /** Spray: até esta distância, o bago dá dano cheio (m). Provisório. */
+  SPRAY_FALLOFF_START: 6,
+  /** Spray: alcance máximo; o dano do bago cai em linha reta até zero aqui (m). Provisório. */
+  SPRAY_RANGE: 15,
+  /** Spray: tempo mínimo entre disparos (s). Provisório. */
+  SPRAY_FIRE_INTERVAL: 0.7,
+  /** Spray: empurrão por disparo, na direção oposta à mira (m/s). Provisório. */
+  SPRAY_RECOIL: 7,
+  /**
+   * Spray: multiplicador máximo do dano pela velocidade (vezes), em DAMAGE_SPEED_FULL ou acima.
+   * A ficha não fixa: provisório, menor que o do Rifle (que "escala forte").
+   */
+  SPRAY_SPEED_MULT_MAX: 2,
+  /**
+   * Spray: fração da parte VERTICAL do coice (0 a 1). 1 = mirar para baixo levanta ("shotgun jump"),
+   * sempre com o teto WEAPON_UP_SPEED_MAX. A ficha não fixa: provisório.
+   */
+  SPRAY_RECOIL_VERTICAL_SCALE: 1,
   /** Lata (F2-07): custo por lata (pontos de Carga). Sugestão da ficha. Provisório. */
   CAN_COST: 35,
   /** Lata: velocidade de lançamento (m/s). Provisório. */
