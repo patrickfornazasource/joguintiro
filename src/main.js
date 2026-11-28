@@ -16,6 +16,7 @@ import { createLocalPlayer, resolveSensitivity, resolveFov } from './player/loca
 import { createStartScreen } from './ui/startScreen.js';
 import { createHud } from './ui/hud.js';
 import { createCombatHud } from './ui/combatHud.js';
+import { createDamageNumberLayer } from './ui/damageNumbers.js';
 import { createSigns, createFloorMarks } from './world/signs.js';
 import { createCircuitTimer, createTimerDisplay } from './ui/timer.js';
 import { isTuningEnabled, loadTuning, createTuningPanel } from './ui/tuning.js';
@@ -117,6 +118,17 @@ if (import.meta.env.DEV) window.__sounds = sounds;
 createStartScreen({ canvas, extra: tuningOn ? [['F4', 'painel de ajuste do movimento']] : [], sound: sounds });
 const hud = createHud();
 const combatHud = createCombatHud(); // F2-04: Carga em tiros, vida, dano do próximo tiro, marcador de acerto
+const damageNumbers = createDamageNumberLayer(); // número de dano flutuante perto do alvo atingido
+// Ponto do mundo para pixels da tela (null atrás da câmera), sem criar objetos a cada quadro.
+const projected = new THREE.Vector3();
+const screenPoint = { x: 0, y: 0 };
+function projectToScreen(p) {
+  projected.set(p.x, p.y, p.z).project(camera);
+  if (projected.z > 1 || projected.z < -1) return null;
+  screenPoint.x = (projected.x * 0.5 + 0.5) * window.innerWidth;
+  screenPoint.y = (-projected.y * 0.5 + 0.5) * window.innerHeight;
+  return screenPoint;
+}
 // Cronômetro do circuito (só em mapas com faixas de largada e chegada).
 const circuit = map.timer ? createCircuitTimer(map.timer, { mapId: map.id, storage }) : null;
 const timerDisplay = circuit ? createTimerDisplay() : null;
@@ -163,6 +175,7 @@ const loop = createLoop({
     cube.rotation.y += DEMO.CUBE_SPIN_SPEED * dt;
     for (const t of targets) stepTarget(t, map, dt, targetsCfg, me.move);
     me.step(input, dt);
+    damageNumbers.addEvents(me.player.events); // número de dano perto de cada alvo atingido
     // Traço de cada tiro deste passo (F2-02).
     for (const e of me.player.events) {
       viewmodel.onEvent(e); // coice da arma na tela (F2-10)
@@ -199,6 +212,8 @@ const loop = createLoop({
     }
     hud.update(me.speed);
     combatHud.update({ charge: me.charge.value, speed: me.speed, health: me.player.health, weaponId: me.weapon?.id, switching: (me.weapon?.switchTimer ?? 0) > 1e-9, dt: frameDt, weaponsCfg: me.weaponsCfg, move: me.move, dead: me.dead, respawnIn: me.respawnIn });
+    camera.updateMatrixWorld();
+    damageNumbers.update(frameDt, projectToScreen); // depois da câmera deste quadro
     tracers.update(frameDt);
     targetMeshes.update(frameDt);
     projectileMeshes.sync(me.projectiles);

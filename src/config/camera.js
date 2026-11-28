@@ -84,4 +84,30 @@ export const HUD = Object.freeze({
   CROSSHAIR_CHARGE_BAR_HEIGHT: 3,
   /** Transparência do bloco perto da mira (0 a 1), para não poluir. */
   CROSSHAIR_CHARGE_OPACITY: 0.8,
+  /** Multiplicador do dano pela velocidade ("x1,8"), à direita do dano do próximo tiro: tamanho da letra (px). */
+  DAMAGE_MULT_FONT_SIZE: 12,
+  /** Transparência do multiplicador parado (x1,0) e no máximo (0 a 1): acende conforme a velocidade. */
+  DAMAGE_MULT_OPACITY_MIN: 0.45,
+  DAMAGE_MULT_OPACITY_MAX: 1,
+});
+
+// Número de dano flutuante perto do alvo atingido. Só imagem: não muda o dano.
+export const DAMAGE_NUMBERS = Object.freeze({
+  /** Tempo na tela (s). */
+  TIME: 1,
+  /** Quanto o número sobe na tela até sumir (px). */
+  RISE_PX: 48,
+  /** Parte do tempo (0 a 1) em que o número fica inteiro antes de começar a sumir. */
+  FADE_START: 0.5,
+  /** Tamanho da letra (px): acerto no corpo e na cabeça. */
+  FONT_SIZE: 18,
+  HEAD_FONT_SIZE: 26,
+  /** Cores: corpo, cabeça. */
+  COLORS: Object.freeze({ body: '#ffffff', head: '#ffd400' }),
+  /** Máximo de números ao mesmo tempo (os mais velhos dão lugar aos novos; nada se acumula). */
+  MAX: 24,
+  /** Bagos do Spray no mesmo passo a até esta distância (m) viram um número só (a soma). */
+  MERGE_RADIUS: 1.5,
+  /** Desvio para os lados (px) dos números seguidos, para a rajada não ficar empilhada. */
+  JITTER_PX: Object.freeze([0, 36, -36, 18, -18]),
 });

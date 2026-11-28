@@ -3,7 +3,7 @@
 // A lógica (funções puras e o marcador) não usa DOM e é testada no Node; o desenho fica em
 // createCombatHud. Os números de jogo vêm de shared/constants.js; os visuais, de src/config/camera.js.
 import { CHARGE, WEAPONS, MOVE, PLAYER } from '../../shared/constants.js';
-import { rifleDamage, sprayCloseDamage, sniperDamage, weaponCost as sharedWeaponCost, WEAPON_NAMES } from '../../shared/combat/weapons.js';
+import { rifleDamage, sprayCloseDamage, sniperDamage, speedDamageMultiplier, weaponSpeedMultMax, weaponCost as sharedWeaponCost, WEAPON_NAMES } from '../../shared/combat/weapons.js';
 import { HUD } from '../config/camera.js';
 import { speedTier } from '../player/localPlayer.js';
 
@@ -81,6 +81,36 @@ export function damageReadout(speed, weaponId = 'rifle', cfg = WEAPONS, move = M
   return { damage, text: hitkill ? 'MATA' : String(Math.round(damage)), tier: speedTier(speed), hitkill };
 }
 
+/** Número com vírgula decimal e uma casa (ex.: 1,8). */
+function decimal1(v) {
+  return v.toFixed(1).replace('.', ',');
+}
+
+/**
+ * Indicador "o dano sobe com a velocidade", ao lado do dano do próximo tiro. Usa a mesma regra do
+ * disparo (speedDamageMultiplier com o máximo da arma, em shared/).
+ * Rifle e Spray: texto "x1,8" e `level` (0 parado, 1 no máximo). Lata: dano fixo, sem
+ * multiplicador (texto vazio). Sniper: sem multiplicador; abaixo da velocidade do hitkill mostra a
+ * velocidade que falta atingir ("mata a 21 m/s") e `level` sobe até ela; na velocidade, texto vazio
+ * (o dano já mostra "MATA").
+ * @returns {{ scales: boolean, mult: number, text: string, level: number }}
+ */
+export function speedMultReadout(speed, weaponId = 'rifle', cfg = WEAPONS, move = MOVE) {
+  const max = weaponSpeedMultMax(weaponId, cfg);
+  if (max !== null) {
+    const mult = speedDamageMultiplier(speed, max, cfg, move);
+    const level = max > 1 ? Math.max(0, Math.min(1, (mult - 1) / (max - 1))) : 0;
+    return { scales: true, mult, text: `x${decimal1(mult)}`, level };
+  }
+  if (weaponId === 'sniper') {
+    const hitkill = sniperDamage(speed, 'body', PLAYER.MAX_HEALTH, cfg).hitkill;
+    const need = cfg.SNIPER_HITKILL_SPEED;
+    const level = hitkill ? 1 : need > 0 ? Math.max(0, Math.min(1, speed / need)) : 1;
+    return { scales: false, mult: 1, text: hitkill ? '' : `mata a ${Math.round(need)} m/s`, level };
+  }
+  return { scales: false, mult: 1, text: '', level: 0 };
+}
+
 /** Vida para mostrar (0 ao máximo). Sem vida (undefined), mostra cheia. */
 export function healthReadout(health, max = PLAYER.MAX_HEALTH) {
   const h = Math.max(0, Math.min(max, Number.isFinite(health) ? health : max));
@@ -153,6 +183,10 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
   make('div', { position: 'absolute', left: '50%', top: '50%', width: '4px', height: '4px', margin: '-2px 0 0 -2px', borderRadius: '50%', background: '#ffffff', boxShadow: '0 0 3px #000' }, root);
   const damageEl = make('div', { position: 'absolute', left: 'calc(50% + 16px)', top: 'calc(50% + 10px)', fontSize: '16px', fontWeight: '700' }, root);
   damageEl.id = 'hud-damage';
+  const damageValueEl = make('span', {}, damageEl);
+  // Multiplicador pela velocidade ("x1,8"), logo depois do número do dano: acende ao correr.
+  const multEl = make('span', { marginLeft: '6px', fontSize: `${HUD.DAMAGE_MULT_FONT_SIZE}px`, fontWeight: '600' }, damageEl);
+  multEl.id = 'hud-damage-mult';
 
   // Carga perto da mira: "N rajadas/tiros" e uma barrinha, logo abaixo do dano. Discreto.
   const nearBox = make('div', { position: 'absolute', left: `calc(50% + ${HUD.CROSSHAIR_CHARGE_OFFSET_X}px)`, top: `calc(50% + ${HUD.CROSSHAIR_CHARGE_OFFSET_Y}px)`, width: `${HUD.CROSSHAIR_CHARGE_BAR_WIDTH}px`, opacity: String(HUD.CROSSHAIR_CHARGE_OPACITY) }, root);
@@ -197,7 +231,7 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
   const marker = createHitMarker();
   let lastCost = null;
   let lastDischargeAt = null;
-  const view = { weapon: null, shots: null, damageText: null, tier: null, health: null, markerKind: undefined, death: null };
+  const view = { weapon: null, shots: null, damageText: null, multText: null, multOpacity: null, tier: null, health: null, markerKind: undefined, death: null };
 
   function drawDivisions(cost) {
     divisionsBox.textContent = '';
@@ -255,8 +289,19 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
 
       const d = damageReadout(speed, weaponId, weaponsCfg, move);
       if (d.text !== view.damageText) {
-        damageEl.textContent = d.text;
+        damageValueEl.textContent = d.text;
         view.damageText = d.text;
+      }
+      const m = speedMultReadout(speed, weaponId, weaponsCfg, move);
+      if (m.text !== view.multText) {
+        multEl.textContent = m.text;
+        multEl.style.display = m.text ? 'inline' : 'none';
+        view.multText = m.text;
+      }
+      const mo = (HUD.DAMAGE_MULT_OPACITY_MIN + (HUD.DAMAGE_MULT_OPACITY_MAX - HUD.DAMAGE_MULT_OPACITY_MIN) * m.level).toFixed(2);
+      if (mo !== view.multOpacity) {
+        multEl.style.opacity = mo;
+        view.multOpacity = mo;
       }
       const tier = d.hitkill ? HUD.SPEED_COLORS.length - 1 : d.tier; // hitkill: a cor mais forte
       if (tier !== view.tier) {

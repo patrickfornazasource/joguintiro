@@ -32,9 +32,24 @@ export function speedDamageMultiplier(speed, multMax, cfg = WEAPONS, move = MOVE
   return 1 + (multMax - 1) * k;
 }
 
+/**
+ * Multiplicador máximo do dano pela velocidade de cada arma, ou null se a arma não escala com a
+ * velocidade (Lata: dano fixo; Sniper: dano fixo ou hitkill a partir de SNIPER_HITKILL_SPEED).
+ */
+export function weaponSpeedMultMax(weaponId, cfg = WEAPONS) {
+  switch (weaponId) {
+    case 'rifle':
+      return cfg.RIFLE_SPEED_MULT_MAX;
+    case 'spray':
+      return cfg.SPRAY_SPEED_MULT_MAX;
+    default:
+      return null;
+  }
+}
+
 /** Dano do Rifle numa velocidade horizontal (pontos de vida). */
 export function rifleDamage(speed, cfg = WEAPONS, move = MOVE) {
-  return cfg.RIFLE_DAMAGE * speedDamageMultiplier(speed, cfg.RIFLE_SPEED_MULT_MAX, cfg, move);
+  return cfg.RIFLE_DAMAGE * speedDamageMultiplier(speed, weaponSpeedMultMax('rifle', cfg), cfg, move);
 }
 
 /** Custo de um disparo da arma (pontos de Carga): Rifle = uma rajada (F2-02b), Spray = um disparo, Lata = uma lata. O HUD (F2-04) e o jogador local usam. */
@@ -186,7 +201,7 @@ export function sprayPelletDamage(dist, speed, cfg = WEAPONS, move = MOVE) {
   if (dist <= start) k = 1;
   else if (!(span > 0) || dist >= cfg.SPRAY_RANGE) k = 0;
   else k = 1 - (dist - start) / span;
-  return cfg.SPRAY_PELLET_DAMAGE * k * speedDamageMultiplier(speed, cfg.SPRAY_SPEED_MULT_MAX, cfg, move);
+  return cfg.SPRAY_PELLET_DAMAGE * k * speedDamageMultiplier(speed, weaponSpeedMultMax('spray', cfg), cfg, move);
 }
 
 /** Dano do Spray com todos os bagos de perto, no corpo (HUD: "dano do próximo tiro"). */
@@ -272,6 +287,11 @@ export function fireSpray(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE) 
   return { fired: true, pellets, damage, hits, killed, speed };
 }
 
+/** Ponto no meio do corpo de um alvo (onde o HUD mostra o número de dano da Descarga e da Lata). */
+function bodyPoint(t) {
+  return { x: t.pos.x, y: t.pos.y + (t.height ?? PLAYER.HEIGHT) * 0.5, z: t.pos.z };
+}
+
 /** Pontos do eixo do corpo usados pelo cone (fração da altura, dos pés à cabeça). Geometria, não balanceamento. */
 const BODY_SAMPLES = [0.1, 0.3, 0.5, 0.7, 0.9];
 
@@ -336,7 +356,9 @@ export function fireDischarge(shooter, aim, world = {}, cfg = WEAPONS, move = MO
   const hits = dischargeHits(aim, spent, { ...world, ignore: player }, cfg);
   for (const h of hits) applyDamage(h.target, h.damage, player);
   const damage = hits.reduce((s, h) => s + h.damage, 0);
-  player.events.push({ type: 'discharge', origin: { ...aim.origin }, dir: { ...aim.dir }, spent, impulse, hits: hits.length, damage });
+  // targets: onde e quanto cada alvo levou (número de dano flutuante do HUD).
+  const targets = hits.map((h) => ({ point: bodyPoint(h.target), damage: h.damage }));
+  player.events.push({ type: 'discharge', origin: { ...aim.origin }, dir: { ...aim.dir }, spent, impulse, hits: hits.length, damage, targets });
   return { fired: true, spent, impulse, hits, damage };
 }
 
@@ -463,8 +485,10 @@ export function stepCans(shooter, world = {}, dt, cfg = WEAPONS, move = MOVE) {
         applyWeaponImpulse(h.body, h.impulse, cfg, move);
       }
     }
-    const targetHits = hits.filter((h) => !h.self).length;
-    player.events.push({ type: 'explosion', weapon: 'can', point: { ...boom.point }, hits: targetHits, self: hits.some((h) => h.self), damage, kills });
+    const others = hits.filter((h) => !h.self);
+    // targets: onde e quanto cada alvo levou (número de dano flutuante do HUD); quem atirou fica de fora.
+    const targets = others.map((h) => ({ point: bodyPoint(h.body), damage: h.damage }));
+    player.events.push({ type: 'explosion', weapon: 'can', point: { ...boom.point }, hits: others.length, self: hits.some((h) => h.self), damage, kills, targets });
     out.push({ point: boom.point, hits, damage, kills });
   }
   if (shooter.projectiles) shooter.projectiles = list.filter((p) => p.alive);
