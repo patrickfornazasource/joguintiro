@@ -36,28 +36,36 @@ function wait(weapon, secs) {
   for (let t = 0; t < secs - 1e-9; t += DT) stepWeapon(weapon, DT);
 }
 
-test('vagas: 1 Rifle, 2 Spray, 3 Lata, 4 Sniper de Carga; a Sniper ainda não existe', () => {
+const NO_SNIPER = ['rifle', 'spray', 'can']; // como era antes da F2-13
+
+test('vagas: 1 Rifle, 2 Spray, 3 Lata, 4 Sniper de Carga; as 4 existem (F2-13)', () => {
   assert.deepEqual([...WEAPON_SLOTS], ALL4);
-  assert.deepEqual([...AVAILABLE_WEAPONS], ['rifle', 'spray', 'can']);
+  assert.deepEqual([...AVAILABLE_WEAPONS], ALL4);
   assert.equal(WEAPON_NAMES.sniper, 'Sniper de Carga');
 });
 
-test('teclas 1, 2 e 3 escolhem a arma; a 4 não faz nada sem a Sniper', () => {
+test('teclas 1, 2 e 3 escolhem a arma; a 4 não faz nada se a Sniper não existir', () => {
   const w = createWeapon('rifle');
-  assert.equal(selectSlot(w, 2), true);
+  assert.equal(selectSlot(w, 2, WEAPONS, NO_SNIPER), true);
   assert.equal(w.id, 'spray');
-  assert.equal(selectSlot(w, 3), true);
+  assert.equal(selectSlot(w, 3, WEAPONS, NO_SNIPER), true);
   assert.equal(w.id, 'can');
-  assert.equal(selectSlot(w, 1), true);
+  assert.equal(selectSlot(w, 1, WEAPONS, NO_SNIPER), true);
   assert.equal(w.id, 'rifle');
-  assert.equal(selectSlot(w, 4), false, 'tecla 4 sem a Sniper');
+  assert.equal(selectSlot(w, 4, WEAPONS, NO_SNIPER), false, 'tecla 4 sem a Sniper');
   assert.equal(w.id, 'rifle');
   assert.equal(switching(w), true, 'ainda trocando para o Rifle');
   wait(w, WEAPONS.WEAPON_SWITCH_TIME);
-  assert.equal(selectSlot(w, 4), false);
+  assert.equal(selectSlot(w, 4, WEAPONS, NO_SNIPER), false);
   assert.equal(switching(w), false, 'tecla 4 sem a Sniper não começa troca');
   assert.equal(selectSlot(w, 1), false, 'a mesma arma não troca');
   assert.equal(switching(w), false);
+});
+
+test('tecla 4 escolhe a Sniper de Carga (F2-13), com a lista padrão', () => {
+  const w = createWeapon('rifle');
+  assert.equal(selectSlot(w, 4), true);
+  assert.equal(w.id, 'sniper');
 });
 
 test('tecla 4 escolhe a Sniper quando ela existir (vaga pronta)', () => {
@@ -70,17 +78,17 @@ test('roda do mouse: dá a volta só entre as armas que existem', () => {
   const w = createWeapon('rifle');
   const seen = [];
   for (let i = 0; i < 4; i++) {
-    cycleWeapon(w, 1);
+    cycleWeapon(w, 1, WEAPONS, NO_SNIPER);
     seen.push(w.id);
   }
   assert.deepEqual(seen, ['spray', 'can', 'rifle', 'spray'], 'para baixo: próxima, volta do fim para o começo');
   const back = [];
   for (let i = 0; i < 3; i++) {
-    cycleWeapon(w, -1);
+    cycleWeapon(w, -1, WEAPONS, NO_SNIPER);
     back.push(w.id);
   }
   assert.deepEqual(back, ['rifle', 'can', 'spray'], 'para cima: anterior, volta do começo para o fim');
-  assert.equal(cycleWeapon(w, 0), false, 'sem giro, não troca');
+  assert.equal(cycleWeapon(w, 0, WEAPONS, NO_SNIPER), false, 'sem giro, não troca');
 });
 
 test('roda do mouse: com a Sniper, dá a volta pelas 4', () => {
@@ -209,7 +217,7 @@ test('navegador: a roda só troca com o mouse travado no jogo', () => {
   input.detach();
 });
 
-test('jogador local: teclas 1 a 3 e a roda trocam; a 4 não faz nada; não atira na troca', () => {
+test('jogador local: teclas 1 a 4 e a roda trocam (a 4 é a Sniper, F2-13); não atira na troca', () => {
   const me = createLocalPlayer({ map: getMap('sandbox') });
   const k = ({ pressed = [], held = [], wheel = 0 } = {}) => ({ isDown: (a) => held.includes(a), pressed: (a) => pressed.includes(a), wheelDir: () => wheel });
   me.step(k({ pressed: ['weapon2'] }), DT);
@@ -220,9 +228,11 @@ test('jogador local: teclas 1 a 3 e a roda trocam; a 4 não faz nada; não atira
   me.step(k({ pressed: ['weapon3'] }), DT);
   assert.equal(me.weapon.id, 'can');
   me.step(k({ pressed: ['weapon4'] }), DT);
-  assert.equal(me.weapon.id, 'can', 'tecla 4 sem a Sniper');
+  assert.equal(me.weapon.id, 'sniper', 'tecla 4: Sniper de Carga');
   me.step(k({ wheel: 1 }), DT);
-  assert.equal(me.weapon.id, 'rifle', 'roda para baixo depois da Lata dá a volta');
+  assert.equal(me.weapon.id, 'rifle', 'roda para baixo depois da Sniper dá a volta');
+  me.step(k({ wheel: -1 }), DT);
+  assert.equal(me.weapon.id, 'sniper');
   me.step(k({ wheel: -1 }), DT);
   assert.equal(me.weapon.id, 'can');
   me.step(k({ pressed: ['weapon1'] }), DT);

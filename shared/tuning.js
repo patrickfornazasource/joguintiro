@@ -195,6 +195,19 @@ export const WEAPON_TUNING_GROUPS = Object.freeze([
     ],
   },
   {
+    name: 'Sniper de Carga',
+    items: [
+      ['SNIPER_CHARGE_TIME', 'Sniper: tempo segurando para carregar', 's', NUM],
+      ['SNIPER_HITKILL_SPEED', 'Sniper: velocidade para matar com um tiro', 'm/s', NUM],
+      ['SNIPER_DAMAGE', 'Sniper: dano abaixo dessa velocidade', 'pontos de vida', NUM],
+      ['SNIPER_HEADSHOT_MULT', 'Sniper: acerto na cabeça, abaixo dessa velocidade', 'x', NUM],
+      ['SNIPER_COST', 'Sniper: custo por tiro', 'pontos de Carga', NUM],
+      ['SNIPER_FIRE_INTERVAL', 'Sniper: tempo entre tiros', 's', NUM],
+      ['SNIPER_RANGE', 'Sniper: alcance', 'm', NUM],
+      ['SNIPER_RECOIL', 'Sniper: coice (empurrão para trás)', 'm/s', NUM],
+    ],
+  },
+  {
     name: 'Troca de arma',
     items: [
       ['WEAPON_SWITCH_TIME', 'Troca de arma: tempo sem atirar', 's', NUM],
