@@ -27,6 +27,42 @@ export const CAMERA = Object.freeze({
   LAND_DIP_TIME: 0.3,
 });
 
+// Arma na tela (F2-10). Só imagem: não muda o tiro. Distâncias em metros na frente do olho.
+export const VIEWMODEL = Object.freeze({
+  /** Campo de visão fixo da arma (graus): ela não estica quando o FOV abre com a velocidade. */
+  FOV: 70,
+  /** Posição da arma: direita, baixo e frente do olho (m). Longe da mira e do texto de Carga. */
+  POS_X: 0.25,
+  POS_Y: -0.29,
+  POS_Z: -0.8,
+  /** Giro leve para a arma apontar um pouco para o centro (rad). */
+  YAW: 0.05,
+  /** Coice por arma: quanto recua para trás (m), quanto a ponta sobe (rad) e duração (s). */
+  RECOIL: Object.freeze({
+    rifle: Object.freeze({ BACK: 0.035, LIFT: 0.05, TIME: 0.12 }),
+    spray: Object.freeze({ BACK: 0.06, LIFT: 0.09, TIME: 0.14 }),
+    can: Object.freeze({ BACK: 0.08, LIFT: 0.14, TIME: 0.25 }),
+    sniper: Object.freeze({ BACK: 0.07, LIFT: 0.12, TIME: 0.3 }),
+    discharge: Object.freeze({ BACK: 0.05, LIFT: 0.08, TIME: 0.2 }),
+  }),
+  /** Parte do coice gasta subindo (0 a 1); o resto é a volta suave. */
+  RECOIL_PEAK: 0.2,
+  /** Brilho neon pela Carga: intensidade com Carga 0 e com Carga cheia. */
+  GLOW_MIN: 0,
+  GLOW_MAX: 2.5,
+  /** Balanço ao andar no chão: altura e largura (m), passos por metro andado, velocidade do balanço cheio (m/s). */
+  BOB_Y: 0.012,
+  BOB_X: 0.008,
+  BOB_FREQ: 0.35,
+  BOB_FULL_SPEED: 12,
+  /** Rapidez com que o balanço começa e some (1/s). */
+  BOB_SMOOTH_RATE: 8,
+  /** Quanto do afundamento ao pousar (F1-18) também desce a arma (0 a 1). */
+  LAND_FACTOR: 0.6,
+  /** Cor neon de cada arma. */
+  COLORS: Object.freeze({ rifle: 0x00e5ff, spray: 0xff2bd6, can: 0xb6ff00, sniper: 0xa06bff }),
+});
+
 export const HUD = Object.freeze({
   /** Velocímetro: acima destas velocidades (m/s) a cor muda. */
   SPEED_TIER_1: 15,
