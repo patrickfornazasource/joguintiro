@@ -52,6 +52,7 @@ Regra de detalhamento: só as fases **atual e seguinte** ficam detalhadas em fic
 |---|---|---|---|
 | [F2-01](F2-01.md) | Sistema de Carga | F1-21 | M |
 | [F2-02](F2-02.md) | Rifle Cinético | F2-01 | M |
+| [F2-02b](F2-02b.md) | Rifle em rajada de 3 | F2-02 | P |
 | [F2-03](F2-03.md) | Descarga (disparo alternativo) | F2-02 | M |
 | [F2-04](F2-04.md) | HUD de combate | F2-01, F2-02 | M |
 | [F2-05](F2-05.md) | Alvos treináveis (bots offline) | F2-02 | M |
@@ -61,9 +62,37 @@ Regra de detalhamento: só as fases **atual e seguinte** ficam detalhadas em fic
 | [F2-09](F2-09.md) | Morte e renascimento | F2-02, F2-05 | M |
 | [F2-10](F2-10.md) | Arma na tela (viewmodel) | F2-08 | M |
 | [F2-11](F2-11.md) | Sons sintetizados | F2-02 | P |
-| [F2-12](F2-12.md) | Dash de coice definitivo | F1-15, F2-01, F2-06, F2-07 | M |
+| [F2-12](F2-12.md) | Dash de coice definitivo (**adiada por decisão do dono, 28/11**) | F1-15, F2-01, F2-06, F2-07 | M |
+| [F2-13](F2-13.md) | Sniper de Carga | F2-01, F2-02 | M |
 
-**Ordem de execução proposta (uma por vez):** F2-01, F2-02, F2-04, F2-05, F2-03, F2-06, F2-07, F2-08, F2-12, F2-09, F2-10, F2-11. Primeiro a Carga, o Rifle, o HUD e os alvos, porque juntos já dão para sentir "correr = mais dano". Depois vêm a Descarga e as outras armas, a troca e o dash definitivo. Por último, morte, arma na tela e sons.
+**Armas (decisão do dono em 28/11):** são 4 armas, todas com a mesma Carga, trocadas com as teclas 1 a 4 ou a roda do mouse:
+1. **Rifle**: rajada de 3 tiros (F2-02 entregou o tiro único; a rajada é a F2-02b).
+2. **Spray**: escopeta (F2-06).
+3. **Lata**: projétil explosivo (F2-07).
+4. **Sniper de Carga**: um único tiro, que só mata na hora (hitkill) em alta velocidade (F2-13).
+
+**Decisões do dono para a Fase 2 (28/11):**
+- Os números provisórios das fichas valem como ponto de partida. O dono quer uma versão jogável com a arma o quanto antes.
+- Dano que cresce com a velocidade, ritmo de morte e tiro quase infinito a 45 m/s: ok por enquanto, ajustes depois.
+- "Fazenda" de Carga limitada: no máximo 3 bônus de pulo na parede por voo e 3 s entre bônus de deslize longo. Deslize longo a partir de 0,5 s.
+- Dano em si mesmo: a Lata e o dash da Lata dão metade do dano em quem atira; a Descarga e o coice do próprio disparo não dão dano.
+- Teto de 20 m/s para a velocidade para cima vinda de armas (Descarga, Lata e coice com parte vertical). Entra com a F2-03.
+- Pode atirar durante a corrida na parede e no corrimão; a Descarga cancela os dois.
+- O dash fica como está (não gasta Carga, 2 cargas). A F2-12 está adiada até o dono pedir.
+- Nuvem de tinta do dash do Spray: só visual.
+- Acerto na cabeça: 1,5 vezes o dano (provisório). Corpos e alvos têm uma parte de cabeça (F2-05).
+- A vida regenera depois de 10 s sem levar dano, a +10 por segundo (provisório, F2-09). Sem proteção ao renascer.
+- Ainda não: alvos que atiram de volta; levar dano empurrar (o dono quer ser consultado depois de testar).
+
+**Ordem de execução (decisão do dono em 28/11, uma por vez):**
+1. F2-02 Rifle Cinético (feito).
+2. Ajustes do Teste humano #1 (PR #39).
+3. Decisões do dono nas fichas da Fase 2 (este ajuste, com o limite da "fazenda" de Carga).
+4. F2-05 Alvos treináveis (com cabeça, para o dono testar o dano).
+5. F2-04 HUD de combate.
+6. F2-03 Descarga (já com o teto vertical de 20 m/s).
+7. F2-02b Rifle em rajada de 3.
+8. Depois, nesta ordem: F2-06, F2-07, F2-08, F2-13, F2-09, F2-10, F2-11. A F2-12 está adiada.
 
 ## Ordem e paralelismo
 
@@ -88,8 +117,8 @@ Tarefas sem dependência entre si podem ser feitas por bots diferentes ao mesmo 
 | 15 | F1-21 (fim da fase: Teste humano #1) |
 | 16 | F2-01 |
 | 17 | F2-02 |
-| 18 | F2-03, F2-04, F2-05, F2-06, F2-07, F2-11 |
-| 19 | F2-08, F2-09, F2-12 |
+| 18 | F2-02b, F2-03, F2-04, F2-05, F2-06, F2-07, F2-11, F2-13 |
+| 19 | F2-08, F2-09 (F2-12 adiada por decisão do dono) |
 | 20 | F2-10 (fim da fase: Teste humano #2) |
 
 **Recomendação para começar:** uma tarefa por vez, em sequência, até a Fase 0 terminar. Paralelismo só depois que o processo de revisão estiver rodando bem.

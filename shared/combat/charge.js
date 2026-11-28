@@ -7,6 +7,10 @@
 // longo (o painel de Tinta UV, na Fase 4, usa addChargeBonus). Atirar gasta Carga (F2-02).
 // Ao renascer, a Carga começa cheia (seção 11).
 //
+// Limite da "fazenda" de Carga (decisão do dono em 28/11, item 18): no máximo
+// CHARGE_WALLJUMP_BONUS_MAX bônus de pulo na parede por voo (zera ao tocar o chão) e um intervalo
+// mínimo (CHARGE_LONG_SLIDE_INTERVAL) entre dois bônus de deslize longo.
+//
 // A Carga não mexe na física: lê o estado e os eventos do passo do jogador (player.events).
 import { CHARGE, MOVE } from '../constants.js';
 
@@ -20,6 +24,10 @@ export function createCharge(cfg = CHARGE) {
     value: cfg.CHARGE_MAX,
     /** Ganho contínuo no último passo (pontos/s), para o painel F3. Bônus não entram aqui. */
     rate: 0,
+    /** Bônus de pulo na parede já dados neste voo (zera ao tocar o chão). */
+    wallJumpBonuses: 0,
+    /** Tempo desde o último bônus de deslize longo (s). Começa liberado. */
+    sinceSlideBonus: Infinity,
   };
 }
 
@@ -43,9 +51,19 @@ export function updateCharge(state, player, dt, cfg = CHARGE, move = MOVE) {
   if (player.wallrun) rate += cfg.CHARGE_WALLRUN_RATE;
   state.rate = rate;
   state.value += rate * dt;
+  if (player.onGround) state.wallJumpBonuses = 0; // tocou o chão: novo voo
+  state.sinceSlideBonus += dt;
   for (const e of player.events ?? []) {
-    if (e.type === 'wallJump') state.value += cfg.CHARGE_WALLJUMP_BONUS;
-    else if (e.type === 'slideEnd' && (e.duration ?? 0) >= cfg.CHARGE_LONG_SLIDE_TIME) state.value += cfg.CHARGE_LONG_SLIDE_BONUS;
+    if (e.type === 'wallJump') {
+      if (state.wallJumpBonuses < cfg.CHARGE_WALLJUMP_BONUS_MAX) {
+        state.value += cfg.CHARGE_WALLJUMP_BONUS;
+        state.wallJumpBonuses += 1;
+      }
+    } else if (e.type === 'slideEnd' && (e.duration ?? 0) >= cfg.CHARGE_LONG_SLIDE_TIME
+      && state.sinceSlideBonus >= cfg.CHARGE_LONG_SLIDE_INTERVAL) {
+      state.value += cfg.CHARGE_LONG_SLIDE_BONUS;
+      state.sinceSlideBonus = 0;
+    }
   }
   clamp(state, cfg);
   return state.value - before;
@@ -75,4 +93,6 @@ export function spendCharge(state, amount) {
 /** Enche a Carga (ao renascer). */
 export function refillCharge(state, cfg = CHARGE) {
   state.value = cfg.CHARGE_MAX;
+  state.wallJumpBonuses = 0;
+  state.sinceSlideBonus = Infinity;
 }

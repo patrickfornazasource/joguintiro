@@ -26,7 +26,7 @@ Toda decisão de design deve reforçar pelo menos um pilar. Se uma ideia não re
 
 - Cada jogador tem uma barra de **Carga** (0 a 100).
 - A Carga enche **com a velocidade horizontal**: acima da velocidade de caminhada, quanto mais rápido, mais rápido enche.
-- Eventos de movimento dão bônus de Carga: pulo na parede, deslize longo, passar por um painel de Tinta UV.
+- Eventos de movimento dão bônus de Carga: pulo na parede, deslize longo, passar por um painel de Tinta UV. **Decidido em 28/11:** os bônus têm limite para ninguém "fazendar" Carga parado num lugar (provisório: no máximo 3 bônus de pulo na parede por voo e um intervalo mínimo entre bônus de deslize longo; deslize longo a partir de 0,5 s).
 - Parado, a Carga enche muito devagar (recarga mínima para ninguém ficar travado).
 - **Atirar gasta Carga.** Sem Carga, sem tiro.
 - **O dano do tiro escala com a sua velocidade no momento do disparo.** O mesmo tiro dado parado ou a 25 m/s causa danos muito diferentes.
@@ -37,8 +37,11 @@ Toda decisão de design deve reforçar pelo menos um pilar. Se uma ideia não re
 ### Pilar 2: O coice é o motor
 
 - **Nada de mobilidade é de graça.** O **dash é um disparo da arma**: a arma estoura para trás e o coice te arremessa. Por isso ele **gasta a mesma Carga do tiro**. Cada dash é um tiro a menos.
+  **Decidido em 28/11 (por enquanto):** o dash continua como está hoje, **sem custo de Carga** e com cargas próprias. O dash de coice definitivo fica adiado até o dono pedir.
 - Todo disparo empurra o jogador na direção oposta à mira. Atirar para baixo te levanta; atirar para trás te acelera.
 - **Disparo alternativo universal: Descarga.** Gasta toda a Carga de uma vez (mínimo 40) num impulso forte, que também causa dano em cone curto. É o "rocket jump" do jogo.
+- **Decidido em 28/11:** a velocidade para cima vinda de armas tem um teto (provisório: 20 m/s), para ninguém sair do mapa por cima. Pode atirar durante a corrida na parede e no corrimão; a Descarga cancela os dois.
+- **Dano em si mesmo (decidido em 28/11, provisório):** a Lata e o dash da Lata machucam quem atira com metade do dano. A Descarga e o coice do próprio disparo não machucam quem atira.
 - Cada arma tem um coice com personalidade (ver seção 6).
 
 **Efeito desejado:** a mesma decisão ("atiro agora?") é ao mesmo tempo de combate e de locomoção. Tensão constante entre gastar Carga para matar ou para fugir.
@@ -73,7 +76,7 @@ Usamos essas **mecânicas de gênero** como base; personagens, armas, visual e n
 | Deslizar | Ctrl ou C | Desliza com pouco atrito e impulso inicial. Pular durante o deslize mantém a velocidade (slide hop). |
 | **Corrida na parede** | Pular em direção a uma parede de lado | Corre na parede por até ~1,5 s, quase sem cair, ganhando velocidade aos poucos. Gera Carga. Pular sai da parede em diagonal. |
 | **Pulo na parede** | Espaço encostado numa parede no ar | Empurra para longe e para cima. **Máximo de 3 seguidos**; recarrega ao tocar o chão ou correr numa parede nova. |
-| **Dash de coice** | Shift | A arma dispara um estouro na direção **oposta** às teclas apertadas e o coice te arremessa: arranco curto e seco, funciona no ar. **Custa Carga** (como um tiro). O estouro causa dano leve em quem estiver atrás de você. Cada arma tem um dash com sensação diferente (ver seção 6). |
+| **Dash de coice** | Shift | A arma dispara um estouro na direção **oposta** às teclas apertadas e o coice te arremessa: arranco curto e seco, funciona no ar. **Custa Carga** (como um tiro). O estouro causa dano leve em quem estiver atrás de você. Cada arma tem um dash com sensação diferente (ver seção 6). **Por enquanto (decidido em 28/11):** o dash não gasta Carga e tem cargas próprias; esta versão definitiva está adiada. |
 | Atirar | Botão esquerdo | Gasta Carga, dano escala com velocidade, empurra para trás. |
 | Descarga | Botão direito | Gasta toda a Carga num impulso + dano em cone. |
 | Placar | Tab | Mostra placar da partida. |
@@ -85,19 +88,23 @@ Elementos de mapa que ajudam o movimento: **plataformas de salto** (te lançam p
 ## 5. Loop de jogo
 
 - **30 segundos:** correr para encher a Carga, achar alguém, decidir entre atirar (dano) ou usar o coice (posição), abrir rotas de Tinta UV no caminho.
+- **Vida (decidido em 28/11, provisório):** a vida volta sozinha depois de 10 s sem levar dano, a +10 por segundo. Ao renascer, não há proteção (invencibilidade).
 - **5 minutos:** uma partida. Primeiro a 25 abates (FFA) ou time com mais pontos.
 - **Sessão:** várias partidas na mesma sala com os amigos, trocando de modo e mapa.
 
 ## 6. Armas (proposta inicial)
 
-Todas usam a mesma Carga. O jogador troca de arma com 1, 2, 3 ou roda do mouse.
+São **4 armas** (decidido em 28/11). Todas usam a mesma Carga. O jogador troca de arma com 1, 2, 3, 4 ou roda do mouse.
 
 | Arma | Tipo | Custo | Dano | Coice | Dash de coice (Shift) | Papel |
 |---|---|---|---|---|---|---|
-| **Rifle Cinético** | Tiro instantâneo, preciso | Baixo | Médio, escala forte com velocidade | Pequeno | Curto e rápido, pode encadear dois | Arma padrão, duelo a média distância |
-| **Spray** | Escopeta de tinta, curto alcance | Médio | Alto de perto | Grande | Longo e forte, deixa nuvem de tinta para trás | Combate próximo e "shotgun jump" |
+| **Rifle Cinético** | Tiro instantâneo, preciso, em **rajada de 3 tiros** por clique | Baixo | Médio, escala forte com velocidade | Pequeno | Curto e rápido (a rever quando o dash definitivo voltar) | Arma padrão, duelo a média distância |
+| **Spray** | Escopeta de tinta, curto alcance | Médio | Alto de perto | Grande | Longo e forte, deixa nuvem de tinta para trás (só visual) | Combate próximo e "shotgun jump" |
 | **Lata** | Projétil de tinta que explode | Alto | Alto em área | Grande se explodir perto de você | Explosão atrás de você: o mais forte, porém o mais caro | Controle de área e lançamento vertical |
+| **Sniper de Carga** | Tiro único, instantâneo, longo alcance | Alto | Só mata na hora (hitkill) em alta velocidade; abaixo disso, dano alto sem matar na hora | Pequeno | (a definir) | Recompensa quem acerta correndo rápido |
 | **Descarga** | Disparo alternativo de qualquer arma | Toda a Carga | Cone curto | Enorme | (não se aplica) | Fuga, perseguição, finalização |
+
+- **Acerto na cabeça (decidido em 28/11):** dá mais dano (provisório: 1,5 vezes). Jogadores e alvos têm uma parte de cabeça.
 
 Números exatos serão ajustados em teste. Ponto de partida no arquivo de constantes do jogo.
 
@@ -131,7 +138,7 @@ Detalhada em [`ESTETICA.md`](ESTETICA.md). Resumo: locais abandonados ou subterr
 | Risco | Mitigação |
 |---|---|
 | Iniciantes ficam sem Carga e não conseguem jogar | Recarga mínima parada; ao renascer, começa com Carga cheia. |
-| Jogadores experientes ficam rápidos demais e intocáveis | Velocidade máxima absoluta; dano recebido também empurra (perde controle). |
+| Jogadores experientes ficam rápidos demais e intocáveis | Velocidade máxima absoluta; dano recebido também empurra (perde controle). **Em 28/11:** o empurrão por dano fica de fora por enquanto; o dono decide depois de testar. |
 | Tinta UV confunde (plataforma some debaixo do pé) | Aviso visual de "piscar" 1 segundo antes de apagar. |
 | Visual neon cansa a vista ou esconde inimigos | Cenário claro com neon só como acento; contorno de alto contraste nos jogadores; testes automáticos de visibilidade; opção de reduzir brilho e bloom. |
 | Online com atraso deixa o jogo injusto | Fase dedicada de netcode (ver roadmap, fase 8). |

@@ -196,10 +196,20 @@ export const CHARGE = Object.freeze({
   CHARGE_WALLRUN_RATE: 6,
   /** Bônus por pulo na parede (pontos). Provisório. */
   CHARGE_WALLJUMP_BONUS: 5,
-  /** Duração mínima para o deslize contar como longo (s). Provisório. */
-  CHARGE_LONG_SLIDE_TIME: 0.6,
+  /**
+   * Máximo de bônus de pulo na parede por voo (bônus). Zera ao tocar o chão. Limita a "fazenda"
+   * de Carga num poço (decisão do dono em 28/11). Provisório.
+   */
+  CHARGE_WALLJUMP_BONUS_MAX: 3,
+  /** Duração mínima para o deslize contar como longo (s). Decisão do dono em 28/11: 0,5 s. Provisório. */
+  CHARGE_LONG_SLIDE_TIME: 0.5,
   /** Bônus por deslize longo (pontos), dado quando o deslize termina. Provisório. */
   CHARGE_LONG_SLIDE_BONUS: 8,
+  /**
+   * Intervalo mínimo entre dois bônus de deslize longo (s). Limita a "fazenda" de deslizes
+   * repetidos no chão (decisão do dono em 28/11). Provisório.
+   */
+  CHARGE_LONG_SLIDE_INTERVAL: 3,
 });
 
 /** Armas (F2-02 em diante). GDD seções 3 e 6. Valores provisórios (sugestões das fichas). */
