@@ -24,6 +24,16 @@ export function shotsText(n, weaponId = 'rifle') {
   return n === 1 ? '1 tiro' : `${n} tiros`;
 }
 
+/**
+ * Carga como o HUD mostra (canto e perto da mira usam o mesmo): texto "N rajadas/tiros" da
+ * arma equipada, fração cheia da barra (0 a 1) e se está sem Carga para um disparo.
+ */
+export function chargeReadout(charge, weaponId = 'rifle', cfg = WEAPONS, max = CHARGE.CHARGE_MAX) {
+  const shots = shotsAvailable(charge, weaponCost(weaponId, cfg));
+  const fraction = max > 0 ? Math.max(0, Math.min(1, charge / max)) : 0;
+  return { shots, text: shotsText(shots, weaponId), fraction, empty: shots === 0 };
+}
+
 /** Posições das divisões da barra (fração 0 a 1), uma a cada `cost`, sem as pontas. */
 export function chargeDivisions(cost, max = CHARGE.CHARGE_MAX) {
   const out = [];
@@ -121,6 +131,13 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
   const damageEl = make('div', { position: 'absolute', left: 'calc(50% + 16px)', top: 'calc(50% + 10px)', fontSize: '16px', fontWeight: '700' }, root);
   damageEl.id = 'hud-damage';
 
+  // Carga perto da mira: "N rajadas/tiros" e uma barrinha, logo abaixo do dano. Discreto.
+  const nearBox = make('div', { position: 'absolute', left: `calc(50% + ${HUD.CROSSHAIR_CHARGE_OFFSET_X}px)`, top: `calc(50% + ${HUD.CROSSHAIR_CHARGE_OFFSET_Y}px)`, width: `${HUD.CROSSHAIR_CHARGE_BAR_WIDTH}px`, opacity: String(HUD.CROSSHAIR_CHARGE_OPACITY) }, root);
+  nearBox.id = 'hud-charge-crosshair';
+  const nearText = make('div', { fontSize: `${HUD.CROSSHAIR_CHARGE_FONT_SIZE}px`, whiteSpace: 'nowrap', marginBottom: '3px' }, nearBox);
+  const nearTrack = make('div', { position: 'relative', height: `${HUD.CROSSHAIR_CHARGE_BAR_HEIGHT}px`, background: 'rgba(255, 255, 255, 0.18)' }, nearBox);
+  const nearFill = make('div', { position: 'absolute', left: '0', top: '0', bottom: '0', width: '0', background: '#00e5ff' }, nearTrack);
+
   // Marcador de acerto: "x" no centro.
   const markerEl = make('div', { position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', fontWeight: '700', display: 'none' }, root);
   markerEl.id = 'hud-hitmarker';
@@ -174,13 +191,18 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
         dischargeMark.style.left = `${(weaponsCfg.DISCHARGE_MIN_CHARGE / chargeMax) * 100}%`;
         lastDischargeAt = weaponsCfg.DISCHARGE_MIN_CHARGE;
       }
-      chargeFill.style.width = `${Math.max(0, Math.min(1, charge / chargeMax)) * 100}%`;
+      const c = chargeReadout(charge, weaponId, weaponsCfg, chargeMax);
+      const fillWidth = `${c.fraction * 100}%`;
+      chargeFill.style.width = fillWidth;
+      nearFill.style.width = fillWidth;
       dischargeMark.style.opacity = dischargeReady(charge, weaponsCfg) ? '1' : '0.2';
-      const shots = shotsAvailable(charge, cost);
-      if (shots !== view.shots) {
-        chargeLabel.textContent = `Carga: ${shotsText(shots, weaponId)}`;
-        chargeLabel.style.color = shots > 0 ? '#f0f0f0' : '#ff5a5a';
-        view.shots = shots;
+      if (c.text !== view.shots) {
+        const color = c.empty ? '#ff5a5a' : '#f0f0f0';
+        chargeLabel.textContent = `Carga: ${c.text}`;
+        chargeLabel.style.color = color;
+        nearText.textContent = c.text;
+        nearText.style.color = color;
+        view.shots = c.text;
       }
 
       const d = damageReadout(speed, weaponId, weaponsCfg, move);
