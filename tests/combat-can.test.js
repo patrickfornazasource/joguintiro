@@ -8,7 +8,8 @@ import { createPlayer, stepPlayer, emptyInput } from '../shared/physics/player.j
 import { createCharge, updateCharge } from '../shared/combat/charge.js';
 import { createWeapon, stepWeapon, fireCan, fireWeapon, stepCans, weaponCost, aimDir } from '../shared/combat/weapons.js';
 import { createCan, stepProjectile, canExplosionHits } from '../shared/combat/projectiles.js';
-import { weaponCost as hudWeaponCost, nextShotDamage, shotsText } from '../src/ui/combatHud.js';
+import { weaponCost as hudWeaponCost, nextShotDamage, shotsText, chargeReadout } from '../src/ui/combatHud.js';
+import { CHARGE } from '../shared/constants.js';
 import { WEAPON_TUNING_GROUPS } from '../shared/tuning.js';
 import { createLocalPlayer } from '../src/player/localPlayer.js';
 import { getMap } from '../shared/maps/index.js';
@@ -205,6 +206,24 @@ test('custo CAN_COST por lata, uma a cada CAN_FIRE_INTERVAL, e sem Carga só avi
   assert.equal(hudWeaponCost('can'), WEAPONS.CAN_COST);
   assert.equal(shotsText(2, 'can'), '2 latas');
   assert.equal(nextShotDamage(25, 'can'), WEAPONS.CAN_DAMAGE);
+});
+
+test('barra de Carga cheia rende 4 latas (decisão do dono depois do teste da F2; era 2 com custo 35)', () => {
+  assert.equal(WEAPONS.CAN_COST, 25, 'custo da Lata combinado com o dono: 25 de Carga');
+  assert.equal(CHARGE.CHARGE_MAX, 100);
+  // O HUD mostra "4 latas" com a barra cheia.
+  const full = chargeReadout(CHARGE.CHARGE_MAX, 'can');
+  assert.equal(full.shots, 4);
+  assert.equal(full.text, '4 latas');
+  // E de fato lança 4 latas seguidas (esperando a cadência) e a quinta avisa sem Carga.
+  const s = shooter(CHARGE.CHARGE_MAX);
+  for (let i = 0; i < 4; i++) {
+    s.weapon.cooldown = 0;
+    assert.equal(fireCan(s, aim(FWD)).fired, true, `lata ${i + 1}`);
+  }
+  s.weapon.cooldown = 0;
+  assert.equal(fireCan(s, aim(FWD)).reason, 'noCharge');
+  assert.equal(s.projectiles.length, 4);
 });
 
 test('pode lançar na corrida na parede (não solta); a explosão perto solta da parede', () => {
