@@ -1,7 +1,6 @@
 // Captura de tela automática do jogo.
 // Uso: npm run shot [-- --url-params "?mapa=treino"] [-- --out nome.png] [-- --sem-clique] [-- --tecla F4] [-- --atirar-todas]
 // --atirar-todas: escolhe cada arma (teclas 1 a 4), atira uma vez e espera o jogo seguir; um erro na página falha a captura.
-// A Sniper de Carga (tecla 4) só atira segurando o botão o tempo de carga (WEAPONS.SNIPER_CHARGE_TIME).
 // Por padrão, clica no jogo antes da foto (como uma pessoa: a tela "Clique para jogar" some).
 // Com --sem-clique, fotografa a tela inicial. --tecla aperta uma tecla antes da foto (pode repetir),
 // ex.: --tecla F4 abre o painel de ajuste (com ?ajuste=1).
@@ -15,7 +14,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, preview } from 'vite';
 import { chromium } from 'playwright';
-import { WEAPONS } from '../shared/constants.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const READY_TIMEOUT_MS = 10_000;
@@ -116,13 +114,11 @@ async function main() {
 
     if (opts.fireAll) {
       // Cada arma atira uma vez (a Sniper primeiro, com a Carga cheia; depois Rifle, Spray e Lata) e o jogo precisa seguir rodando depois.
-      // A Sniper segura o botão o tempo de carga e mais um pouco, para o tiro sair ao soltar.
-      const holdMs = { Digit4: Math.ceil(WEAPONS.SNIPER_CHARGE_TIME * 1000) + 200 };
       for (const k of ['Digit4', 'Digit1', 'Digit2', 'Digit3']) {
         await page.keyboard.press(k);
         await page.waitForTimeout(CLICK_SETTLE_MS);
         await page.mouse.down();
-        await page.waitForTimeout(holdMs[k] ?? 80);
+        await page.waitForTimeout(80);
         await page.mouse.up();
         await page.waitForTimeout(FIRE_SETTLE_MS);
       }
