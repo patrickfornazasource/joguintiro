@@ -51,9 +51,11 @@ export const MOVE = Object.freeze({
   /** Aceleração no chão (1/s): quanto da velocidade alvo é somado por segundo (x WALK_SPEED). */
   /**
    * Era 14 (chegava a 90% da velocidade de andar em 0,09 s, "robotizado"). O dono pediu um
-   * arranque com peso no Teste humano #1: com 8, chega a 90% em ~0,23 s. A parada não mudou.
+   * arranque com peso no Teste humano #1. Na revisão do PR #39, o atrito deixou de frear quem anda
+   * com a tecla apertada (a velocidade máxima é sempre WALK_SPEED, qualquer que seja este número no F4);
+   * por isso caiu de 8 para 4: chega a 90% em ~0,23 s e à velocidade toda em 0,25 s. A parada não mudou.
    */
-  GROUND_ACCEL: 8,
+  GROUND_ACCEL: 4,
   /** Atrito no chão (1/s): fração da velocidade perdida por segundo. */
   FRICTION: 7,
   /** Abaixo desta velocidade (m/s), o atrito freia como se fosse esta: para de vez, sem "patinar". */

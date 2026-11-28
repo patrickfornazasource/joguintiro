@@ -191,3 +191,20 @@ test('a aceleração de bunny hop para com pulo duplo ou pulo na parede (só val
   const gain = Math.hypot(p.vel.x, p.vel.z) - v0;
   assert.ok(gain < MOVE.AIR_WISH_CAP + 1e-9, `depois do duplo, só o controle no ar normal: +${gain.toFixed(3)} m/s`);
 });
+
+// Revisão do PR #39: a aceleração de bunny hop servia como controle de chão no ar e invertia o
+// movimento (andando a 8 m/s, pular e segurar S voltava a 8 m/s para trás). Agora só serve ao arranque.
+test('andando, pular e segurar S no ar não inverte: só o controle no ar normal', () => {
+  const p = createPlayer({ x: 0, y: 0, z: 0, yaw: 0 });
+  stepPlayer(p, emptyInput(), floorMap, DT);
+  for (let i = 0; i < 1 / DT; i++) stepPlayer(p, input({ moveZ: 1, yaw: 0 }), floorMap, DT);
+  assert.ok(Math.abs(speedOf(p) - MOVE.WALK_SPEED) < 1e-9, 'andando na velocidade de andar');
+  stepPlayer(p, input({ moveZ: 1, yaw: 0, jump: true, jumpPressed: true }), floorMap, DT);
+  assert.equal(p.onGround, false);
+  let back = 0; // velocidade para trás (+z), o maior valor no voo
+  for (let i = 0; i < 2 / DT && !p.onGround; i++) {
+    stepPlayer(p, input({ moveZ: -1, yaw: 0 }), floorMap, DT);
+    back = Math.max(back, p.vel.z);
+  }
+  assert.ok(back <= MOVE.AIR_WISH_CAP + 1e-9, `para trás no ar: ${back.toFixed(2)} m/s`);
+});
