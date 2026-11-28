@@ -40,4 +40,12 @@ export const HUD = Object.freeze({
   /** Tamanho do "x" do marcador (px): normal e no acerto que mata. */
   HIT_MARKER_SIZE: 18,
   HIT_MARKER_KILL_SIZE: 30,
+  /** Carga perto da mira: texto "N rajadas/tiros" e barrinha, abaixo do dano (px a partir do centro). */
+  CROSSHAIR_CHARGE_OFFSET_X: 16,
+  CROSSHAIR_CHARGE_OFFSET_Y: 32,
+  CROSSHAIR_CHARGE_FONT_SIZE: 12,
+  CROSSHAIR_CHARGE_BAR_WIDTH: 48,
+  CROSSHAIR_CHARGE_BAR_HEIGHT: 3,
+  /** Transparência do bloco perto da mira (0 a 1), para não poluir. */
+  CROSSHAIR_CHARGE_OPACITY: 0.8,
 });
