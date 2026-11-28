@@ -1,0 +1,203 @@
+// Sons sintetizados (F2-11): gerados na hora pelo navegador (Web Audio), sem arquivos.
+// Tiro, acerto, pulo, deslize e plataforma de salto. Só som: os números daqui não são
+// balanceamento (volume, notas e durações), por isso ficam neste arquivo.
+// O navegador só deixa tocar som depois de um clique da pessoa: unlock() é chamado no primeiro clique.
+
+export const SOUND_STORAGE_KEY = 'luzNegra.som';
+
+/** Volume geral (0 = mudo, 1 = máximo). Só som. */
+export const MASTER_VOLUME = 0.35;
+
+/** Notas e durações de cada som. Frequências em Hz, tempos em s, volumes de 0 a 1. Só som. */
+const SOUND = {
+  // Tiro por arma: um "estalo" (onda que cai de nota) com um pouco de chiado.
+  shot: {
+    rifle: { wave: 'square', from: 900, to: 160, time: 0.08, gain: 0.35, noise: 0.05, noiseGain: 0.25, noiseFreq: 3000 },
+    spray: { wave: 'square', from: 1400, to: 500, time: 0.04, gain: 0.22, noise: 0.03, noiseGain: 0.2, noiseFreq: 5000 },
+    sniper: { wave: 'sawtooth', from: 600, to: 60, time: 0.25, gain: 0.45, noise: 0.15, noiseGain: 0.35, noiseFreq: 1500 },
+    discharge: { wave: 'sawtooth', from: 180, to: 40, time: 0.35, gain: 0.5, noise: 0.25, noiseGain: 0.4, noiseFreq: 600 },
+  },
+  // Acerto: um "plim" curto; mais agudo na cabeça; duas notas quando derruba.
+  hit: { wave: 'sine', body: 1100, head: 1700, time: 0.07, gain: 0.3, killNote: 2200, killDelay: 0.07 },
+  // Pulo: nota que sobe rápido.
+  jump: { wave: 'sine', from: 220, to: 480, time: 0.11, gain: 0.25 },
+  // Deslize: chiado grave que some.
+  slide: { time: 0.35, gain: 0.3, noiseFreq: 700 },
+  // Plataforma de salto: subida longa e brilhante.
+  pad: { wave: 'triangle', from: 140, to: 1100, time: 0.4, gain: 0.35 },
+};
+
+/** Duração do chiado guardado (s). Cada som usa um pedaço dele. */
+const NOISE_SECONDS = 1;
+/** Volume mínimo no fim de cada som (a rampa exponencial não chega a zero). */
+const SILENT = 0.0001;
+
+/**
+ * Quais sons um acontecimento do jogo toca: lista de [nome do som, detalhe].
+ * Acontecimentos sem som devolvem lista vazia.
+ * @param {{ type: string, weapon?: string, hit?: string, part?: string, killed?: boolean, hits?: number, kills?: number }} e
+ * @returns {Array<[string, object]>}
+ */
+export function soundsForEvent(e) {
+  switch (e?.type) {
+    case 'shot': {
+      const out = [['shot', { weapon: e.weapon }]];
+      if (e.hit === 'target') out.push(['hit', { head: e.part === 'head', killed: !!e.killed }]);
+      return out;
+    }
+    case 'discharge':
+      return e.hits > 0
+        ? [['shot', { weapon: 'discharge' }], ['hit', { head: false, killed: false }]]
+        : [['shot', { weapon: 'discharge' }]];
+    case 'explosion':
+      return e.hits > 0 ? [['hit', { head: false, killed: e.kills > 0 }]] : [];
+    case 'jump':
+    case 'doubleJump':
+    case 'wallJump':
+    case 'wallrunJump':
+      return [['jump', {}]];
+    case 'slideStart':
+      return [['slide', {}]];
+    case 'pad':
+      return [['pad', {}]];
+    default:
+      return [];
+  }
+}
+
+/** Liga ou desliga salvo neste navegador (padrão: ligado). */
+export function loadSoundEnabled(storage) {
+  try {
+    return storage?.getItem(SOUND_STORAGE_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Cria o tocador de sons.
+ * @param {{ createContext?: () => AudioContext|null, storage?: Storage|null, volume?: number }} [opts]
+ *   createContext: cria o contexto de áudio (no Node, os testes passam um "áudio falso").
+ */
+export function createSounds({ createContext = defaultContext, storage = null, volume = MASTER_VOLUME } = {}) {
+  let ctx = null;
+  let master = null;
+  let noiseBuffer = null;
+  let enabled = loadSoundEnabled(storage);
+
+  const ready = () => enabled && ctx && master && ctx.state !== 'closed';
+
+  // Um tom que desliza de uma nota para outra e some.
+  function tone({ wave, from, to = from, time, gain, delay = 0 }) {
+    const t0 = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const amp = ctx.createGain();
+    osc.type = wave;
+    osc.frequency.setValueAtTime(from, t0);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(to, 1), t0 + time);
+    amp.gain.setValueAtTime(gain, t0);
+    amp.gain.exponentialRampToValueAtTime(SILENT, t0 + time);
+    osc.connect(amp);
+    amp.connect(master);
+    osc.start(t0);
+    osc.stop(t0 + time + 0.02);
+  }
+
+  // Um chiado filtrado que some (ruído branco por um filtro).
+  function noise({ time, gain, freq, filter = 'bandpass' }) {
+    if (!noiseBuffer) {
+      const len = Math.floor(ctx.sampleRate * NOISE_SECONDS);
+      noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    }
+    const t0 = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    const bq = ctx.createBiquadFilter();
+    bq.type = filter;
+    bq.frequency.setValueAtTime(freq, t0);
+    const amp = ctx.createGain();
+    amp.gain.setValueAtTime(gain, t0);
+    amp.gain.exponentialRampToValueAtTime(SILENT, t0 + time);
+    src.connect(bq);
+    bq.connect(amp);
+    amp.connect(master);
+    src.start(t0);
+    src.stop(t0 + time + 0.02);
+  }
+
+  const api = {
+    /** Liga o áudio. Chamar num clique (regra do navegador). Pode ser chamado de novo sem problema. */
+    unlock() {
+      if (!ctx) {
+        try {
+          ctx = createContext();
+        } catch {
+          ctx = null;
+        }
+        if (!ctx) return false;
+        master = ctx.createGain();
+        master.gain.value = volume;
+        master.connect(ctx.destination);
+      }
+      if (ctx.state === 'suspended') ctx.resume?.()?.catch?.(() => {});
+      return true;
+    },
+    get unlocked() {
+      return !!ctx;
+    },
+    get enabled() {
+      return enabled;
+    },
+    /** Liga ou desliga o som (fica salvo neste navegador). */
+    setEnabled(on) {
+      enabled = !!on;
+      try {
+        storage?.setItem(SOUND_STORAGE_KEY, enabled ? '1' : '0');
+      } catch {
+        // sem armazenamento: vale só nesta visita
+      }
+      return enabled;
+    },
+    toggle() {
+      return api.setEnabled(!enabled);
+    },
+
+    shot({ weapon } = {}) {
+      if (!ready()) return;
+      const s = SOUND.shot[weapon] ?? SOUND.shot.rifle;
+      tone(s);
+      noise({ time: s.noise, gain: s.noiseGain, freq: s.noiseFreq, filter: 'highpass' });
+    },
+    hit({ head = false, killed = false } = {}) {
+      if (!ready()) return;
+      const s = SOUND.hit;
+      tone({ wave: s.wave, from: head ? s.head : s.body, time: s.time, gain: s.gain });
+      if (killed) tone({ wave: s.wave, from: s.killNote, time: s.time, gain: s.gain, delay: s.killDelay });
+    },
+    jump() {
+      if (ready()) tone(SOUND.jump);
+    },
+    slide() {
+      if (!ready()) return;
+      const s = SOUND.slide;
+      noise({ time: s.time, gain: s.gain, freq: s.noiseFreq });
+    },
+    pad() {
+      if (ready()) tone(SOUND.pad);
+    },
+
+    /** Toca o(s) som(ns) de um acontecimento do jogo (veja soundsForEvent). */
+    play(e) {
+      if (!ready()) return;
+      for (const [name, detail] of soundsForEvent(e)) api[name](detail);
+    },
+  };
+  return api;
+}
+
+function defaultContext() {
+  const AC = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+  return AC ? new AC() : null;
+}

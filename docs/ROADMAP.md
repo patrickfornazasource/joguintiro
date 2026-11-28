@@ -80,7 +80,7 @@ Objetivo: correr, pular, deslizar e correr na parede precisa ser gostoso **antes
 - [x] **[F2-08](tarefas/F2-08.md)** Troca de armas. Teclas 1 a 4 e roda do mouse (4 armas).
 - [x] **[F2-09](tarefas/F2-09.md)** Morte e renascimento. Pontos de nascimento longe dos inimigos; renasce com Carga cheia.
 - [x] **[F2-10](tarefas/F2-10.md)** Arma na tela (viewmodel). Modelo simples, animação de coice, brilho pela Carga.
-- [ ] **[F2-11](tarefas/F2-11.md)** Sons sintetizados. Tiro, acerto, pulo, deslize, plataforma de salto (Web Audio, sem arquivos).
+- [x] **[F2-11](tarefas/F2-11.md)** Sons sintetizados. Tiro, acerto, pulo, deslize, plataforma de salto (Web Audio, sem arquivos).
 - [ ] **[F2-12](tarefas/F2-12.md)** (**adiada por decisão do dono (28/11)**) Dash de coice definitivo. O dash vira disparo da arma atual na direção oposta ao movimento: gasta Carga, causa dano leve atrás, força e efeito diferentes por arma (tabela do GDD, seção 6).
   Depende de: F1-15 (o dash provisório; antes escrito "F1-09d"), F2-01, F2-06, F2-07.
 - [x] **[F2-13](tarefas/F2-13.md)** Sniper de Carga. Tiro único, longo alcance, hitkill só acima de uma velocidade-limite (decisão do dono em 28/11).

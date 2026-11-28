@@ -19,6 +19,7 @@ import { createCombatHud } from './ui/combatHud.js';
 import { createSigns, createFloorMarks } from './world/signs.js';
 import { createCircuitTimer, createTimerDisplay } from './ui/timer.js';
 import { isTuningEnabled, loadTuning, createTuningPanel } from './ui/tuning.js';
+import { createSounds } from './audio/sounds.js';
 
 const canvas = document.getElementById('game');
 
@@ -109,7 +110,11 @@ if (tuningPanel) {
 // Em desenvolvimento, o jogador local fica acessível no console (depuração e testes visuais).
 if (import.meta.env.DEV) window.__me = me;
 if (import.meta.env.DEV) window.__targets = targets;
-createStartScreen({ canvas, extra: tuningOn ? [['F4', 'painel de ajuste do movimento']] : [] });
+// Sons sintetizados (F2-11): só começam depois do primeiro clique (regra do navegador).
+const sounds = createSounds({ storage });
+window.addEventListener('pointerdown', () => sounds.unlock(), true);
+if (import.meta.env.DEV) window.__sounds = sounds;
+createStartScreen({ canvas, extra: tuningOn ? [['F4', 'painel de ajuste do movimento']] : [], sound: sounds });
 const hud = createHud();
 const combatHud = createCombatHud(); // F2-04: Carga em tiros, vida, dano do próximo tiro, marcador de acerto
 // Cronômetro do circuito (só em mapas com faixas de largada e chegada).
@@ -161,6 +166,7 @@ const loop = createLoop({
     // Traço de cada tiro deste passo (F2-02).
     for (const e of me.player.events) {
       viewmodel.onEvent(e); // coice da arma na tela (F2-10)
+      sounds.play(e); // som de tiro, acerto, pulo, deslize e plataforma de salto (F2-11)
       // Explosão da Lata (F2-07): o desenho e o marcador de acerto (se pegou algum alvo).
       if (e.type === 'explosion') {
         projectileMeshes.explode(e.point, me.weaponsCfg.CAN_RADIUS);
