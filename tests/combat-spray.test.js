@@ -212,12 +212,14 @@ test('fireWeapon com o Spray e matar um alvo marca killed', () => {
   assert.ok(t.health <= 0);
 });
 
-test('jogador local: tecla 2 escolhe o Spray, tecla 1 volta ao Rifle (só para testar, F2-08 faz a troca)', () => {
+test('jogador local: tecla 2 escolhe o Spray, tecla 1 volta ao Rifle (com o tempo da troca, F2-08)', () => {
   const map = getMap('sandbox');
   const me = createLocalPlayer({ map });
   const k = (pressed, held = []) => ({ isDown: (a) => held.includes(a), pressed: (a) => pressed.includes(a) });
   me.step(k(['weapon2']), DT);
   assert.equal(me.weapon.id, 'spray');
+  // F2-08: espera o tempo da troca (WEAPON_SWITCH_TIME) antes de atirar.
+  for (let i = 0; i < 200 && me.weapon.switchTimer > 1e-9; i++) me.step(k([]), DT);
   const before = me.charge.value;
   me.step(k(['fire'], ['fire']), DT);
   assert.ok(near(me.charge.value, before - WEAPONS.SPRAY_COST, 1), `gastou o custo do Spray: ${before} -> ${me.charge.value}`);

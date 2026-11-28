@@ -30,6 +30,7 @@ export const BINDINGS = Object.freeze({
   weapon1: ['Digit1'],
   weapon2: ['Digit2'],
   weapon3: ['Digit3'],
+  weapon4: ['Digit4'], // Sniper de Carga (F2-13); até ela existir, não faz nada (F2-08)
 });
 
 /** Lista de ações conhecidas. */
@@ -54,6 +55,7 @@ const KEY_FALLBACK = Object.freeze({
   1: 'Digit1',
   2: 'Digit2',
   3: 'Digit3',
+  4: 'Digit4',
 });
 
 /** Código da tecla de um evento: o físico (code) ou, se faltar, o equivalente pelo caractere. */
@@ -89,6 +91,7 @@ export function createInputState(bindings = BINDINGS) {
   const latched = new Set(); // ações apertadas ainda não consumidas por um passo
   let mouseX = 0;
   let mouseY = 0;
+  let wheel = 0; // giros da roda do mouse desde o último passo (+ = para baixo)
 
   function actionDown(action) {
     for (const code of bindings[action] || []) if (held.has(code)) return true;
@@ -131,6 +134,15 @@ export function createInputState(bindings = BINDINGS) {
     pressed(action) {
       return latched.has(action);
     },
+    /** Um giro da roda do mouse (WheelEvent.deltaY): para baixo soma 1, para cima tira 1. */
+    addWheel(deltaY) {
+      if (deltaY > 0) wheel++;
+      else if (deltaY < 0) wheel--;
+    },
+    /** Direção da roda neste passo: 1 (para baixo), -1 (para cima) ou 0. Vale até endStep. */
+    wheelDir() {
+      return Math.sign(wheel);
+    },
     /** Movimento do mouse acumulado desde a última chamada (e zera). */
     consumeMouseDelta() {
       const d = { x: mouseX, y: mouseY };
@@ -141,6 +153,7 @@ export function createInputState(bindings = BINDINGS) {
     /** Chamar no fim de cada passo de simulação: consome os apertos guardados. */
     endStep() {
       latched.clear();
+      wheel = 0;
     },
     /** Uma tecla (KeyboardEvent.code) está ligada a alguma ação? */
     isBound(code) {
@@ -209,6 +222,12 @@ export function attachInput({ canvas, target = window, doc = document, bindings 
       mouse.unlocked++;
     }
   };
+  // Roda do mouse (F2-08, troca de arma): só com o mouse travado no jogo; sem trava, a página rola.
+  const onWheel = (e) => {
+    if (!isLocked()) return;
+    e.preventDefault();
+    state.addWheel(e.deltaY);
+  };
   const onContextMenu = (e) => e.preventDefault();
   const onBlur = () => state.releaseAll();
   const onVisibility = () => {
@@ -226,6 +245,7 @@ export function attachInput({ canvas, target = window, doc = document, bindings 
   target.addEventListener('mouseup', onMouseUp);
   target.addEventListener('mousemove', onMouseMove);
   target.addEventListener('blur', onBlur);
+  target.addEventListener('wheel', onWheel, { passive: false });
   canvas.addEventListener('mousedown', onCanvasMouseDown);
   canvas.addEventListener('contextmenu', onContextMenu);
   doc.addEventListener('visibilitychange', onVisibility);
@@ -234,6 +254,7 @@ export function attachInput({ canvas, target = window, doc = document, bindings 
   return {
     isDown: state.isDown,
     pressed: state.pressed,
+    wheelDir: state.wheelDir,
     consumeMouseDelta: state.consumeMouseDelta,
     endStep: state.endStep,
     isLocked,
@@ -254,6 +275,7 @@ export function attachInput({ canvas, target = window, doc = document, bindings 
       target.removeEventListener('mouseup', onMouseUp);
       target.removeEventListener('mousemove', onMouseMove);
       target.removeEventListener('blur', onBlur);
+      target.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('mousedown', onCanvasMouseDown);
       canvas.removeEventListener('contextmenu', onContextMenu);
       doc.removeEventListener('visibilitychange', onVisibility);

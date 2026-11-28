@@ -225,12 +225,14 @@ test('pode lançar na corrida na parede (não solta); a explosão perto solta da
   assert.equal(p.wallrun, null, 'a explosão soltou da parede');
 });
 
-test('jogador local: tecla 3 escolhe a Lata e o tiro lança; tecla 1 volta ao Rifle (só para testar, F2-08 faz a troca)', () => {
+test('jogador local: tecla 3 escolhe a Lata e o tiro lança; tecla 1 volta ao Rifle (com o tempo da troca, F2-08)', () => {
   const me = createLocalPlayer({ map: getMap('sandbox') });
   const press = (a) => ({ isDown: (x) => x === a, pressed: (x) => x === a });
   me.step(press('weapon3'), DT);
   assert.equal(me.weapon.id, 'can');
   assert.equal(me.player.health, PLAYER.MAX_HEALTH);
+  // F2-08: espera o tempo da troca (WEAPON_SWITCH_TIME) antes de lançar.
+  for (let i = 0; i < 200 && me.weapon.switchTimer > 1e-9; i++) me.step(press('none'), DT);
   const before = me.charge.value;
   me.step(press('fire'), DT);
   assert.equal(me.projectiles.length, 1, 'lata em voo');

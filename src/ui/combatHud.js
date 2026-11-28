@@ -3,13 +3,19 @@
 // A lógica (funções puras e o marcador) não usa DOM e é testada no Node; o desenho fica em
 // createCombatHud. Os números de jogo vêm de shared/constants.js; os visuais, de src/config/camera.js.
 import { CHARGE, WEAPONS, MOVE, PLAYER } from '../../shared/constants.js';
-import { rifleDamage, sprayCloseDamage, weaponCost as sharedWeaponCost } from '../../shared/combat/weapons.js';
+import { rifleDamage, sprayCloseDamage, weaponCost as sharedWeaponCost, WEAPON_NAMES } from '../../shared/combat/weapons.js';
 import { HUD } from '../config/camera.js';
 import { speedTier } from '../player/localPlayer.js';
 
 /** Custo de um disparo da arma atual (pontos de Carga): Rifle = uma rajada, Spray = um disparo, Lata = uma lata (regra em shared/). */
 export function weaponCost(weaponId = 'rifle', cfg = WEAPONS) {
   return sharedWeaponCost(weaponId, cfg);
+}
+
+/** Nome da arma equipada para o HUD (F2-08); "(trocando)" durante a troca. */
+export function weaponLabel(weaponId = 'rifle', isSwitching = false) {
+  const name = WEAPON_NAMES[weaponId] ?? weaponId;
+  return isSwitching ? `${name} (trocando)` : name;
 }
 
 /** Quantos disparos a Carga paga agora (mesma folga de spendCharge). */
@@ -155,6 +161,10 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
   const divisionsBox = make('div', { position: 'absolute', inset: '0' }, chargeTrack);
   const dischargeMark = make('div', { position: 'absolute', top: '-5px', bottom: '-5px', width: '3px', marginLeft: '-1px', background: '#ff3df0' }, chargeTrack);
 
+  // Arma equipada (F2-08): acima da barra de Carga.
+  const weaponEl = make('div', { position: 'absolute', right: '28px', bottom: '136px', font: '700 18px/1 ui-monospace, Consolas, monospace' }, root);
+  weaponEl.id = 'hud-weapon';
+
   // Vida: embaixo à esquerda.
   const healthBox = make('div', { position: 'absolute', left: '28px', bottom: '20px', width: '220px' }, root);
   healthBox.id = 'hud-health';
@@ -167,7 +177,7 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
   const marker = createHitMarker();
   let lastCost = null;
   let lastDischargeAt = null;
-  const view = { shots: null, damageText: null, tier: null, health: null, markerKind: undefined };
+  const view = { weapon: null, shots: null, damageText: null, tier: null, health: null, markerKind: undefined };
 
   function drawDivisions(cost) {
     divisionsBox.textContent = '';
@@ -181,10 +191,16 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
     marker,
     /**
      * Atualiza a cada quadro.
-     * @param {{ charge: number, speed: number, health?: number, weaponId?: string,
+     * @param {{ charge: number, speed: number, health?: number, weaponId?: string, switching?: boolean,
      *   events?: Array, dt: number, weaponsCfg?: object, move?: object }} s
      */
-    update({ charge, speed, health, weaponId = 'rifle', events = [], dt = 0, weaponsCfg = WEAPONS, move = MOVE }) {
+    update({ charge, speed, health, weaponId = 'rifle', switching = false, events = [], dt = 0, weaponsCfg = WEAPONS, move = MOVE }) {
+      const w = weaponLabel(weaponId, switching);
+      if (w !== view.weapon) {
+        weaponEl.textContent = w;
+        weaponEl.style.opacity = switching ? '0.5' : '1';
+        view.weapon = w;
+      }
       const cost = weaponCost(weaponId, weaponsCfg);
       if (cost !== lastCost) {
         drawDivisions(cost);

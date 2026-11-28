@@ -331,6 +331,8 @@ export const WEAPONS = Object.freeze({
   CAN_SELF_DAMAGE_FRACTION: 0.5,
   /** Lata: tempo mínimo entre latas (s). Provisório. */
   CAN_FIRE_INTERVAL: 0.9,
+  /** Troca de arma (F2-08): tempo da troca, em que a arma nova ainda não atira (s). Sugestão da ficha. Provisório. */
+  WEAPON_SWITCH_TIME: 0.2,
 });
 
 /** Alvos de treino (F2-05): bonecos offline que andam e pulam. Valores provisórios (sugestões da ficha). */

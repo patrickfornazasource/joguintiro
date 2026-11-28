@@ -77,7 +77,7 @@ Objetivo: correr, pular, deslizar e correr na parede precisa ser gostoso **antes
 - [x] **[F2-05](tarefas/F2-05.md)** Alvos treináveis (bots offline). Bonecos que andam e pulam para treinar sozinho.
 - [x] **[F2-06](tarefas/F2-06.md)** Spray (escopeta).
 - [x] **[F2-07](tarefas/F2-07.md)** Lata (projétil explosivo). Projétil com física, explosão com dano em área e empurrão.
-- [ ] **[F2-08](tarefas/F2-08.md)** Troca de armas. Teclas 1 a 4 e roda do mouse (4 armas).
+- [x] **[F2-08](tarefas/F2-08.md)** Troca de armas. Teclas 1 a 4 e roda do mouse (4 armas).
 - [ ] **[F2-09](tarefas/F2-09.md)** Morte e renascimento. Pontos de nascimento longe dos inimigos; renasce com Carga cheia.
 - [ ] **[F2-10](tarefas/F2-10.md)** Arma na tela (viewmodel). Modelo simples, animação de coice, brilho pela Carga.
 - [ ] **[F2-11](tarefas/F2-11.md)** Sons sintetizados. Tiro, acerto, pulo, deslize, plataforma de salto (Web Audio, sem arquivos).

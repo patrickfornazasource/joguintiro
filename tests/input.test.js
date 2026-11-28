@@ -4,7 +4,7 @@ import { createInputState, attachInput, BINDINGS, ACTIONS, MOUSE } from '../src/
 
 test('todas as ações pedidas existem no mapa', () => {
   const expected = ['forward', 'back', 'left', 'right', 'jump', 'crouch', 'dash', 'fire',
-    'altFire', 'scoreboard', 'weapon1', 'weapon2', 'weapon3'];
+    'altFire', 'scoreboard', 'weapon1', 'weapon2', 'weapon3', 'weapon4'];
   assert.deepEqual([...ACTIONS].sort(), [...expected].sort());
   assert.ok(Object.isFrozen(BINDINGS));
 });
