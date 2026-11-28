@@ -10,6 +10,7 @@ import { createWeapon, stepWeapon, stepBurst, fireWeapon, fireSpray, fireRifle, 
 import { weaponCost as hudWeaponCost, nextShotDamage } from '../src/ui/combatHud.js';
 import { createLocalPlayer } from '../src/player/localPlayer.js';
 import { getMap } from '../shared/maps/index.js';
+import { WEAPON_TUNING_GROUPS } from '../shared/tuning.js';
 import { searchClimb } from './helpers/climb-search.js';
 
 const DT = PHYSICS.FIXED_DT;
@@ -165,13 +166,30 @@ test('bagos: dentro do cone, sorteio repetível pela semente', () => {
   assert.notDeepEqual(fireSpray(s1, aim()).pellets.map((p) => p.dir), d1);
 });
 
-test('cabeça: 1,5 vezes o dano, contado por bago', () => {
+test('cabeça: SPRAY_HEADSHOT_MULT (1,2) vezes o dano, contado por bago (não o HEADSHOT_MULT do Rifle)', () => {
+  assert.equal(WEAPONS.SPRAY_HEADSHOT_MULT, 1.2);
+  assert.equal(WEAPONS.HEADSHOT_MULT, 1.5, 'o Rifle continua com 1,5');
   const cfg = { ...WEAPONS, SPRAY_SPREAD_DEG: 1 }; // cone fino: todos os bagos na cabeça
   const t = { ...target(0, -3), headHeight: 0.35 };
   const r = fireSpray(shooter(), aim(FWD, undefined, 1.65), world([t]), cfg);
   assert.ok(r.pellets.every((p) => p.part === 'head'));
-  assert.ok(near(r.damage, WEAPONS.SPRAY_PELLETS * WEAPONS.SPRAY_PELLET_DAMAGE * WEAPONS.HEADSHOT_MULT), `${r.damage}`);
+  assert.ok(near(r.damage, WEAPONS.SPRAY_PELLETS * WEAPONS.SPRAY_PELLET_DAMAGE * 1.2), `${r.damage}`);
+  for (const p of r.pellets) assert.ok(near(p.damage, WEAPONS.SPRAY_PELLET_DAMAGE * 1.2), `bago: ${p.damage}`);
   assert.equal(r.pellets.filter((p) => p.part === 'head').length, WEAPONS.SPRAY_PELLETS);
+  // Mudar o HEADSHOT_MULT (Rifle) não muda o Spray; mudar o SPRAY_HEADSHOT_MULT muda.
+  const t2 = { ...target(0, -3), headHeight: 0.35 };
+  const r2 = fireSpray(shooter(), aim(FWD, undefined, 1.65), world([t2]), { ...cfg, HEADSHOT_MULT: 3 });
+  assert.ok(near(r2.damage, r.damage), `HEADSHOT_MULT mexeu no Spray: ${r2.damage}`);
+  const t3 = { ...target(0, -3), headHeight: 0.35 };
+  const r3 = fireSpray(shooter(), aim(FWD, undefined, 1.65), world([t3]), { ...cfg, SPRAY_HEADSHOT_MULT: 2 });
+  assert.ok(near(r3.damage, WEAPONS.SPRAY_PELLETS * WEAPONS.SPRAY_PELLET_DAMAGE * 2), `${r3.damage}`);
+});
+
+test('painel F4: SPRAY_HEADSHOT_MULT fica no grupo Spray, com unidade "x"', () => {
+  const spray = WEAPON_TUNING_GROUPS.find((g) => g.name === 'Spray');
+  const item = spray.items.find(([k]) => k === 'SPRAY_HEADSHOT_MULT');
+  assert.ok(item, 'falta no grupo Spray');
+  assert.equal(item[2], 'x');
 });
 
 test('não machuca quem atira; parede na frente bloqueia; um evento de tiro por bago', () => {

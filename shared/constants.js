@@ -256,7 +256,7 @@ export const WEAPONS = Object.freeze({
   RIFLE_RANGE: 200,
   /** Rifle: empurrão por tiro, na direção oposta à mira (m/s). Provisório. */
   RIFLE_RECOIL: 1,
-  /** Acerto na cabeça: multiplicador do dano (vezes). Decisão do dono em 28/11. Provisório. */
+  /** Acerto na cabeça: multiplicador do dano (vezes), só do Rifle. O Spray usa SPRAY_HEADSHOT_MULT; a Sniper (F2-13) terá SNIPER_HEADSHOT_MULT. Decisão do dono em 28/11. Provisório. */
   HEADSHOT_MULT: 1.5,
   /**
    * Teto da velocidade para cima vinda de armas (m/s): depois de qualquer impulso de arma (Descarga,
@@ -285,6 +285,11 @@ export const WEAPONS = Object.freeze({
   SPRAY_PELLETS: 8,
   /** Spray: dano base de um bago, de perto, parado ou andando (pontos de vida): 8 x 8 = 64. Provisório. */
   SPRAY_PELLET_DAMAGE: 8,
+  /**
+   * Spray: multiplicador do dano na cabeça, contado por bago (vezes). Próprio do Spray: com 8 bagos,
+   * o HEADSHOT_MULT (1,5) ficava forte demais. Decisão do dono em 28/11. Provisório.
+   */
+  SPRAY_HEADSHOT_MULT: 1.2,
   /** Spray: abertura total do cone dos bagos (graus; metade para cada lado da mira). Provisório. */
   SPRAY_SPREAD_DEG: 8,
   /** Spray: até esta distância, o bago dá dano cheio (m). Provisório. */
