@@ -13,7 +13,7 @@ import { box, BOX_TYPES as T } from '../shared/maps/format.js';
 import { createPlayer, stepPlayer, emptyInput } from '../shared/physics/player.js';
 import { wallrunMinSpeed } from '../shared/physics/wallrun.js';
 import { createCharge } from '../shared/combat/charge.js';
-import { createWeapon, stepWeapon, fireWeapon, fireDischarge, stepBurst, stepSniper, aimDir } from '../shared/combat/weapons.js';
+import { createWeapon, stepWeapon, fireWeapon, fireDischarge, stepBurst, aimDir } from '../shared/combat/weapons.js';
 
 const DT = PHYSICS.FIXED_DT;
 const R = PLAYER.RADIUS;
@@ -103,11 +103,7 @@ function shootWhileRunning(id, { speed = MOVE.WALK_SPEED, aimYaw = 0, holdSecond
     stepWeapon(shooter.weapon, DT);
     const aim = { origin: { x: p.pos.x, y: p.pos.y + PLAYER.EYE_HEIGHT, z: p.pos.z }, dir: aimDir(aimYaw, 0) };
     for (const s of stepBurst(shooter, aim, world)) if (s.fired) shots++;
-    if (id === 'sniper') {
-      // Sniper: segura o botão o tempo de carga e solta (o tiro sai ao soltar).
-      const s = stepSniper(shooter, i * DT < holdSeconds, aim, world, DT);
-      if (s?.fired) shots++;
-    } else if (i * DT < holdSeconds && shooter.weapon.cooldown <= 1e-9 && !(shooter.weapon.burst?.left > 0)) {
+    if (i * DT < holdSeconds && shooter.weapon.cooldown <= 1e-9 && !(shooter.weapon.burst?.left > 0)) {
       const r = fireWeapon(shooter, aim, world);
       if (r.fired) shots++;
     }
@@ -126,11 +122,9 @@ test('atirar com o Rifle (rajadas) correndo na parede na velocidade de andar nã
 
 test('Spray e Sniper (coice grande) correndo na parede: freiam, mas não derrubam', () => {
   for (const id of ['spray', 'sniper']) {
-    const before = running(12);
+    const before = running(MOVE.WALK_SPEED);
     const v0 = Math.abs(before.vel.z);
-    // A Sniper só atira ao soltar o botão depois do tempo de carga (o tiro sai no meio da corrida).
-    const opts = id === 'sniper' ? { holdSeconds: WEAPONS.SNIPER_CHARGE_TIME + 0.02, total: WEAPONS.SNIPER_CHARGE_TIME + 0.3 } : { holdSeconds: 0.05, total: 0.4 };
-    const r = shootWhileRunning(id, { speed: 12, ...opts });
+    const r = shootWhileRunning(id, { speed: MOVE.WALK_SPEED, holdSeconds: 0.05, total: 0.4 });
     assert.ok(r.shots >= 1, `${id}: tiros ${r.shots}`);
     assert.equal(r.endedAt, null, `${id}: soltou da parede em ${r.endedAt} s`);
     if (id === 'spray') assert.ok(r.minAlong < v0 - 1, `${id}: o coice ainda freia (${r.minAlong.toFixed(2)} de ${v0.toFixed(2)})`);
