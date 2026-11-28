@@ -29,7 +29,7 @@ test('parado: enche só o mínimo (CHARGE_IDLE_RATE por segundo)', () => {
   const c = empty();
   for (let i = 0; i < 1 / DT; i++) updateCharge(c, fake(0), DT);
   assert.ok(Math.abs(c.value - CHARGE.CHARGE_IDLE_RATE) < 1e-6, `${c.value}`);
-  // Andando a 9 m/s (velocidade de andar) também só o mínimo.
+  // Andando na velocidade de andar também só o mínimo.
   const w = empty();
   for (let i = 0; i < 1 / DT; i++) updateCharge(w, fake(MOVE.WALK_SPEED), DT);
   assert.ok(Math.abs(w.value - CHARGE.CHARGE_IDLE_RATE) < 1e-6, `${w.value}`);

@@ -1,7 +1,7 @@
 // Mapa de treino (F1-19): o mapa do Teste humano #1.
 // Uma volta com 10 estações em sequência, no sentido horário visto de cima:
 //   corredor norte (indo para +x): 1 bunny hop, 2 air strafe sobre fosso, 3 deslize sob teto baixo;
-//   corredor leste (indo para -z): 4 corrida na parede, 5 torre de pulo na parede, 6 slam;
+//   corredor leste (indo para -z): 4 corrida na parede, 5 torre de pulo na parede, 6 salto da torre;
 //   corredor sul (indo para -x): 7 dash sobre um vão, 8 plataformas de salto;
 //   corredor oeste (indo para +z): 9 escada com corrimão; e a volta fecha no começo (10 circuito).
 // Medidas em metros; o topo do chão fica em y = 0. Quem cai num fosso renasce na estação mais perto.
@@ -94,20 +94,21 @@ function corridor() {
   return out;
 }
 
-// ---- Estação 6: slam e pulo de slam ----
-export const TREINO_SLAM = Object.freeze({
+// ---- Estação 6: salto da torre ----
+// Era a estação do slam (golpe no chão), removido a pedido do dono (Teste humano #1, 28/11).
+// Agora: suba a torre (8 m) e salte para a direita, sobre um vão de 3 m, até a plataforma de
+// 3,5 m. A queda não machuca (não há dano de queda). Usa só pulo, pulo duplo e controle no ar.
+export const TREINO_TOWER = Object.freeze({
   perch: { minX: 70, maxX: 74, minZ: -34, maxZ: -30, top: 8 }, // torre (escada de 20 degraus)
-  spot: { minX: 70, maxX: 74, minZ: -39, maxZ: -34 }, // onde bater o slam (marcado no chão)
-  target: { minX: 74, maxX: 78, minZ: -39, maxZ: -34, top: 3.5 }, // plataforma alta ao lado
+  target: { minX: 77, maxX: 92, minZ: -35, maxZ: -29, top: 3.5 }, // plataforma larga do outro lado do vão
 });
 
-function slamStation() {
-  const s = TREINO_SLAM;
+function towerStation() {
+  const s = TREINO_TOWER;
   const out = [...stairsZ(72, -20, -1, 20, 0.4, 3)]; // escada até a torre (z de -20 a -30)
   out.push(box(72, s.perch.top / 2, -32, 4, s.perch.top, 4)); // torre
-  out.push(box(76, s.target.top / 2, -36.5, 4, s.target.top, 5)); // plataforma alta
-  // Parede na beira norte da plataforma: quem só desce da torre andando não cai em cima dela.
-  out.push(box(76, 5, -33.8, 4, 10, 0.4));
+  const t = s.target;
+  out.push(box((t.minX + t.maxX) / 2, t.top / 2, (t.minZ + t.maxZ) / 2, t.maxX - t.minX, t.top, t.maxZ - t.minZ)); // plataforma
   return out;
 }
 
@@ -136,8 +137,8 @@ export const treino = Object.freeze({
     box(78.25, 5, -9, 0.5, 10, 10),
     box(77, 1.75, -16.5, 4, 3.5, 5), // z de -19 a -14
 
-    // 6: slam
-    ...slamStation(),
+    // 6: salto da torre
+    ...towerStation(),
 
     // 8: plataformas de salto no fosso (rentes ao chão), cada uma lança até a próxima
     ...[-2, -12, -22, -32].map((x) => box(x, -0.1, -77, 4, 0.2, 8, T.PAD, { launch: { x: -10, y: 12, z: 0 } })),
@@ -168,7 +169,7 @@ export const treino = Object.freeze({
     { x: 21.9, y: 2.6, z: 80, yaw: EAST, title: '3 · Deslize', lines: ['Corra e aperte C antes do túnel baixo:', 'em pé não passa, deslizando passa.'] },
     { x: 81.6, y: 3.6, z: 40, yaw: SOUTH, title: '4 · Corrida na parede', lines: ['Encostado à esquerda, corra, pule e puxe A.', 'Na parede, espere um instante e Espaço.'] },
     { x: 82.5, y: 2.6, z: -8.5, yaw: Math.atan2(-5.5, 9), title: '5 · Pulo na parede', lines: ['Entre no vão e pule. Encostado: Espaço', 'de novo (até 3). Suba na plataforma.'] },
-    { x: 72, y: 5.2, z: -24, yaw: SOUTH, title: '6 · Slam e pulo de slam', lines: ['Caia no X com C. Bateu: Espaço JÁ segurando D.', 'No alto: Espaço de novo. Sem D? D + Shift na descida.'] },
+    { x: 72, y: 5.2, z: -24, yaw: SOUTH, title: '6 · Salto da torre', lines: ['Suba a torre e salte para a direita (D)', 'até a plataforma. A queda não machuca.'] },
     { x: 56, y: 2.6, z: -77, yaw: WEST, title: '7 · Dash', lines: ['O vão é grande demais para um pulo só.', 'Pule, Espaço no ar (duplo) e Shift (dash).'] },
     { x: 8, y: 2.6, z: -77, yaw: WEST, title: '8 · Plataformas de salto', lines: ['Pise na plataforma verde.', 'Uma lança na outra até o outro lado.'] },
     { x: -77, y: 2.6, z: -51, yaw: NORTH, title: '9 · Escada com corrimão', lines: ['Suba a escada segurando W e, no alto,', 'puxe D (direita): você desce o corrimão.'] },
@@ -185,9 +186,8 @@ export const treino = Object.freeze({
       { minX: -100, maxX: -55, minZ: -55, maxZ: 30 }, // corredor oeste
     ],
   },
-  // Marcas visuais no chão (sem colisão): o X do slam e a faixa na entrada do túnel do deslize.
+  // Marcas visuais no chão (sem colisão): a faixa na entrada do túnel do deslize.
   marks: [
-    { ...TREINO_SLAM.spot, color: '#ffd400' },
     { minX: 19, maxX: 22, minZ: 55, maxZ: 100, color: '#00e5ff' },
   ],
 });

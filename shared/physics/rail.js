@@ -80,7 +80,7 @@ export function updateRail(p, input, map, dt, cfg = MOVE) {
   }
 
   // Entrar.
-  if (p.dash || p.slam || p.wallrun) return null;
+  if (p.dash || p.wallrun) return null;
   if (p.onGround && !p.sliding) return null; // no chão, só deslizando
   for (const b of map?.boxes ?? []) {
     if (b.type !== T.RAIL) continue;
@@ -97,6 +97,7 @@ export function updateRail(p, input, map, dt, cfg = MOVE) {
     const entry = Math.max(Math.abs(along), Math.hypot(p.vel.x, p.vel.z));
     if (p.sliding) {
       p.sliding = false;
+      p.slideBoostLeft = 0;
       p.events.push({ type: 'slideEnd', duration: p.slideTime ?? 0 });
     }
     p.rail = { box: b, from: seg.from, t: c.t, len: c.len, s: c.s, v: Math.min(entry, cfg.RAIL_MAX_SPEED) * Math.sign(along) };

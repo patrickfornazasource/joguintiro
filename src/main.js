@@ -32,7 +32,7 @@ const check = validateMap(map);
 if (!check.ok) throw new Error(`Mapa "${map.id}" inválido: ${check.errors.join('; ')}`);
 scene.add(createMapMeshes(map));
 scene.add(createSigns(map)); // placas com o nome de cada estação (mapa de treino)
-scene.add(createFloorMarks(map)); // marcas no chão (X do slam, faixas do cronômetro)
+scene.add(createFloorMarks(map)); // marcas no chão (faixas do cronômetro, entrada do túnel)
 console.info(`LUZ NEGRA: mapa "${map.name}" (${map.boxes.length} caixas)`);
 
 // Câmera em primeira pessoa (posição e direção vêm do jogador local a cada quadro).
@@ -187,7 +187,7 @@ const loop = createLoop({
     debug.set('dano do Rifle agora', rifleDamage(me.speed, me.weaponsCfg, me.move).toFixed(1));
     debug.set('último tiro', me.lastShot ? `${me.lastShot.damage.toFixed(1)} de dano, acertou ${{ box: 'parede', target: 'alvo', none: 'nada' }[me.lastShot.hit]}` : '-');
     debug.set('dash (cargas)', `${p.dashCharges} de ${me.move.DASH_CHARGES}`);
-    debug.set('estado', { ground: 'no chão', air: 'no ar', slide: 'deslizando', crouch: 'agachado', wallrun: 'correndo na parede', slam: 'golpe no chão', dash: 'dash', rail: 'no corrimão' }[p.state] ?? p.state);
+    debug.set('estado', { ground: 'no chão', air: 'no ar', slide: 'deslizando', crouch: 'agachado', wallrun: 'correndo na parede', dash: 'dash', rail: 'no corrimão' }[p.state] ?? p.state);
     debug.set('olhar (graus)', `${deg(me.yaw)} / ${deg(me.pitch)}`);
     debug.set('inclinação da câmera (graus)', deg(me.roll));
     // Mouse: movimentos por segundo que chegam com o mouse travado (os que giram a câmera),

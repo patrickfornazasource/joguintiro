@@ -4,6 +4,7 @@ import { PHYSICS, MOVE, PLAYER } from '../shared/constants.js';
 import { box } from '../shared/maps/format.js';
 import { accelerate, applyFriction } from '../shared/physics/move.js';
 import { createPlayer, stepPlayer, emptyInput } from '../shared/physics/player.js';
+import { tuningRange } from '../shared/tuning.js';
 
 const DT = PHYSICS.FIXED_DT;
 const floorMap = { id: 't', name: 't', boxes: [box(0, -0.5, 0, 400, 1, 400)], spawns: [] };
@@ -27,13 +28,17 @@ function timeUntil(p, inp, cond, maxSeconds = 5) {
   return Infinity;
 }
 
-test('de parado a 90% da velocidade em menos de 0,2 s', () => {
+test('arranque com peso (Teste humano #1): de parado a 90% da velocidade entre 0,2 e 0,3 s', () => {
+  // Era menos de 0,1 s ("robotizado", disse o dono). Pedido: gradual, ~0,2 a 0,3 s.
   const p = grounded();
   const t = timeUntil(p, input({ moveZ: 1 }), (q) => speedOf(q) >= 0.9 * MOVE.WALK_SPEED);
-  assert.ok(t < 0.2, `levou ${t.toFixed(3)} s`);
+  assert.ok(t >= 0.2 && t <= 0.3, `levou ${t.toFixed(3)} s`);
+  const q = grounded();
+  const full = timeUntil(q, input({ moveZ: 1 }), (r) => speedOf(r) >= MOVE.WALK_SPEED - 1e-9);
+  assert.ok(full <= 0.35, `chega à velocidade toda em ${full.toFixed(3)} s`);
 });
 
-test('de 9 m/s a parado em menos de 0,35 s', () => {
+test('da velocidade de andar a parado em menos de 0,35 s (parada firme, sem mudar)', () => {
   const p = grounded();
   p.vel.x = MOVE.WALK_SPEED;
   const t = timeUntil(p, emptyInput(), (q) => speedOf(q) === 0);
@@ -123,4 +128,19 @@ test('applyFriction: proporcional acima de STOP_SPEED, freio mínimo abaixo, nun
   const tiny = applyFriction({ x: 0.05, y: 0, z: -0.05 }, 7, 3, DT);
   assert.deepEqual([tiny.x, tiny.z], [0, 0], 'para sem inverter');
   assert.deepEqual(applyFriction({ x: 0, y: 0, z: 0 }, 7, 3, DT), { x: 0, y: 0, z: 0 });
+});
+
+// Revisão do PR #39: antes, a velocidade máxima andando era GROUND_ACCEL x WALK_SPEED / FRICTION
+// (no mínimo do F4 andava a 0,13 m/s). Agora é sempre WALK_SPEED.
+test('com a aceleração no chão no mínimo do F4, ainda chega à velocidade de andar', () => {
+  const cfg = { ...MOVE, GROUND_ACCEL: tuningRange('GROUND_ACCEL').min };
+  const p = createPlayer({ x: 0, y: 0, z: 0 });
+  stepPlayer(p, emptyInput(), floorMap, DT, cfg);
+  let max = 0;
+  for (let i = 0; i < 3 / DT; i++) {
+    stepPlayer(p, input({ moveZ: 1 }), floorMap, DT, cfg);
+    max = Math.max(max, speedOf(p));
+  }
+  assert.ok(Math.abs(speedOf(p) - MOVE.WALK_SPEED) < 1e-9, `final ${speedOf(p)}`);
+  assert.ok(max <= MOVE.WALK_SPEED + 1e-9, `máximo ${max}`);
 });

@@ -27,7 +27,7 @@ test('o painel tem todos os valores de MOVE, cada um uma vez, nos grupos pedidos
   const keys = TUNING_GROUPS.flatMap((g) => g.items.map(([k]) => k));
   assert.deepEqual([...keys].sort(), Object.keys(MOVE).sort());
   assert.equal(new Set(keys).size, keys.length, 'sem repetidos');
-  assert.deepEqual(TUNING_GROUPS.map((g) => g.name), ['Chão', 'Pulo', 'Ar', 'Deslize', 'Parede', 'Slam', 'Dash', 'Plataformas', 'Corrimão']);
+  assert.deepEqual(TUNING_GROUPS.map((g) => g.name), ['Chão', 'Pulo', 'Ar', 'Deslize', 'Parede', 'Dash', 'Plataformas', 'Corrimão']);
   for (const k of keys) {
     const it = tuningItem(k);
     assert.ok(it.label && it.unit, `${k}: nome e unidade`);
@@ -80,7 +80,7 @@ test('Copiar valores gera JSON válido, com os mudados (padrão e novo) e todos 
   const data = JSON.parse(tuningJson(cfg));
   assert.deepEqual(data.alterados, {
     JUMP_SPEED: { nome: 'Força do pulo', padrao: 8, novo: 10 },
-    DASH_CHARGES: { nome: 'Cargas de dash', padrao: 3, novo: 4 },
+    DASH_CHARGES: { nome: 'Cargas de dash', padrao: 2, novo: 4 },
   });
   assert.deepEqual(sanitizeMove(data.todos), cfg, 'a lista completa volta igual');
 });

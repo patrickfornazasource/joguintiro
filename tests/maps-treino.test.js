@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PHYSICS } from '../shared/constants.js';
+import { PHYSICS, PLAYER, MOVE } from '../shared/constants.js';
 import { validateMap } from '../shared/maps/format.js';
 import { getMap } from '../shared/maps/index.js';
-import { treino as M, TREINO_CORRIDOR as CO, TREINO_SLAM as S } from '../shared/maps/treino.js';
+import { treino as M, TREINO_CORRIDOR as CO, TREINO_TOWER as S } from '../shared/maps/treino.js';
 import { createPlayer, stepPlayer, emptyInput } from '../shared/physics/player.js';
 import { createLocalPlayer } from '../src/player/localPlayer.js';
 import { createCircuitTimer, formatTime, BEST_KEY_PREFIX } from '../src/ui/timer.js';
@@ -63,49 +63,28 @@ test('estação 4: entradas roteirizadas atravessam o corredor das 4 paredes sem
   assert.ok(Math.abs(p.pos.y - CO.height) < 1e-9 && p.pos.z < CO.endZ, `pousou na plataforma de chegada: ${p.pos.y}, ${p.pos.z}`);
 });
 
-test('estação 6: do alto da torre, slam no X e pulo de slam + duplo até a plataforma alta', () => {
-  const p = createPlayer({ x: 73.4, y: S.perch.top, z: (S.perch.minZ + S.perch.maxZ) / 2, yaw: 0 });
-  const yaw = 0; // indo para -z; a plataforma alta fica à direita (+x)
-  stepPlayer(p, input({ yaw }), M, DT);
-  let slammed = false;
-  let landed = false;
-  let doubled = false;
-  let slamJump = false;
-  for (let i = 0; i < 6 / DT; i++) {
-    if (landed && p.onGround && p.pos.y > S.target.top - 0.1) break;
-    let inp;
-    if (!slammed && !p.onGround && p.pos.z < (S.spot.minZ + S.spot.maxZ) / 2 + 0.3) { // em cima do meio do X
-      slammed = true;
-      inp = input({ yaw, crouch: true, crouchPressed: true }); // C ao sair da torre: slam
-    } else if (!slammed) inp = input({ moveZ: 1, yaw });
-    else if (!landed && has(p, 'slamLand')) {
-      landed = true;
-      inp = input({ moveX: 1, yaw, jump: true, jumpPressed: true }); // pulo de slam, indo para a direita
-    } else if (landed && !doubled && !p.onGround && p.vel.y < 0.5) {
-      doubled = true;
-      inp = input({ moveX: 1, yaw, jump: true, jumpPressed: true }); // pulo duplo no alto
-    } else inp = input({ moveX: landed ? 1 : 0, yaw, crouch: !landed });
-    stepPlayer(p, inp, M, DT);
-    if (has(p, 'slamJump')) slamJump = true;
+test('estação 6 (salto da torre): da torre, saltando ou só andando para a direita, cai na plataforma do outro lado do vão', () => {
+  // O slam foi removido (Teste humano #1). A estação agora é um salto simples, que funciona
+  // em toda a borda da torre: com pulo, sem pulo (só andando) e com pulo duplo.
+  const run = (z, mode) => {
+    const p = createPlayer({ x: 72, y: S.perch.top, z, yaw: 0 });
+    stepPlayer(p, input({ yaw: 0 }), M, DT);
+    let jumped = false;
+    let doubled = false;
+    for (let i = 0; i < 5 / DT; i++) {
+      const edge = p.pos.x > S.perch.maxX - 0.6 && p.onGround && p.pos.y > S.perch.top - 0.1;
+      const jump = mode !== 'andando' && edge && !jumped;
+      if (jump) jumped = true;
+      const dbl = mode === 'duplo' && jumped && !doubled && !p.onGround && p.vel.y < 0.5;
+      if (dbl) doubled = true;
+      stepPlayer(p, input({ moveX: 1, yaw: 0, jump: jump || dbl, jumpPressed: jump || dbl }), M, DT);
+      if (p.onGround && p.pos.y < S.perch.top - 0.1) return Math.abs(p.pos.y - S.target.top) < 1e-9 && p.pos.x >= S.target.minX;
+    }
+    return false;
+  };
+  for (const z of [-33.5, -32, -30.5]) {
+    for (const mode of ['pulo', 'andando', 'duplo']) assert.ok(run(z, mode), `z = ${z}, ${mode}`);
   }
-  assert.ok(slamJump, 'fez o pulo de slam');
-  assert.equal(p.onGround, true);
-  assert.ok(Math.abs(p.pos.y - S.target.top) < 1e-9, `em cima da plataforma alta: y = ${p.pos.y}`);
-});
-
-test('estação 6: sem slam, pulo + pulo duplo do chão não alcança a plataforma alta', () => {
-  const p = createPlayer({ x: 73.5, y: 0, z: (S.spot.minZ + S.spot.maxZ) / 2, yaw: 0 });
-  stepPlayer(p, input({ yaw: 0 }), M, DT);
-  let top = 0;
-  stepPlayer(p, input({ moveX: 1, yaw: 0, jump: true, jumpPressed: true }), M, DT);
-  let doubled = false;
-  for (let i = 0; i < 2 / DT && !(i > 5 && p.onGround); i++) {
-    const dbl = !doubled && p.vel.y < 0.5;
-    if (dbl) doubled = true;
-    stepPlayer(p, input({ moveX: 1, yaw: 0, jump: dbl, jumpPressed: dbl }), M, DT);
-    top = Math.max(top, p.pos.y);
-  }
-  assert.ok(top < S.target.top, `chegou a ${top.toFixed(2)} m (a plataforma tem ${S.target.top} m)`);
 });
 
 test('estação 7: o vão pede pulo + duplo + dash (só pulo + duplo cai)', () => {
@@ -283,54 +262,45 @@ test('estação 9: roteiro simples (W na escada, no alto W + D) desce o corrimã
 
 test('nada sai do mapa a partir das estações (varredura: pulo, duplo, dash, pulo na parede)', () => {
   const starts = M.spawns.map((s) => ({ x: s.x, y: s.y, z: s.z }));
-  starts.push({ x: 73.4, y: S.perch.top, z: (S.perch.minZ + S.perch.maxZ) / 2 }); // alto da torre do slam
+  starts.push({ x: 73.4, y: S.perch.top, z: (S.perch.minZ + S.perch.maxZ) / 2 }); // alto da torre (estação 6)
   starts.push({ x: 77, y: 3.5, z: -16.5 }); // alto da torre de pulo na parede
   const r = searchEscapes(M, starts, 100); // faces internas das paredes externas em ±100
   assert.deepEqual(r.escapes, [], `saiu em ${r.escapes.length} de ${r.tries}`);
 });
 
-test('estação 6, como a placa ensina: "Bateu: Espaço já segurando D. No alto: Espaço de novo" (24 saídas)', () => {
-  // Achados do Testador e do Revisor: o segundo Espaço logo em seguida não chega, e pular do slam
-  // sem D quase nunca chega. A placa e o roteiro agora dizem: Espaço ao bater JÁ segurando D e,
-  // no alto, Espaço de novo. Quem esqueceu o D: D + Shift na descida.
-  // 24 saídas: 8 posições na torre x 3 pontos do X (onde aperta C).
-  const run = (x, zSlam, { holdD = true, early = false, shift = false } = {}) => {
-    const p = createPlayer({ x, y: S.perch.top, z: -31.5, yaw: 0 });
-    stepPlayer(p, input({ yaw: 0 }), M, DT);
-    let slammed = false;
-    let landed = false;
-    let doubled = false;
-    let dashed = false;
-    let since = 0;
-    for (let i = 0; i < 6 / DT; i++) {
-      let inp;
-      if (!slammed) {
-        slammed = !p.onGround && p.pos.z < zSlam;
-        inp = slammed ? input({ yaw: 0, crouch: true, crouchPressed: true }) : input({ yaw: 0, moveZ: 1 });
-      } else if (!landed) {
-        landed = has(p, 'slamLand');
-        inp = landed ? input({ yaw: 0, moveX: holdD ? 1 : 0, jump: true, jumpPressed: true }) : input({ yaw: 0, crouch: true });
-      } else {
-        since += DT;
-        const now = !doubled && !p.onGround && (early ? since >= 0.15 : p.vel.y < 0.5);
-        if (now) doubled = true;
-        // "D + Shift na descida": já descendo, abaixo da altura da plataforma, ainda antes dela.
-        const dash = shift && doubled && !dashed && p.vel.y < 0 && p.pos.y < S.target.top + 0.4 && p.pos.x < 73.7;
-        if (dash) dashed = true;
-        inp = input({ yaw: 0, moveX: holdD || doubled ? 1 : 0, jump: now, jumpPressed: now, dashPressed: dash });
-      }
-      stepPlayer(p, inp, M, DT);
-      if (landed && doubled && p.onGround) return p.pos.y > S.target.top - 0.1;
-    }
-    return false;
+// ---- Revisão do #39: entrada na corrida na parede andando e pulando com W + A (estação 4) ----
+// Com o arranque mais lento no chão (GROUND_ACCEL 4), o empurrão para o lado no passo do pulo
+// caiu de 0,74 para 0,19 m/s e o jogador pousava antes da parede. O passo do pulo usa
+// JUMP_STEER_ACCEL (16), sem mexer no arranque no chão.
+/** Da plataforma da estação 4, a `gap` m da parede da esquerda: anda `walk` s com W e pula com W + A. */
+function station4Entry(gap, walk, cfg = MOVE) {
+  const s = M.spawns[3];
+  const p = createPlayer({ ...s, x: CO.leftFace + PLAYER.RADIUS + gap }, cfg);
+  stepPlayer(p, input({ yaw: s.yaw }), M, DT, cfg);
+  const J = Math.round(walk / DT);
+  for (let i = 0; i < 3 / DT; i++) {
+    const jump = i === J;
+    stepPlayer(p, input({ moveZ: 1, moveX: i >= J ? -1 : 0, yaw: s.yaw, jump, jumpPressed: jump }), M, DT, cfg);
+    if (has(p, 'wallrunStart')) return true;
+  }
+  return false;
+}
+
+test('estação 4: andando 0,62 s e pulando com W + A a 0,6 m da parede entra na corrida na parede', () => {
+  assert.equal(station4Entry(0.6, 0.62), true);
+  // O mesmo pulo com o empurrão lento do chão (o defeito) não chega à parede.
+  assert.equal(station4Entry(0.6, 0.62, { ...MOVE, JUMP_STEER_ACCEL: MOVE.GROUND_ACCEL }), false);
+});
+
+test('estação 4 do jeito da placa: 15 tentativas (3 distâncias x 5 tempos de corrida) entram como antes', () => {
+  const count = (cfg) => {
+    let n = 0;
+    for (const gap of [0.3, 0.6, 0.9]) for (const walk of [0.3, 0.4, 0.5, 0.62, 0.8]) if (station4Entry(gap, walk, cfg)) n++;
+    return n;
   };
-  const xs = [70.4, 70.85, 71.3, 71.75, 72.2, 72.65, 73.1, 73.55];
-  const zs = [-35, -36.5, -38];
-  const count = (opts) => xs.reduce((n, x) => n + zs.filter((z) => run(x, z, opts)).length, 0);
-  assert.equal(count(), 24, 'seguindo a placa (D desde o pulo de slam, Espaço no alto): 24 de 24');
-  const noD = count({ holdD: false });
-  const noDShift = count({ holdD: false, shift: true });
-  assert.ok(noD <= 8, `sem D no pulo de slam quase não chega: ${noD} de 24`);
-  assert.ok(noDShift >= 18, `esqueceu o D, mas fez D + Shift na descida: ${noDShift} de 24`);
-  assert.equal(run(72, -36.5, { early: true }), false, 'com o segundo Espaço rápido demais (0,15 s), não chega');
+  // Medido: 11/15 agora, 11/15 com o arranque antigo (14) e 7/15 com o defeito.
+  const now = count(MOVE);
+  assert.ok(now >= 10, `entradas: ${now}/15`);
+  assert.equal(now, count({ ...MOVE, GROUND_ACCEL: 14 }), 'igual ao arranque antigo');
+  assert.ok(count({ ...MOVE, JUMP_STEER_ACCEL: MOVE.GROUND_ACCEL }) < now, 'o defeito entrava menos');
 });

@@ -60,7 +60,7 @@ O conceito vem direto das referências: pichação que só aparece sob luz negra
 **Referência de sensação pedida pelo dono do projeto: Titanfall 2 + Ultrakill.** Na prática:
 
 - **Do Titanfall 2:** corrida na parede fluida e longa, deslize que conserva velocidade, encadear parede → pulo → parede sem tocar o chão, ritmo de "nunca parar".
-- **Do Ultrakill:** dash curto e seco com cargas, golpe no chão (slam) e pulo de slam, deslize rápido, pulos na parede limitados que recarregam ao tocar o chão, agressividade (o jogo recompensa ir para cima do inimigo).
+- **Do Ultrakill:** dash curto e seco com cargas, deslize rápido, pulos na parede limitados que recarregam ao tocar o chão, agressividade (o jogo recompensa ir para cima do inimigo).
 
 Usamos essas **mecânicas de gênero** como base; personagens, armas, visual e nomes são todos do LUZ NEGRA.
 
@@ -74,13 +74,11 @@ Usamos essas **mecânicas de gênero** como base; personagens, armas, visual e n
 | **Corrida na parede** | Pular em direção a uma parede de lado | Corre na parede por até ~1,5 s, quase sem cair, ganhando velocidade aos poucos. Gera Carga. Pular sai da parede em diagonal. |
 | **Pulo na parede** | Espaço encostado numa parede no ar | Empurra para longe e para cima. **Máximo de 3 seguidos**; recarrega ao tocar o chão ou correr numa parede nova. |
 | **Dash de coice** | Shift | A arma dispara um estouro na direção **oposta** às teclas apertadas e o coice te arremessa: arranco curto e seco, funciona no ar. **Custa Carga** (como um tiro). O estouro causa dano leve em quem estiver atrás de você. Cada arma tem um dash com sensação diferente (ver seção 6). |
-| **Golpe no chão (slam)** | Ctrl/C no ar | Despenca em linha reta. Ao bater, empurra e causa dano em quem estiver perto. |
-| **Pulo de slam** | Espaço logo após o slam tocar o chão | Pulo muito mais alto que o normal, proporcional à altura da queda. |
 | Atirar | Botão esquerdo | Gasta Carga, dano escala com velocidade, empurra para trás. |
 | Descarga | Botão direito | Gasta toda a Carga num impulso + dano em cone. |
 | Placar | Tab | Mostra placar da partida. |
 
-**Em aberto para decidir no Teste humano #1:** gancho (grapple). Fica fora da primeira versão para não haver ferramentas demais; entra se o movimento parecer "pobre".
+**Decidido no Teste humano #1 (28/11):** o golpe no chão (slam) e o pulo de slam saíram do jogo, a pedido do dono. O gancho (grapple) e outros equipamentos ficam para uma fase posterior (ver o ROADMAP, F10).
 
 Elementos de mapa que ajudam o movimento: **plataformas de salto** (te lançam para cima), **corrimãos** de escada para deslizar (referência 2 e 3), **paredes finas** para encadear pulos.
 

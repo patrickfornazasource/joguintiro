@@ -295,3 +295,28 @@ test('bater na ponta estreita de uma parede fina não vira corrida na parede (F1
   }
   assert.ok(ran, 'na face longa corre');
 });
+
+// Revisão do #39: andando em paralelo a 0,6 m de uma parede plana e pulando com W + A, entra na
+// corrida na parede (no main entrava). Com JUMP_STEER_ACCEL 14 (a regra antiga) pousava antes dela.
+/** Chão em y = 0 e parede de corrida plana e longa à esquerda (face em x = -2), olhando para -z. */
+function walkJumpIntoWall(walk, cfg = MOVE) {
+  const map = mapWith(box(0, -0.5, 0, 400, 1, 400), box(-2.25, 20, 0, 0.5, 40, 400, T.WALLRUN));
+  const p = createPlayer({ x: -2 + R + 0.6, y: 0, z: 150, yaw: 0 }, cfg);
+  stepPlayer(p, input({ yaw: 0 }), map, DT, cfg);
+  const J = Math.round(walk / DT);
+  for (let i = 0; i < 4 / DT; i++) {
+    const jump = i === J;
+    stepPlayer(p, input({ moveZ: 1, moveX: i >= J ? -1 : 0, yaw: 0, jump, jumpPressed: jump }), map, DT, cfg);
+    if (has(p, 'wallrunStart')) return (i - J) * DT; // tempo do pulo até entrar
+    if (i > J + 2 && p.onGround) return null; // pousou antes da parede
+  }
+  return null;
+}
+
+test('andando 2 s (e 0,62 s) a 0,6 m de uma parede plana, pular com W + A entra na corrida na parede', () => {
+  for (const walk of [2, 0.62]) {
+    const t = walkJumpIntoWall(walk);
+    assert.ok(t !== null && t < 0.7, `andando ${walk} s: ${t}`); // medido: 0,600 s depois do pulo
+    assert.equal(walkJumpIntoWall(walk, { ...MOVE, JUMP_STEER_ACCEL: 14 }), null, 'com a regra antiga pousava antes');
+  }
+});

@@ -32,6 +32,7 @@ export const TUNING_GROUPS = Object.freeze([
     name: 'Pulo',
     items: [
       ['JUMP_SPEED', 'Força do pulo', 'm/s', NUM],
+      ['JUMP_STEER_ACCEL', 'Direção no instante do pulo', '1/s', NUM],
       ['GRAVITY', 'Gravidade', 'm/s²', NUM],
       ['MAX_FALL_SPEED', 'Velocidade máxima de queda', 'm/s', NUM],
       ['COYOTE_TIME', 'Tolerância de borda', 's', NUM],
@@ -53,6 +54,7 @@ export const TUNING_GROUPS = Object.freeze([
     items: [
       ['SLIDE_MIN_SPEED', 'Velocidade mínima para deslizar', 'm/s', NUM],
       ['SLIDE_BOOST', 'Impulso do deslize', 'm/s', NUM],
+      ['SLIDE_BOOST_TIME', 'Tempo do impulso do deslize', 's', NUM],
       ['SLIDE_FRICTION', 'Atrito no deslize', '1/s', NUM],
       ['SLIDE_BOOST_COOLDOWN', 'Espera entre impulsos', 's', NUM],
       ['SLIDE_STEER', 'Direção no deslize', '1/s', NUM],
@@ -78,16 +80,6 @@ export const TUNING_GROUPS = Object.freeze([
       ['WALL_JUMP_SAME_WALL_DELAY', 'Espera para pular na mesma parede', 's', NUM],
       ['WALL_PROBE', 'Distância em que percebe a parede', 'm', NUM],
       ['WALL_MEMORY', 'Memória da parede', 's', NUM],
-    ],
-  },
-  {
-    name: 'Slam',
-    items: [
-      ['SLAM_SPEED', 'Velocidade da queda do slam', 'm/s', NUM],
-      ['SLAM_JUMP_WINDOW', 'Janela do pulo de slam', 's', NUM],
-      ['SLAM_JUMP_BASE', 'Pulo de slam: força base', 'm/s', NUM],
-      ['SLAM_JUMP_PER_METER', 'Pulo de slam: extra por metro de queda', 'm/s por m', NUM],
-      ['SLAM_JUMP_MAX', 'Pulo de slam: força máxima', 'm/s', NUM],
     ],
   },
   {

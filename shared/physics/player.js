@@ -20,7 +20,7 @@ import { updateWall } from './walls.js';
 import { updateWallrun, endWallrun } from './wallrun.js';
 import { startDash, stepDash, rechargeDash } from './dash.js';
 import { updateRail } from './rail.js';
-import { wishDir, forwardOf, accelerate, airAccelerate, applyFriction, redirectHorizontal } from './move.js';
+import { wishDir, forwardOf, accelerate, airAccelerate, applyFriction, redirectHorizontal, walkAccelerate } from './move.js';
 
 /** Entrada vazia (nada apertado), útil como padrão e em testes. */
 export function emptyInput() {
@@ -73,6 +73,10 @@ export function createPlayer(spawn, cfg = MOVE) {
     slideCooldown: 0,
     /** Há quanto tempo está deslizando (s); vai no evento slideEnd como `duration` (bônus de Carga, F2-01). */
     slideTime: 0,
+    /** Quanto do impulso do deslize ainda falta dar (m/s): é dado aos poucos em SLIDE_BOOST_TIME. */
+    slideBoostLeft: 0,
+    /** No voo de um pulo do chão (bunny hop): abaixo da velocidade de andar, o ar acelera como o chão. */
+    hopAccel: false,
     /** Corrida na parede em andamento: { box, normal, time }, ou null (F1-12). */
     wallrun: null,
     /** Última parede em que correu e há quanto tempo saiu: { box, age }, ou null. */
@@ -82,11 +86,6 @@ export function createPlayer(spawn, cfg = MOVE) {
      * Correr numa parede desta lista não recarrega nada (GDD: recarga só em "parede nova").
      */
     wallsUsed: [],
-    /** Golpe no chão em andamento: { startY } (altura em que começou), ou null (F1-14). */
-    slam: null,
-    /** Tempo que resta da janela do pulo de slam (s), e a altura da queda que o alimenta (m). */
-    slamJumpWindow: 0,
-    slamHeight: 0,
     /** Corrimão em andamento: { box, from, t, len, s, v }, ou null (F1-17). */
     rail: null,
     /** Último corrimão e há quanto tempo saiu: { box, age }, ou null. */
@@ -114,7 +113,7 @@ export function createPlayer(spawn, cfg = MOVE) {
     dashRecharge: 0,
     /** Dash em andamento: { dir, speed, remaining, before }, ou null. */
     dash: null,
-    /** Estado de movimento: 'air', 'ground', 'slide', 'wallrun', 'slam'... (F1-06 em diante). */
+    /** Estado de movimento: 'air', 'ground', 'slide', 'wallrun', 'dash', 'rail'... (F1-06 em diante). */
     state: 'air',
   };
 }
@@ -151,8 +150,8 @@ export function stepPlayer(p, input, map, dt, cfg = MOVE) {
   }
   const railJumped = railing === 'jumped';
 
-  // Dash provisório (F1-15): Shift com carga, fora do slam. Interrompe a corrida na parede.
-  if (!railJumped && input.dashPressed && !p.dash && !p.slam && p.dashCharges >= 1) {
+  // Dash provisório (F1-15): Shift com carga. Interrompe a corrida na parede.
+  if (!railJumped && input.dashPressed && !p.dash && p.dashCharges >= 1) {
     if (p.wallrun) endWallrun(p);
     const w = wishDir(input);
     const len = Math.hypot(w.x, w.z);
@@ -168,15 +167,10 @@ export function stepPlayer(p, input, map, dt, cfg = MOVE) {
 
   const canJump = p.onGround || p.coyote > 0;
   const wantsJump = p.jumpBuffer > 0 || (input.jump && p.onGround);
-  const jumping = !dashing && !onWall && !p.slam && canJump && wantsJump;
+  const jumping = !dashing && !onWall && canJump && wantsJump;
 
-  // Golpe no chão (F1-14): agachar no ar (fora da corrida na parede) despenca em linha reta.
-  p.slamJumpWindow = Math.max(0, p.slamJumpWindow - dt);
-  // Soltar do corrimão agachando usa o aperto: não inicia o slam no mesmo passo (F1-17).
-  if (railing !== 'released' && !dashing && !onWall && !jumping && !p.onGround && !p.slam && input.crouchPressed) {
-    p.slam = { startY: p.pos.y };
-    p.events.push({ type: 'slamStart' });
-  }
+  // O golpe no chão (slam, F1-14) foi removido a pedido do dono (Teste humano #1, 28/11):
+  // agachar (C) no ar não faz nada.
 
   // Pulo na parede (F1-13): no ar, fora da corrida, encostado (ou na memória de 0,15 s) numa
   // parede, com um aperto novo. Tem prioridade sobre o pulo duplo. Máximo WALL_JUMP_MAX seguidos.
@@ -184,12 +178,12 @@ export function stepPlayer(p, input, map, dt, cfg = MOVE) {
   if (p.lastWallJump) p.lastWallJump.age += dt;
   const sameWallTooSoon = p.wall && p.lastWallJump && p.lastWallJump.box === p.wall.box
     && p.lastWallJump.age < cfg.WALL_JUMP_SAME_WALL_DELAY;
-  const wallJumping = !dashing && !onWall && !p.slam && !jumping && !p.onGround && input.jumpPressed
+  const wallJumping = !dashing && !onWall && !jumping && !p.onGround && input.jumpPressed
     && p.wall !== null && !sameWallTooSoon && p.wallJumpsLeft > 0;
 
   // Pulo duplo (F1-09): recarrega no chão (e ao entrar na parede); no ar, só com um aperto novo.
   if (p.onGround) p.jumpsLeft = cfg.AIR_JUMPS;
-  const doubleJumping = !dashing && !onWall && !p.slam && !jumping && !wallJumping && !p.onGround && input.jumpPressed
+  const doubleJumping = !dashing && !onWall && !jumping && !wallJumping && !p.onGround && input.jumpPressed
     && p.jumpsLeft > 0;
 
   // Deslize e agachar (F1-10).
@@ -221,49 +215,62 @@ export function stepPlayer(p, input, map, dt, cfg = MOVE) {
     p.wall = null;
     p.wallAge = Infinity;
     p.events.push({ type: 'wallJump' });
-  } else if (p.slam) {
-    // Slam: despenca em linha reta, sem velocidade horizontal e sem controle.
-    p.vel = { x: 0, y: -cfg.SLAM_SPEED, z: 0 };
   } else if (p.sliding && !jumping) {
     // Deslize: atrito baixo e sem aceleração pelas teclas, só um leve direcionamento.
     const v = applyFriction(p.vel, cfg.SLIDE_FRICTION, 0, dt);
     p.vel = redirectHorizontal(v, dir, Math.min(1, cfg.SLIDE_STEER * dt));
   } else if (p.onGround || jumping) {
-    const v = jumping ? { ...p.vel } : applyFriction(p.vel, cfg.FRICTION, cfg.STOP_SPEED, dt);
-    const target = p.crouching ? cfg.CROUCH_SPEED : cfg.WALK_SPEED; // agachado anda devagar
-    const wish = target * amount;
-    const speed = Math.hypot(v.x, v.z);
-    if (dir && jumping && speed < wish) {
-      // Pulo parado ou devagar (bunny hop desde o começo): o pulo é o único passo de chão, então
-      // a aceleração do chão vale de uma vez até a velocidade de andar (andando, ela chega lá em
-      // ~1/GROUND_ACCEL s). Nunca passa da velocidade de andar: acima dela, nada muda.
-      const a = accelerate(v, dir, wish, cfg.GROUND_ACCEL, 1 / cfg.GROUND_ACCEL);
-      const h = Math.hypot(a.x, a.z);
-      const k = h > wish ? wish / h : 1;
-      p.vel = { x: a.x * k, y: a.y, z: a.z * k };
-    } else {
-      p.vel = dir ? accelerate(v, dir, wish, cfg.GROUND_ACCEL, dt) : v;
-    }
+    const target = (p.crouching ? cfg.CROUCH_SPEED : cfg.WALK_SPEED) * amount; // agachado anda devagar
+    // No passo do pulo, o empurrão para o lado usa JUMP_STEER_ACCEL (ver jumpSteer).
+    if (jumping) p.vel = dir ? jumpSteer(p.vel, dir, target, cfg, dt) : { ...p.vel };
+    // Com tecla, a velocidade máxima é a velocidade alvo, qualquer que seja GROUND_ACCEL (revisão do #39).
+    else if (dir) p.vel = walkAccelerate(p.vel, dir, target, cfg.GROUND_ACCEL, cfg.FRICTION, cfg.STOP_SPEED, dt);
+    else p.vel = applyFriction(p.vel, cfg.FRICTION, cfg.STOP_SPEED, dt);
   } else if (doubleJumping) {
     // Mistura a direção atual com a das teclas, sem perder velocidade.
     p.vel = redirectHorizontal(p.vel, dir, cfg.DOUBLE_JUMP_REDIRECT);
+  } else if (dir && p.hopAccel && p.vel.x * dir.x + p.vel.z * dir.z >= 0 && Math.hypot(p.vel.x, p.vel.z) < cfg.WALK_SPEED * amount) {
+    // Bunny hop desde parado (Teste humano #1): o pulo é o único passo de chão de cada salto, então,
+    // depois de um pulo do chão e abaixo da velocidade de andar, o ar soma velocidade a favor das teclas
+    // como o chão (GROUND_ACCEL): o mesmo ritmo de quem anda. Nunca passa da velocidade de andar.
+    // Só serve ao arranque (revisão do #39): sem atrito, nunca freia nem inverte no ar. Se a velocidade
+    // estiver contra as teclas, vale o controle no ar normal até o fim do voo (ver abaixo).
+    const wish = cfg.WALK_SPEED * amount;
+    const a = accelerate(p.vel, dir, wish, cfg.GROUND_ACCEL, dt);
+    const h = Math.hypot(a.x, a.z);
+    const k = h > wish ? wish / h : 1;
+    p.vel = { x: a.x * k, y: a.y, z: a.z * k };
   } else if (dir) {
+    // Teclas contra a velocidade no ar: acaba a aceleração de bunny hop neste voo (não vira freio nem ré).
+    if (p.vel.x * dir.x + p.vel.z * dir.z < 0) p.hopAccel = false;
     p.vel = airAccelerate(p.vel, dir, cfg.WALK_SPEED * amount, cfg.AIR_ACCEL, cfg.AIR_WISH_CAP, dt);
   }
+  // Impulso do deslize, gradual (Teste humano #1): SLIDE_BOOST no total, espalhado em SLIDE_BOOST_TIME,
+  // na direção do movimento. Continua no ar depois de pular do deslize (slide hop não perde o
+  // impulso); perde o que falta ao pisar sem deslizar, correr na parede, dar dash ou entrar no corrimão.
+  if (p.slideBoostLeft > 0) {
+    if (dashing || onWall || p.wallrun || (p.onGround && !p.sliding && !jumping)) {
+      p.slideBoostLeft = 0;
+    } else {
+      const add = Math.min(p.slideBoostLeft, (cfg.SLIDE_BOOST / cfg.SLIDE_BOOST_TIME) * dt);
+      const h = Math.hypot(p.vel.x, p.vel.z);
+      if (h > 0) {
+        p.vel.x *= (h + add) / h;
+        p.vel.z *= (h + add) / h;
+      }
+      p.slideBoostLeft -= add;
+    }
+  }
+  // A aceleração de bunny hop vale só no voo de um pulo do chão; qualquer outra ação no ar a encerra.
+  if (jumping) p.hopAccel = true;
+  else if (p.onGround || wallJumping || doubleJumping || onWall || dashing || p.wallrun) p.hopAccel = false;
 
   if (jumping) {
     p.onGround = false;
     p.coyote = 0; // a tolerância de borda vale para um pulo só
     p.jumpBuffer = 0;
-    if (p.slamJumpWindow > 0) {
-      // Pulo de slam: mais alto quanto maior a queda do slam, até SLAM_JUMP_MAX.
-      p.vel.y = Math.min(cfg.SLAM_JUMP_BASE + p.slamHeight * cfg.SLAM_JUMP_PER_METER, cfg.SLAM_JUMP_MAX);
-      p.slamJumpWindow = 0;
-      p.events.push({ type: 'slamJump', height: p.slamHeight });
-    } else {
-      p.vel.y = cfg.JUMP_SPEED;
-      p.events.push({ type: 'jump' });
-    }
+    p.vel.y = cfg.JUMP_SPEED;
+    p.events.push({ type: 'jump' });
   }
 
   if (doubleJumping) {
@@ -273,25 +280,16 @@ export function stepPlayer(p, input, map, dt, cfg = MOVE) {
     p.events.push({ type: 'doubleJump' });
   }
 
-  // Slam cai a velocidade constante (sem gravidade somando); corrida na parede, gravidade reduzida.
-  // Dash no ar e slam: sem gravidade somando; corrida na parede: gravidade reduzida.
+  // Dash no ar: sem gravidade somando; corrida na parede: gravidade reduzida.
   // Dash no chão: a gravidade continua (o chão a anula), para seguir pisando: sobe degraus
   // e pisa em plataformas de salto durante o arranco. No ar, o dash não perde altura.
   const airDash = dashing && !p.onGround;
   capHorizontalSpeed(p, cfg); // limite absoluto (F1-18)
-  stepBody(p, map, dt, airDash || p.slam ? 0 : p.wallrun ? cfg.WALLRUN_GRAVITY_SCALE : 1, cfg);
+  stepBody(p, map, dt, airDash ? 0 : p.wallrun ? cfg.WALLRUN_GRAVITY_SCALE : 1, cfg);
   updateWall(p, map, dt, cfg); // detector de parede (F1-11)
   if (p.wallrun && p.onGround) endWallrun(p);
-  if (p.slam && p.onGround) {
-    // Bateu: registra a altura da queda e abre a janela do pulo de slam.
-    const height = Math.max(0, p.slam.startY - p.pos.y);
-    p.slam = null;
-    p.slamHeight = height;
-    p.slamJumpWindow = cfg.SLAM_JUMP_WINDOW;
-    p.events.push({ type: 'slamLand', height });
-  }
   if (p.onGround && p.groundType === BOX_TYPES.PAD) launchFromPad(p, p.groundBox, cfg);
-  p.state = dashing ? 'dash' : p.slam ? 'slam' : p.wallrun ? 'wallrun' : p.sliding ? 'slide' : !p.onGround ? 'air' : p.crouching ? 'crouch' : 'ground';
+  p.state = dashing ? 'dash' : p.wallrun ? 'wallrun' : p.sliding ? 'slide' : !p.onGround ? 'air' : p.crouching ? 'crouch' : 'ground';
   return p;
 }
 
@@ -331,6 +329,27 @@ function endSlide(p) {
 }
 
 /**
+ * Teclas no passo do pulo (sem atrito). Para a frente e para trás da velocidade atual, o mesmo
+ * ritmo do chão (GROUND_ACCEL): o bunny hop desde parado segue igual a andar. Para o lado da
+ * velocidade atual, exatamente o empurrão de accelerate com JUMP_STEER_ACCEL (revisão do #39):
+ * com o arranque lento, o empurrão do chão caiu de 0,74 para 0,19 m/s e quem pulava com W + A
+ * pousava antes de chegar à parede.
+ */
+function jumpSteer(vel, dir, target, cfg, dt) {
+  const ground = accelerate(vel, dir, target, cfg.GROUND_ACCEL, dt);
+  const speed = Math.hypot(vel.x, vel.z);
+  if (speed < 1e-6) return ground;
+  const steer = accelerate(vel, dir, target, cfg.JUMP_STEER_ACCEL, dt);
+  const ux = vel.x / speed;
+  const uz = vel.z / speed;
+  const g = (ground.x - vel.x) * ux + (ground.z - vel.z) * uz; // frente: o do chão
+  const sx = steer.x - vel.x;
+  const sz = steer.z - vel.z;
+  const a = sx * ux + sz * uz; // lado: o de JUMP_STEER_ACCEL inteiro
+  return { ...ground, x: vel.x + g * ux + (sx - a * ux), z: vel.z + g * uz + (sz - a * uz) };
+}
+
+/**
  * Regras de agachar e deslizar (F1-10), antes do movimento do passo.
  * - Apertar agachar no chão acima de SLIDE_MIN_SPEED: desliza, com impulso se o tempo de espera passou.
  * - Deslizando: termina abaixo de CROUCH_SPEED (vira agachado), soltando a tecla, pulando ou saindo do chão.
@@ -344,9 +363,9 @@ function updateCrouch(p, input, map, jumping, dt, cfg) {
     p.sliding = true;
     p.crouching = true;
     if (p.slideCooldown === 0) {
-      const k = (speed + cfg.SLIDE_BOOST) / speed;
-      p.vel.x *= k;
-      p.vel.z *= k;
+      // Impulso do deslize: dado aos poucos, em SLIDE_BOOST_TIME (Teste humano #1: de uma vez,
+      // a velocidade pulava; o dono pediu ganho gradual). Ver o passo do deslize em stepPlayer.
+      p.slideBoostLeft = cfg.SLIDE_BOOST;
       p.slideCooldown = cfg.SLIDE_BOOST_COOLDOWN;
     }
     p.slideTime = 0;

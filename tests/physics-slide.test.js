@@ -26,13 +26,29 @@ function steps(p, inp, seconds, map = floorMap) {
   return p;
 }
 
-test('apertar agachar correndo: começa o deslize com impulso e altura agachada', () => {
+/** Maior velocidade durante o impulso (que é dado aos poucos em SLIDE_BOOST_TIME). */
+function boostPeak(p) {
+  let peak = speedOf(p);
+  for (let i = 0; i < (MOVE.SLIDE_BOOST_TIME + 0.05) / DT; i++) {
+    stepPlayer(p, input({ ...W, crouch: true }), floorMap, DT);
+    peak = Math.max(peak, speedOf(p));
+  }
+  return peak;
+}
+
+test('apertar agachar correndo: começa o deslize com impulso GRADUAL e altura agachada (Teste humano #1)', () => {
   const p = runner(10);
   stepPlayer(p, input({ ...W, crouch: true, crouchPressed: true }), floorMap, DT);
   assert.ok(has(p, 'slideStart'));
   assert.equal(p.state, 'slide');
   assert.equal(p.height, PLAYER.CROUCH_HEIGHT);
-  assert.ok(Math.abs(speedOf(p) - (10 + MOVE.SLIDE_BOOST)) < 0.1, `velocidade ${speedOf(p)}`); // menos o atrito do passo
+  // No primeiro instante quase nada (antes, +4 m/s de uma vez).
+  assert.ok(speedOf(p) < 10 + 0.1, `primeiro passo: ${speedOf(p)}`);
+  // O impulso todo entra em SLIDE_BOOST_TIME (menos o atrito baixo do deslize nesse tempo).
+  const peak = boostPeak(p);
+  const friction = 1 - (1 - MOVE.SLIDE_FRICTION * DT) ** (MOVE.SLIDE_BOOST_TIME / DT);
+  assert.ok(peak > 10 + MOVE.SLIDE_BOOST - friction * (10 + MOVE.SLIDE_BOOST) - 0.05, `pico: ${peak}`);
+  assert.ok(peak < 10 + MOVE.SLIDE_BOOST, `pico: ${peak}`);
 });
 
 test('deslize a 10 m/s percorre mais que andar', () => {
@@ -50,23 +66,25 @@ test('deslize a 10 m/s percorre mais que andar', () => {
 test('impulso não acumula antes do tempo de espera', () => {
   const p = runner(8);
   stepPlayer(p, input({ ...W, crouch: true, crouchPressed: true }), floorMap, DT);
-  const afterFirst = speedOf(p);
+  const afterFirst = boostPeak(p);
   steps(p, input({ ...W }), 0.2); // solta (para de deslizar) e anda um pouco
   assert.equal(p.sliding, false);
   const before = speedOf(p);
   stepPlayer(p, input({ ...W, crouch: true, crouchPressed: true }), floorMap, DT);
   assert.ok(has(p, 'slideStart'), 'desliza de novo');
-  assert.ok(speedOf(p) <= before + 1e-6, `sem impulso: ${before.toFixed(2)} -> ${speedOf(p).toFixed(2)}`);
-  assert.ok(afterFirst > 8 + MOVE.SLIDE_BOOST - 0.1, 'o primeiro teve impulso');
+  const second = boostPeak(p);
+  assert.ok(second <= before + 1e-6, `sem impulso: ${before.toFixed(2)} -> ${second.toFixed(2)}`);
+  assert.ok(afterFirst > 8 + MOVE.SLIDE_BOOST * 0.5, `o primeiro teve impulso: ${afterFirst}`);
 });
 
 test('depois do tempo de espera, o impulso volta', () => {
   const p = runner(8);
   stepPlayer(p, input({ ...W, crouch: true, crouchPressed: true }), floorMap, DT);
-  steps(p, input(W), MOVE.SLIDE_BOOST_COOLDOWN + 0.05); // anda de pé (9 m/s)
+  steps(p, input(W), MOVE.SLIDE_BOOST_COOLDOWN + 0.05); // anda de pé (velocidade de andar)
   const before = speedOf(p);
   stepPlayer(p, input({ ...W, crouch: true, crouchPressed: true }), floorMap, DT);
-  assert.ok(speedOf(p) > before + MOVE.SLIDE_BOOST - 0.1, `com impulso: ${before.toFixed(2)} -> ${speedOf(p).toFixed(2)}`);
+  const peak = boostPeak(p);
+  assert.ok(peak > before + MOVE.SLIDE_BOOST * 0.5, `com impulso: ${before.toFixed(2)} -> ${peak.toFixed(2)}`);
 });
 
 test('não levanta embaixo de teto baixo; levanta ao sair dele', () => {
@@ -129,7 +147,9 @@ test('slide hop: pular no deslize sai com a velocidade do deslize e em pé', () 
   const before = speedOf(p);
   stepPlayer(p, input({ ...W, crouch: true, jump: true, jumpPressed: true }), floorMap, DT);
   assert.ok(has(p, 'jump') && has(p, 'slideEnd'));
-  assert.ok(Math.abs(speedOf(p) - before) < 1e-6, `${before} -> ${speedOf(p)}`);
+  // Não perde nada; se o impulso gradual ainda está chegando, ganha só o pedaço deste passo.
+  const gain = speedOf(p) - before;
+  assert.ok(gain > -1e-6 && gain <= (MOVE.SLIDE_BOOST / MOVE.SLIDE_BOOST_TIME) * DT + 1e-6, `${before} -> ${speedOf(p)}`);
   assert.ok(before > MOVE.WALK_SPEED, 'mais rápido que andar');
   assert.equal(p.height, PLAYER.HEIGHT, 'levanta ao pular');
 });
@@ -137,9 +157,30 @@ test('slide hop: pular no deslize sai com a velocidade do deslize e em pé', () 
 test('deslize: as teclas só direcionam levemente, sem acelerar', () => {
   const p = runner(10);
   stepPlayer(p, input({ crouch: true, crouchPressed: true }), floorMap, DT);
+  steps(p, input({ crouch: true }), MOVE.SLIDE_BOOST_TIME + 0.05); // depois do impulso
   const before = speedOf(p);
   stepPlayer(p, input({ moveX: 1, yaw: 0, crouch: true }), floorMap, DT); // aperta "direita" (+x)
   assert.ok(speedOf(p) < before, 'não acelera');
   const turned = Math.atan2(p.vel.x, -p.vel.z);
   assert.ok(turned > 0 && turned < 0.05, `virou só um pouco: ${turned}`);
+});
+
+test('slide hop não perde o impulso: pulando logo depois de deslizar, o impulso continua chegando aos poucos no ar', () => {
+  const p = runner(10);
+  stepPlayer(p, input({ ...W, crouch: true, crouchPressed: true }), floorMap, DT);
+  stepPlayer(p, input({ ...W, crouch: true, jump: true, jumpPressed: true }), floorMap, DT); // pula na hora
+  const right = speedOf(p);
+  assert.ok(right < 10 + 0.5, `no pulo, ainda não ganhou tudo: ${right}`);
+  steps(p, input(W), MOVE.SLIDE_BOOST_TIME + 0.05);
+  assert.ok(speedOf(p) > 10 + MOVE.SLIDE_BOOST - 0.3, `no ar, recebeu o impulso: ${speedOf(p)}`);
+  assert.equal(p.slideBoostLeft, 0);
+});
+
+test('o resto do impulso se perde ao pisar sem deslizar (não vira velocidade andando)', () => {
+  const p = runner(10);
+  stepPlayer(p, input({ ...W, crouch: true, crouchPressed: true }), floorMap, DT);
+  stepPlayer(p, input(W), floorMap, DT); // solta o C no chão: o deslize acaba
+  assert.equal(p.sliding, false);
+  stepPlayer(p, input(W), floorMap, DT);
+  assert.equal(p.slideBoostLeft, 0);
 });

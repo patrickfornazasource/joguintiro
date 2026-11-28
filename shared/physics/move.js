@@ -105,3 +105,30 @@ export function applyFriction(vel, friction, stopSpeed, dt) {
   const k = Math.max(speed - drop, 0) / speed;
   return { x: vel.x * k || 0, y: vel.y, z: vel.z * k || 0 }; // || 0 troca -0 por 0
 }
+
+/**
+ * Andar no chão com tecla apertada (ajuste da revisão do PR #39): a velocidade máxima é sempre
+ * `wishSpeed`, qualquer que seja `accel`. Se a velocidade na direção das teclas está entre 0 e o
+ * alvo, o atrito age só na sobra de lado (para virar firme) e não freia quem está acelerando;
+ * acima do alvo ou contra as teclas, o atrito age em tudo (como antes). Depois acelera.
+ * Sem tecla não se usa esta função: a parada firme continua só com o atrito.
+ * Não altera `vel`: devolve uma velocidade nova.
+ * @param {{x,y,z}} vel (m/s)
+ * @param {{x,y,z}} dir direção desejada no plano, comprimento até 1
+ * @param {number} wishSpeed velocidade alvo (m/s)
+ * @param {number} accel aceleração (1/s, multiplicada por wishSpeed)
+ * @param {number} friction atrito (1/s)
+ * @param {number} stopSpeed (m/s)
+ * @param {number} dt (s)
+ */
+export function walkAccelerate(vel, dir, wishSpeed, accel, friction, stopSpeed, dt) {
+  const along = vel.x * dir.x + vel.z * dir.z;
+  let v;
+  if (along >= 0 && along <= wishSpeed) {
+    const side = applyFriction({ x: vel.x - dir.x * along, y: vel.y, z: vel.z - dir.z * along }, friction, stopSpeed, dt);
+    v = { x: side.x + dir.x * along, y: vel.y, z: side.z + dir.z * along };
+  } else {
+    v = applyFriction(vel, friction, stopSpeed, dt);
+  }
+  return accelerate(v, dir, wishSpeed, accel, dt);
+}

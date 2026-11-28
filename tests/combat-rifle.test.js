@@ -82,7 +82,7 @@ test('cadência: um tiro a cada RIFLE_FIRE_INTERVAL', () => {
 test('dano pela velocidade: 1x até andar, sobe em linha reta, 3x em 30 m/s e TRAVA acima (45 m/s = 3x)', () => {
   const m = (v) => speedDamageMultiplier(v, WEAPONS.RIFLE_SPEED_MULT_MAX);
   assert.equal(m(0), 1);
-  assert.equal(m(MOVE.WALK_SPEED), 1, 'a 9 m/s');
+  assert.equal(m(MOVE.WALK_SPEED), 1, 'na velocidade de andar');
   const at20 = 1 + (WEAPONS.RIFLE_SPEED_MULT_MAX - 1) * ((20 - MOVE.WALK_SPEED) / (WEAPONS.DAMAGE_SPEED_FULL - MOVE.WALK_SPEED));
   assert.ok(Math.abs(m(20) - at20) < 1e-9, `a 20 m/s: ${m(20)}`);
   assert.equal(m(30), 3, 'a 30 m/s');

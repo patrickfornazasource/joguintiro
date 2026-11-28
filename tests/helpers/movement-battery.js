@@ -3,12 +3,16 @@
 // provar que mudar um número no painel de ajuste muda o movimento. Usado pelos testes.
 import { PHYSICS } from '../../shared/constants.js';
 import { createPlayer, stepPlayer, emptyInput } from '../../shared/physics/player.js';
+import { box, BOX_TYPES as T } from '../../shared/maps/format.js';
+
+/** Parede de corrida longa e alta (face em x = 2), para soltar e voltar à mesma parede. */
+const longWallMap = { id: 'paredeLonga', name: 'paredeLonga', spawns: [], boxes: [box(0, -60.5, 0, 400, 1, 400), box(2.25, 0, -50, 0.5, 120, 200, T.WALLRUN)] };
 
 const DT = PHYSICS.FIXED_DT;
 
 /**
  * Roteiros: cada um recebe (i = passo, p = jogador, yaw) e devolve a entrada do passo.
- * Cobrem andar, parar, pulo segurado, pulo duplo, deslize, slam, dash e pulos na parede.
+ * Cobrem andar, parar, pulo segurado, pulo duplo, deslize, dash e pulos na parede.
  */
 const SCRIPTS = {
   // Anda 1 s, solta (atrito e parada), anda de novo agachado.
@@ -19,8 +23,8 @@ const SCRIPTS = {
     const press = i === 0 || Math.abs(t - 0.3) < DT / 2;
     return { moveZ: 1, moveX: i % 120 < 60 ? 1 : -1, yaw: yaw + Math.sin(t * 3) * 0.6, jump: true, jumpPressed: press };
   },
-  // Corre, desliza (C), pula do deslize, slam no ar e pulo de slam.
-  slideSlam: (i, p, yaw) => {
+  // Corre, desliza (C), pula do deslize e aperta C no ar (não faz nada desde que o slam saiu).
+  slideHop: (i, p, yaw) => {
     const crouchPressed = i === 60 || i === 150;
     const jumpPressed = i === 100 || i === 175;
     return { moveZ: 1, yaw, crouch: (i >= 60 && i < 100) || i >= 150, crouchPressed, jump: jumpPressed, jumpPressed };
@@ -79,10 +83,22 @@ export function specialScenarios(maps) {
     // Chega devagar (4 m/s, sem apertar nada): testa a velocidade mínima para grudar.
     { name: 'corrimaoBaixo', map: sandbox, start: { x: -7, y: 0, z: -18, yaw: -Math.PI / 2 }, vel: { x: 4, y: 0, z: 0 }, seconds: 2,
       script: (i, p, yaw) => ({ yaw, jump: i === 0, jumpPressed: i === 0 }) },
+    // Parede longa: corre, solta por um instante (puxa para longe) e volta a puxar para ela
+    // (espera para voltar à mesma parede).
+    { name: 'voltaMesmaParede', map: longWallMap, start: { x: 1.35, y: 10, z: 0, yaw: 0 }, vel: { x: 2, y: 0, z: -10 }, seconds: 2,
+      script: (i, p, yaw, mem) => {
+        if (p.wallrun) mem.ran = (mem.ran ?? 0) + 1;
+        const away = !mem.released && mem.ran > 30;
+        if (away) mem.released = true;
+        return { moveZ: 1, moveX: away ? -1 : 1, yaw };
+      } },
+    // Sandbox: corrimão baixo entrando rápido (15 m/s): o teto de velocidade no trilho importa.
+    { name: 'corrimaoRapido', map: sandbox, start: { x: -7, y: 0, z: -18, yaw: -Math.PI / 2 }, vel: { x: 15, y: 0, z: 0 }, seconds: 1.5,
+      script: (i, p, yaw) => ({ yaw, jump: i === 0, jumpPressed: i === 0 }) },
     // Sandbox: plataforma de salto sem direção.
     { name: 'plataforma', map: sandbox, start: { x: -16, y: 0, z: 16, yaw: 0 }, seconds: 3,
       script: (i, p, yaw) => ({ moveZ: i < 60 ? 1 : 0, yaw }) },
-    // Torre do slam: sai andando da borda e aperta pulo 0,05 s depois (tolerância de borda).
+    // Torre da estação 6: sai andando da borda e aperta pulo 0,05 s depois (tolerância de borda).
     { name: 'borda', map: treino, start: { x: 72, y: 8, z: -31.5, yaw: 0 }, seconds: 2,
       script: (i, p, yaw, mem) => {
         if (p.onGround) mem.air = 0;
