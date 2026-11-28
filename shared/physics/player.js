@@ -219,16 +219,6 @@ export function stepPlayer(p, input, map, dt, cfg = MOVE) {
     // Deslize: atrito baixo e sem aceleração pelas teclas, só um leve direcionamento.
     const v = applyFriction(p.vel, cfg.SLIDE_FRICTION, 0, dt);
     p.vel = redirectHorizontal(v, dir, Math.min(1, cfg.SLIDE_STEER * dt));
-    if (p.slideBoostLeft > 0) {
-      // Impulso gradual: SLIDE_BOOST no total, espalhado em SLIDE_BOOST_TIME, na direção do deslize.
-      const add = Math.min(p.slideBoostLeft, (cfg.SLIDE_BOOST / cfg.SLIDE_BOOST_TIME) * dt);
-      const h = Math.hypot(p.vel.x, p.vel.z);
-      if (h > 0) {
-        p.vel.x *= (h + add) / h;
-        p.vel.z *= (h + add) / h;
-      }
-      p.slideBoostLeft -= add;
-    }
   } else if (p.onGround || jumping) {
     const v = jumping ? { ...p.vel } : applyFriction(p.vel, cfg.FRICTION, cfg.STOP_SPEED, dt);
     const target = p.crouching ? cfg.CROUCH_SPEED : cfg.WALK_SPEED; // agachado anda devagar
@@ -248,6 +238,22 @@ export function stepPlayer(p, input, map, dt, cfg = MOVE) {
     p.vel = { x: a.x * k, y: a.y, z: a.z * k };
   } else if (dir) {
     p.vel = airAccelerate(p.vel, dir, cfg.WALK_SPEED * amount, cfg.AIR_ACCEL, cfg.AIR_WISH_CAP, dt);
+  }
+  // Impulso do deslize, gradual (Teste humano #1): SLIDE_BOOST no total, espalhado em SLIDE_BOOST_TIME,
+  // na direção do movimento. Continua no ar depois de pular do deslize (slide hop não perde o
+  // impulso); perde o que falta ao pisar sem deslizar, correr na parede, dar dash ou entrar no corrimão.
+  if (p.slideBoostLeft > 0) {
+    if (dashing || onWall || p.wallrun || (p.onGround && !p.sliding && !jumping)) {
+      p.slideBoostLeft = 0;
+    } else {
+      const add = Math.min(p.slideBoostLeft, (cfg.SLIDE_BOOST / cfg.SLIDE_BOOST_TIME) * dt);
+      const h = Math.hypot(p.vel.x, p.vel.z);
+      if (h > 0) {
+        p.vel.x *= (h + add) / h;
+        p.vel.z *= (h + add) / h;
+      }
+      p.slideBoostLeft -= add;
+    }
   }
   // A aceleração de bunny hop vale só no voo de um pulo do chão; qualquer outra ação no ar a encerra.
   if (jumping) p.hopAccel = true;
@@ -313,7 +319,6 @@ export function capHorizontalSpeed(p, cfg = MOVE) {
 function endSlide(p) {
   if (!p.sliding) return;
   p.sliding = false;
-  p.slideBoostLeft = 0; // o que faltava do impulso se perde
   p.events.push({ type: 'slideEnd', duration: p.slideTime });
 }
 

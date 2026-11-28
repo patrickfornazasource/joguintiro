@@ -147,7 +147,9 @@ test('slide hop: pular no deslize sai com a velocidade do deslize e em pé', () 
   const before = speedOf(p);
   stepPlayer(p, input({ ...W, crouch: true, jump: true, jumpPressed: true }), floorMap, DT);
   assert.ok(has(p, 'jump') && has(p, 'slideEnd'));
-  assert.ok(Math.abs(speedOf(p) - before) < 1e-6, `${before} -> ${speedOf(p)}`);
+  // Não perde nada; se o impulso gradual ainda está chegando, ganha só o pedaço deste passo.
+  const gain = speedOf(p) - before;
+  assert.ok(gain > -1e-6 && gain <= (MOVE.SLIDE_BOOST / MOVE.SLIDE_BOOST_TIME) * DT + 1e-6, `${before} -> ${speedOf(p)}`);
   assert.ok(before > MOVE.WALK_SPEED, 'mais rápido que andar');
   assert.equal(p.height, PLAYER.HEIGHT, 'levanta ao pular');
 });
@@ -161,4 +163,24 @@ test('deslize: as teclas só direcionam levemente, sem acelerar', () => {
   assert.ok(speedOf(p) < before, 'não acelera');
   const turned = Math.atan2(p.vel.x, -p.vel.z);
   assert.ok(turned > 0 && turned < 0.05, `virou só um pouco: ${turned}`);
+});
+
+test('slide hop não perde o impulso: pulando logo depois de deslizar, o impulso continua chegando aos poucos no ar', () => {
+  const p = runner(10);
+  stepPlayer(p, input({ ...W, crouch: true, crouchPressed: true }), floorMap, DT);
+  stepPlayer(p, input({ ...W, crouch: true, jump: true, jumpPressed: true }), floorMap, DT); // pula na hora
+  const right = speedOf(p);
+  assert.ok(right < 10 + 0.5, `no pulo, ainda não ganhou tudo: ${right}`);
+  steps(p, input(W), MOVE.SLIDE_BOOST_TIME + 0.05);
+  assert.ok(speedOf(p) > 10 + MOVE.SLIDE_BOOST - 0.3, `no ar, recebeu o impulso: ${speedOf(p)}`);
+  assert.equal(p.slideBoostLeft, 0);
+});
+
+test('o resto do impulso se perde ao pisar sem deslizar (não vira velocidade andando)', () => {
+  const p = runner(10);
+  stepPlayer(p, input({ ...W, crouch: true, crouchPressed: true }), floorMap, DT);
+  stepPlayer(p, input(W), floorMap, DT); // solta o C no chão: o deslize acaba
+  assert.equal(p.sliding, false);
+  stepPlayer(p, input(W), floorMap, DT);
+  assert.equal(p.slideBoostLeft, 0);
 });
