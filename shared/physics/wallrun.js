@@ -13,6 +13,8 @@
 // parede). Nas outras saídas (pulo, tecla, fim da parede), após WALLRUN_REATTACH_DELAY.
 // Tempo total: o tempo de corrida soma todas as paredes do voo. Passou de WALLRUN_TOTAL_TIME,
 // a corrida termina e não entra mais (nem recarrega pulos) até tocar o chão.
+// Entradas: no máximo WALLRUN_MAX_ENTRIES corridas por voo. A entrada além do limite não vira
+// corrida (nem recarrega pulos) até tocar o chão ou pisar numa plataforma de salto.
 import { MOVE } from '../constants.js';
 import { BOX_TYPES as T } from '../maps/format.js';
 import { wishDir } from './move.js';
@@ -61,7 +63,10 @@ export function updateWallrun(p, input, dt, cfg = MOVE) {
     if (p.onGround) p.wallrunLast.exhausted = false; // tocar o chão libera a parede de novo
   }
   if (p.onGround && p.wallsUsed.length) p.wallsUsed = []; // tocar o chão: todas voltam a ser novas
-  if (p.onGround) p.wallrunUsed = 0; // tocar o chão: o tempo total volta inteiro
+  if (p.onGround) {
+    p.wallrunUsed = 0; // tocar o chão: o tempo total volta inteiro
+    p.wallrunEntries = 0; // e as entradas também
+  }
 
   const wish = wishDir(input);
   const amount = Math.hypot(wish.x, wish.z);
@@ -107,6 +112,8 @@ export function updateWallrun(p, input, dt, cfg = MOVE) {
   if (p.onGround || !wall || wall.age !== 0) return null;
   // Tempo total do voo esgotado: não entra (e por isso também não recarrega pulos).
   if (p.wallrunUsed >= cfg.WALLRUN_TOTAL_TIME) return null;
+  // Entradas do voo esgotadas: não entra (nem recarrega pulos).
+  if (p.wallrunEntries >= cfg.WALLRUN_MAX_ENTRIES) return null;
   // Toda parede vale (pedido do dono). Paredes que não são de corrida (cinza) precisam passar
   // da cabeça: a lateral de um caixote baixo não vira corrida na parede.
   if (wall.type !== T.WALLRUN && wall.box.max.y < p.pos.y + p.height) return null;
@@ -121,6 +128,7 @@ export function updateWallrun(p, input, dt, cfg = MOVE) {
   if (Math.hypot(t.x, t.z) < cfg.WALLRUN_MIN_SPEED) return null; // devagar ou de frente
 
   p.wallrun = { box: wall.box, normal: { ...wall.normal }, time: 0 };
+  p.wallrunEntries += 1;
   p.wallrunLast = null; // grudar em outra parede libera a anterior
   p.vel.y = 0; // entra sem subir nem cair: depois só a gravidade reduzida
   // Correr numa parede NOVA (não usada neste voo) recarrega o pulo duplo e os pulos na
