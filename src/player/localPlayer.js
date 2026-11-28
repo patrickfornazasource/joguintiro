@@ -1,8 +1,10 @@
 // Jogador local: junta a entrada de cada passo, roda a física compartilhada e guarda
 // a posição anterior e a atual para a câmera interpolar entre passos.
 // Sem Three.js e sem DOM: testável no Node (a câmera é atualizada em main.js).
-import { PLAYER, VIEW, MOVE, CHARGE, WEAPONS } from '../../shared/constants.js';
+import { PLAYER, VIEW, MOVE, CHARGE, WEAPONS, HEALTH } from '../../shared/constants.js';
 import { createCharge, updateCharge, refillCharge } from '../../shared/combat/charge.js';
+import { initHealth, stepHealth, chooseSpawn } from '../../shared/combat/health.js';
+import { createRng } from '../../shared/combat/targets.js';
 import { createWeapon, stepWeapon, fireWeapon, fireDischarge, stepBurst, burstActive, cancelBurst, aimDir, weaponCost, stepCans, selectSlot, cycleWeapon, switching } from '../../shared/combat/weapons.js';
 import { createPlayer, stepPlayer, emptyInput } from '../../shared/physics/player.js';
 import { createStepSmoother } from '../core/stepSmoothing.js';
@@ -149,12 +151,11 @@ export function mapArea(map) {
 }
 
 /**
- * Põe a vida cheia no jogador (F2-07: a Lata machuca quem atira). Chegar a 0 ainda não faz
- * nada: morrer e renascer é a F2-09. Renascer (R ou queda) volta com a vida cheia.
+ * Põe a vida cheia no jogador. Chegar a 0 mata (F2-09): RESPAWN_DELAY depois, renasce no ponto
+ * mais longe dos alvos vivos. Renascer (morte, R ou queda) volta com a vida e a Carga cheias.
  */
 function withHealth(p) {
-  p.health = PLAYER.MAX_HEALTH;
-  return p;
+  return initHealth(p, PLAYER.MAX_HEALTH);
 }
 
 /**
@@ -163,9 +164,10 @@ function withHealth(p) {
  *   move: números do movimento (padrão MOVE). O painel de ajuste (F1-20) passa uma cópia
  *   editável; mudar um valor nela vale no passo seguinte.
  *   chargeCfg: números da Carga (padrão CHARGE; o painel F4 passa uma cópia editável, F2-01).
- *   weaponsCfg: números das armas (padrão WEAPONS, F2-02). targets: alvos que o tiro pode acertar.
+ *   weaponsCfg: números das armas (padrão WEAPONS, F2-02). targets: alvos que o tiro pode acertar
+ *   (e os inimigos de quem o renascimento foge, F2-09). healthCfg: vida e renascimento (padrão HEALTH).
  */
-export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUSE_SENSITIVITY, fovBase = CAMERA.FOV_BASE, move = MOVE, chargeCfg = CHARGE, weaponsCfg = WEAPONS, targets = [] }) {
+export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUSE_SENSITIVITY, fovBase = CAMERA.FOV_BASE, move = MOVE, chargeCfg = CHARGE, weaponsCfg = WEAPONS, targets = [], healthCfg = HEALTH }) {
   let spawn = map.spawns[spawnIndex] ?? map.spawns[0];
   let lastGround = { x: spawn.x, z: spawn.z }; // último lugar onde pisou no chão
   const smoother = createStepSmoother(move);
@@ -182,6 +184,9 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
   let yaw = spawn.yaw ?? 0;
   let pitch = 0;
   let respawns = 0;
+  let deaths = 0; // mortes por falta de vida (F2-09)
+  let deathTimer = null; // morto: tempo até renascer (s); vivo: null
+  const spawnRng = createRng(1); // sorteio entre pontos de nascimento empatados (semente fixa)
   let eyeHeight = PLAYER.EYE_HEIGHT; // altura do olho mostrada (suavizada ao agachar/levantar)
   let roll = 0; // inclinação da câmera (rad), suavizada (corrida na parede)
   let fov = fovBase; // campo de visão mostrado (suavizado), abre com a velocidade (F1-18)
@@ -224,7 +229,16 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
     dip = { time: 0, depth: 0 };
     yaw = spawn.yaw ?? 0;
     pitch = 0;
+    deathTimer = null;
     respawns++;
+  }
+
+  /** Acabou de morrer (F2-09): corta a rajada, tira as latas em voo e começa a contar RESPAWN_DELAY. */
+  function onDeath() {
+    deaths++;
+    deathTimer = healthCfg.RESPAWN_DELAY;
+    cancelBurst(weapon);
+    shooter.projectiles = [];
   }
 
   return {
@@ -258,6 +272,20 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
     get respawns() {
       return respawns;
     },
+    /** Morto agora (vida chegou a 0), esperando renascer (F2-09). */
+    get dead() {
+      return player.dead === true;
+    },
+    /** Tempo até renascer (s), só morto; vivo: null. */
+    get respawnIn() {
+      return deathTimer;
+    },
+    /** Mortes por falta de vida (cair do mapa não conta). */
+    get deaths() {
+      return deaths;
+    },
+    /** Números da vida e do renascimento em uso (HEALTH, ou a cópia do painel de ajuste). */
+    healthCfg,
     /** Vezes que passou das paredes externas e voltou para a estação (rede de segurança). */
     get outOfMap() {
       return outOfMap;
@@ -293,8 +321,9 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
       const eye = player.crouching ? PLAYER.CROUCH_EYE_HEIGHT : PLAYER.EYE_HEIGHT;
       return { origin: { x: player.pos.x, y: player.pos.y + eye, z: player.pos.z }, dir: aimDir(yaw, pitch) };
     },
-    /** Volta ao ponto de nascimento (estação) mais perto de onde está agora (tecla R). */
+    /** Volta ao ponto de nascimento (estação) mais perto de onde está agora (tecla R). Morto: nada. */
     respawnNearest() {
+      if (player.dead) return;
       respawn(nearestSpawn(player.pos.x, player.pos.z));
     },
     sensitivity,
@@ -307,6 +336,20 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
 
     /** Um passo fixo de simulação. */
     step(keys, dt) {
+      // Morto (F2-09): parado, sem atirar, até RESPAWN_DELAY passar; aí renasce no ponto de
+      // nascimento mais longe dos alvos vivos, com vida e Carga cheias. Sem proteção ao renascer.
+      if (player.dead) {
+        player.events = [];
+        prev = { ...player.pos };
+        // Dano de fora do passo (ex.: servidor, teste): começa a contar agora.
+        if (deathTimer === null) {
+          onDeath();
+          return;
+        }
+        deathTimer -= dt;
+        if (deathTimer <= 1e-9) respawn(chooseSpawn(map.spawns, targets, spawnRng));
+        return;
+      }
       const input = buildInput(keys, yaw, pitch);
       player.yaw = yaw;
       player.pitch = pitch;
@@ -324,7 +367,13 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
       const slot = [1, 2, 3, 4].find((n) => keys.pressed(`weapon${n}`));
       if (slot) selectSlot(weapon, slot, weaponsCfg);
       else cycleWeapon(weapon, keys.wheelDir?.() ?? 0, weaponsCfg);
+      stepHealth(player, dt, healthCfg); // a vida volta depois de HEALTH_REGEN_DELAY s sem dano
       for (const x of stepCans(shooter, { map, targets }, dt, weaponsCfg, move)) lastExplosion = x;
+      // A própria Lata pode matar (metade do dano em quem atira): morto, não atira mais.
+      if (player.dead) {
+        onDeath();
+        return;
+      }
       for (const s of stepBurst(shooter, this.aim(), { map, targets }, weaponsCfg, move)) lastShot = s;
       const wantsFire = keys.isDown('fire');
       if (wantsFire && !switching(weapon) && weapon.cooldown <= 1e-9 && !burstActive(weapon) && (keys.pressed('fire') || charge.value + 1e-9 >= weaponCost(weapon.id, weaponsCfg))) {

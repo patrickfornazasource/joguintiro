@@ -84,6 +84,16 @@ export function healthReadout(health, max = PLAYER.MAX_HEALTH) {
 }
 
 /**
+ * Tela "você caiu" (F2-09): só morto. Mostra quanto falta para renascer, em décimos de segundo
+ * (vírgula decimal), sem passar de 0.
+ */
+export function deathScreen(dead, respawnIn) {
+  if (!dead) return { show: false, text: '' };
+  const left = Math.max(0, Number.isFinite(respawnIn) ? respawnIn : 0);
+  return { show: true, text: `Renasce em ${left.toFixed(1).replace('.', ',')} s` };
+}
+
+/**
  * Marcador de acerto: some depois de `time` segundos. Tipos: 'body', 'head', 'kill'
  * (o acerto que mata ganha do acerto na cabeça).
  */
@@ -172,12 +182,18 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
   const healthTrack = make('div', { position: 'relative', height: '10px', background: 'rgba(255, 255, 255, 0.12)', border: '1px solid rgba(255, 255, 255, 0.5)' }, healthBox);
   const healthFill = make('div', { position: 'absolute', left: '0', top: '0', bottom: '0', width: '100%', background: '#f0f0f0' }, healthTrack);
 
+  // Tela "você caiu" (F2-09): escurece tudo enquanto espera renascer.
+  const deathEl = make('div', { position: 'absolute', inset: '0', display: 'none', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '14px', background: 'rgba(0, 0, 0, 0.6)' }, root);
+  deathEl.id = 'hud-death';
+  make('div', { font: '700 56px/1 ui-monospace, Consolas, monospace', color: '#ff5a5a' }, deathEl).textContent = 'Você caiu';
+  const deathText = make('div', { fontSize: '20px' }, deathEl);
+
   doc.body.appendChild(root);
 
   const marker = createHitMarker();
   let lastCost = null;
   let lastDischargeAt = null;
-  const view = { weapon: null, shots: null, damageText: null, tier: null, health: null, markerKind: undefined };
+  const view = { weapon: null, shots: null, damageText: null, tier: null, health: null, markerKind: undefined, death: null };
 
   function drawDivisions(cost) {
     divisionsBox.textContent = '';
@@ -192,9 +208,16 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
     /**
      * Atualiza a cada quadro.
      * @param {{ charge: number, speed: number, health?: number, weaponId?: string, switching?: boolean,
-     *   events?: Array, dt: number, weaponsCfg?: object, move?: object }} s
+     *   events?: Array, dt: number, weaponsCfg?: object, move?: object, dead?: boolean, respawnIn?: number|null }} s
      */
-    update({ charge, speed, health, weaponId = 'rifle', switching = false, events = [], dt = 0, weaponsCfg = WEAPONS, move = MOVE }) {
+    update({ charge, speed, health, weaponId = 'rifle', switching = false, events = [], dt = 0, weaponsCfg = WEAPONS, move = MOVE, dead = false, respawnIn = null }) {
+      const ds = deathScreen(dead, respawnIn);
+      const dKey = ds.show ? ds.text : '';
+      if (dKey !== view.death) {
+        deathEl.style.display = ds.show ? 'flex' : 'none';
+        deathText.textContent = ds.text;
+        view.death = dKey;
+      }
       const w = weaponLabel(weaponId, switching);
       if (w !== view.weapon) {
         weaponEl.textContent = w;
