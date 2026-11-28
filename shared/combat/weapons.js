@@ -1,4 +1,4 @@
-// Armas (F2-02: Rifle Cinético). Código puro (sem Three.js, sem DOM): o servidor da F3 e da F8
+// Armas (F2-02: Rifle Cinético; F2-02b: rajada de 3 tiros por clique). Código puro (sem Three.js, sem DOM): o servidor da F3 e da F8
 // roda o mesmo código.
 //
 // GDD seção 3: atirar gasta Carga; o dano escala com a velocidade no momento do disparo; todo
@@ -35,14 +35,29 @@ export function rifleDamage(speed, cfg = WEAPONS, move = MOVE) {
   return cfg.RIFLE_DAMAGE * speedDamageMultiplier(speed, cfg.RIFLE_SPEED_MULT_MAX, cfg, move);
 }
 
-/** Estado da arma de um jogador: qual arma e o tempo até poder atirar de novo (s). */
+/**
+ * Estado da arma de um jogador: qual arma, o tempo até poder começar outro disparo (s) e a
+ * rajada em andamento (F2-02b): `burst.left` tiros que faltam, `burst.timer` segundos até o
+ * próximo, `burst.weaponId` a arma que começou a rajada.
+ */
 export function createWeapon(id = 'rifle') {
-  return { id, cooldown: 0 };
+  return { id, cooldown: 0, burst: { left: 0, timer: 0, weaponId: null } };
 }
 
 /** Avança os relógios da arma um passo. */
 export function stepWeapon(weapon, dt) {
   weapon.cooldown = Math.max(0, weapon.cooldown - dt);
+  if (weapon.burst?.left > 0) weapon.burst.timer -= dt;
+}
+
+/** Corta os tiros que faltam da rajada (trocar de arma, morrer). A Carga já gasta não volta. */
+export function cancelBurst(weapon) {
+  if (weapon.burst) weapon.burst = { left: 0, timer: 0, weaponId: null };
+}
+
+/** true enquanto ainda faltam tiros da rajada. */
+export function burstActive(weapon) {
+  return (weapon.burst?.left ?? 0) > 0;
 }
 
 /** Direção da mira (comprimento 1) a partir do olhar: yaw 0 = -z, pitch + = para cima. */
@@ -153,38 +168,79 @@ export function fireDischarge(shooter, aim, world = {}, cfg = WEAPONS, move = MO
   return { fired: true, spent, impulse, hits, damage };
 }
 
+/** Tiros por rajada do Rifle (pelo menos 1, inteiro). */
+function burstShots(cfg) {
+  return Math.max(1, Math.round(cfg.RIFLE_BURST_SHOTS));
+}
+
 /**
- * Dispara o Rifle (se der). Gasta a Carga, acha o primeiro acerto, aplica o dano e o coice.
- * Põe um evento em `shooter.player.events`: 'shot' (com o resultado) ou 'dryFire' (sem Carga).
- * @param {{ player: object, charge: { value: number }, weapon: { cooldown: number } }} shooter
+ * Começa uma rajada do Rifle (se der), F2-02b. A Carga da rajada inteira (RIFLE_BURST_COST) sai
+ * agora; sem Carga para a rajada inteira, não atira (evento 'dryFire'). Dá o primeiro tiro na
+ * hora; os outros RIFLE_BURST_SHOTS - 1 saem em stepBurst, um a cada RIFLE_BURST_SPACING.
+ * A espera para a próxima rajada (RIFLE_BURST_INTERVAL) conta a partir deste primeiro tiro.
+ * @param {{ player: object, charge: { value: number }, weapon: object }} shooter
  * @param {{ origin: {x,y,z}, dir: {x,y,z} }} aim
  * @param {{ map?: object, targets?: Array }} world
  * @returns {{ fired: boolean, reason?: 'cooldown'|'noCharge', hit?: string, damage?: number,
- *   point?: {x,y,z}, target?: object }}
+ *   point?: {x,y,z}, target?: object }} o resultado do primeiro tiro
  */
 export function fireRifle(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE) {
   const { player, charge, weapon } = shooter;
-  if (weapon.cooldown > 1e-9) return { fired: false, reason: 'cooldown' };
-  if (!spendCharge(charge, cfg.RIFLE_COST)) {
+  if (weapon.cooldown > 1e-9 || burstActive(weapon)) return { fired: false, reason: 'cooldown' };
+  if (!spendCharge(charge, cfg.RIFLE_BURST_COST)) {
     player.events.push({ type: 'dryFire', weapon: 'rifle' });
     return { fired: false, reason: 'noCharge' };
   }
-  weapon.cooldown = cfg.RIFLE_FIRE_INTERVAL;
-  const speed = Math.hypot(player.vel.x, player.vel.z); // velocidade no momento do disparo
+  weapon.cooldown = cfg.RIFLE_BURST_INTERVAL;
+  weapon.burst = { left: burstShots(cfg) - 1, timer: cfg.RIFLE_BURST_SPACING, weaponId: 'rifle' };
+  return rifleShot(shooter, aim, world, cfg, move, 1);
+}
+
+/**
+ * Dá os tiros da rajada que chegaram na hora neste passo (chamar depois de stepWeapon, com a mira
+ * e a posição do momento). Se a arma mudou desde o começo da rajada, corta os tiros que faltam.
+ * @returns {Array} os resultados dos tiros dados agora (pode ser vazio)
+ */
+export function stepBurst(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE) {
+  const { weapon } = shooter;
+  const out = [];
+  if (!burstActive(weapon)) return out;
+  if (weapon.burst.weaponId !== weapon.id) {
+    cancelBurst(weapon);
+    return out;
+  }
+  const total = burstShots(cfg);
+  while (weapon.burst.left > 0 && weapon.burst.timer <= 1e-9) {
+    const index = total - weapon.burst.left + 1;
+    weapon.burst.left--;
+    weapon.burst.timer += cfg.RIFLE_BURST_SPACING;
+    out.push(rifleShot(shooter, aim, world, cfg, move, index));
+  }
+  return out;
+}
+
+/**
+ * Um tiro do Rifle (hitscan): acha o primeiro acerto, aplica o dano (com a velocidade deste
+ * momento) e o coice. Põe o evento 'shot' em `shooter.player.events`. Não gasta Carga (a rajada
+ * já pagou no primeiro tiro).
+ */
+function rifleShot(shooter, aim, world, cfg, move, burstIndex) {
+  const { player } = shooter;
+  const speed = Math.hypot(player.vel.x, player.vel.z); // velocidade no momento do tiro
   const hit = castRay(aim.origin, aim.dir, cfg.RIFLE_RANGE, { ...world, ignore: player });
   // Cabeça (F2-05): o dano da velocidade vezes HEADSHOT_MULT.
   const damage = rifleDamage(speed, cfg, move) * (hit.part === 'head' ? cfg.HEADSHOT_MULT : 1);
   // killed: este tiro zerou a vida do alvo (marcador de acerto do HUD, F2-04).
   const killed = hit.kind === 'target' && applyDamage(hit.target, damage) > 0 && hit.target.health <= 0;
   applyRecoil(player, aim.dir, cfg.RIFLE_RECOIL, cfg, move);
-  const result = { fired: true, hit: hit.kind, part: hit.part, damage, killed, point: hit.point, target: hit.target, speed };
-  player.events.push({ type: 'shot', weapon: 'rifle', origin: { ...aim.origin }, dir: { ...aim.dir }, point: hit.point, hit: hit.kind, part: hit.part, damage, killed });
+  const result = { fired: true, hit: hit.kind, part: hit.part, damage, killed, point: hit.point, target: hit.target, speed, burstIndex };
+  player.events.push({ type: 'shot', weapon: 'rifle', origin: { ...aim.origin }, dir: { ...aim.dir }, point: hit.point, hit: hit.kind, part: hit.part, damage, killed, burstIndex });
   return result;
 }
 
 /**
- * Dispara a arma atual de quem atira. Hoje só o Rifle; o Spray (F2-06) e a Lata (F2-07) entram
- * aqui, cada um com a sua regra.
+ * Dispara a arma atual de quem atira. Hoje só o Rifle (começa uma rajada; os outros tiros saem
+ * em stepBurst); o Spray (F2-06) e a Lata (F2-07) entram aqui, cada um com a sua regra.
  */
 export function fireWeapon(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE) {
   switch (shooter.weapon.id) {
