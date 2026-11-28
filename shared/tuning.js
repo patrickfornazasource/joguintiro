@@ -148,12 +148,18 @@ export const WEAPON_TUNING_GROUPS = Object.freeze([
       ['RIFLE_RANGE', 'Rifle: alcance', 'm', NUM],
       ['RIFLE_RECOIL', 'Rifle: coice (empurrão para trás)', 'm/s', NUM],
       ['HEADSHOT_MULT', 'Acerto na cabeça: dano', 'vezes', NUM],
+      ['WEAPON_UP_SPEED_MAX', 'Teto para cima dos empurrões de arma (todas as armas)', 'm/s', NUM],
     ],
   },
   {
     name: 'Descarga',
     items: [
-      ['DISCHARGE_MIN_CHARGE', 'Descarga: Carga mínima (marca na barra)', 'pontos de Carga', NUM],
+      ['DISCHARGE_MIN_CHARGE', 'Descarga: Carga mínima (e marca na barra)', 'pontos de Carga', NUM],
+      ['DISCHARGE_IMPULSE_PER_CHARGE', 'Descarga: empurrão por ponto de Carga', 'm/s por ponto', NUM],
+      ['DISCHARGE_RANGE', 'Descarga: alcance do cone', 'm', NUM],
+      ['DISCHARGE_CONE_DEG', 'Descarga: abertura do cone', 'graus', NUM],
+      ['DISCHARGE_DAMAGE_PER_CHARGE', 'Descarga: dano por ponto de Carga', 'vida por ponto', NUM],
+      ['DISCHARGE_FALLOFF_MIN', 'Descarga: dano que sobra na ponta do alcance', '0 a 1', FRAC],
     ],
   },
 ]);

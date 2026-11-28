@@ -5,13 +5,16 @@
 // disparo empurra o jogador na direção oposta à mira. Seção 6, Rifle: tiro instantâneo e
 // preciso, custo baixo, dano médio que escala forte com a velocidade, coice pequeno.
 //
-// Coice: por enquanto só a parte HORIZONTAL (WEAPONS.RECOIL_VERTICAL_SCALE = 0), até a decisão
-// do dono sobre o limite vertical de impulsos de arma (dúvida 14 das fichas da F2).
-import { WEAPONS, MOVE } from '../constants.js';
+// Coice do Rifle: só a parte HORIZONTAL (WEAPONS.RECOIL_VERTICAL_SCALE = 0).
+// F2-03: Descarga (botão direito) e o teto de 20 m/s para cima em todo impulso de arma
+// (decisão do dono em 28/11, applyWeaponImpulse).
+import { WEAPONS, MOVE, PLAYER } from '../constants.js';
 import { spendCharge } from './charge.js';
 import { castRay } from './hitscan.js';
 import { applyDamage } from './targets.js';
 import { capHorizontalSpeed } from '../physics/player.js';
+import { endWallrun } from '../physics/wallrun.js';
+import { endRail } from '../physics/rail.js';
 
 /**
  * Multiplicador do dano pela velocidade horizontal: 1 até a velocidade de andar, sobe em linha
@@ -49,14 +52,105 @@ export function aimDir(yaw, pitch) {
 }
 
 /**
+ * Soma um impulso de arma (m/s) à velocidade do jogador (F2-03). Vale para a Descarga, a Lata e o
+ * coice de qualquer arma. Na horizontal respeita MOVE.MAX_SPEED. Na vertical, para cima, respeita
+ * o teto WEAPONS.WEAPON_UP_SPEED_MAX: o resultado não passa do teto e, se já estava acima (ex.:
+ * plataforma de salto), o impulso não soma mais para cima (mas também não freia). Para baixo, soma
+ * livre. Um impulso para cima tira o jogador do chão (como a plataforma de salto).
+ * @param {object} player jogador da física (vel, onGround...), alterado no lugar
+ * @param {{x: number, y: number, z: number}} impulse (m/s)
+ */
+export function applyWeaponImpulse(player, impulse, cfg = WEAPONS, move = MOVE) {
+  player.vel.x += impulse.x;
+  player.vel.z += impulse.z;
+  if (impulse.y > 0) {
+    const before = player.vel.y;
+    player.vel.y = Math.max(before, Math.min(before + impulse.y, cfg.WEAPON_UP_SPEED_MAX));
+    if (player.vel.y > 0) {
+      player.onGround = false;
+      player.coyote = 0;
+    }
+  } else {
+    player.vel.y += impulse.y;
+  }
+  capHorizontalSpeed(player, move);
+}
+
+/**
  * Coice: soma `amount` m/s na direção oposta à mira. A parte vertical é multiplicada por
- * RECOIL_VERTICAL_SCALE (hoje 0). Respeita o limite de velocidade horizontal (MOVE.MAX_SPEED).
+ * RECOIL_VERTICAL_SCALE (hoje 0: o Rifle só empurra na horizontal). Usa applyWeaponImpulse
+ * (limite horizontal e teto para cima).
  */
 export function applyRecoil(player, dir, amount, cfg = WEAPONS, move = MOVE) {
-  player.vel.x -= dir.x * amount;
-  player.vel.z -= dir.z * amount;
-  player.vel.y -= dir.y * amount * cfg.RECOIL_VERTICAL_SCALE;
-  capHorizontalSpeed(player, move);
+  applyWeaponImpulse(player, { x: -dir.x * amount, y: -dir.y * amount * cfg.RECOIL_VERTICAL_SCALE, z: -dir.z * amount }, cfg, move);
+}
+
+/** Pontos do eixo do corpo usados pelo cone (fração da altura, dos pés à cabeça). Geometria, não balanceamento. */
+const BODY_SAMPLES = [0.1, 0.3, 0.5, 0.7, 0.9];
+
+/**
+ * Alvos atingidos pelo cone da Descarga, com o dano de cada um (sem aplicar).
+ * Um alvo é atingido se algum ponto do eixo do corpo (BODY_SAMPLES) está a até DISCHARGE_RANGE m,
+ * a até metade de DISCHARGE_CONE_DEG graus da mira e sem parede sólida no meio (assim um alvo
+ * colado também conta). Vale o ponto mais perto. Dano = DISCHARGE_DAMAGE_PER_CHARGE x Carga gasta,
+ * caindo em linha reta até DISCHARGE_FALLOFF_MIN na ponta do alcance. Quem dispara fica de fora.
+ * @returns {Array<{ target: object, dist: number, damage: number }>}
+ */
+export function dischargeHits(aim, spent, world = {}, cfg = WEAPONS) {
+  const cosHalf = Math.cos(((cfg.DISCHARGE_CONE_DEG / 2) * Math.PI) / 180);
+  const o = aim.origin;
+  const out = [];
+  for (const t of world.targets ?? []) {
+    if (t === world.ignore || t.dead) continue;
+    const h = t.height ?? PLAYER.HEIGHT;
+    let best = Infinity;
+    for (const f of BODY_SAMPLES) {
+      const v = { x: t.pos.x - o.x, y: t.pos.y + h * f - o.y, z: t.pos.z - o.z };
+      const dist = Math.hypot(v.x, v.y, v.z);
+      if (dist > cfg.DISCHARGE_RANGE || dist >= best) continue;
+      const dir = dist > 1e-9 ? { x: v.x / dist, y: v.y / dist, z: v.z / dist } : aim.dir;
+      if (dir.x * aim.dir.x + dir.y * aim.dir.y + dir.z * aim.dir.z < cosHalf - 1e-12) continue;
+      if (dist > 1e-9 && castRay(o, dir, dist, { map: world.map }).kind === 'box') continue; // parede no meio
+      best = dist;
+    }
+    if (best === Infinity) continue;
+    const k = 1 - (1 - cfg.DISCHARGE_FALLOFF_MIN) * Math.min(1, best / cfg.DISCHARGE_RANGE);
+    out.push({ target: t, dist: best, damage: cfg.DISCHARGE_DAMAGE_PER_CHARGE * spent * k });
+  }
+  return out;
+}
+
+/**
+ * Descarga (F2-03, GDD seções 3 e 6): o disparo alternativo de qualquer arma (botão direito).
+ * Só com pelo menos DISCHARGE_MIN_CHARGE de Carga; gasta TODA a Carga. Empurra quem dispara na
+ * direção oposta à mira com DISCHARGE_IMPULSE_PER_CHARGE x Carga gasta (mirar para baixo levanta),
+ * via applyWeaponImpulse (limite horizontal e teto para cima). Causa dano num cone curto à frente
+ * (dischargeHits). Não machuca quem dispara. Na corrida na parede ou no corrimão, solta o jogador.
+ * Põe um evento em `shooter.player.events`: 'discharge' ou 'dryFire' (Carga abaixo do mínimo).
+ * @param {{ player: object, charge: { value: number } }} shooter
+ * @param {{ origin: {x,y,z}, dir: {x,y,z} }} aim
+ * @param {{ map?: object, targets?: Array }} world
+ * @returns {{ fired: boolean, reason?: 'noCharge', spent?: number, impulse?: {x,y,z},
+ *   hits?: Array<{ target: object, dist: number, damage: number }>, damage?: number }}
+ */
+export function fireDischarge(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE) {
+  const { player, charge } = shooter;
+  if (!(charge.value + 1e-9 >= cfg.DISCHARGE_MIN_CHARGE)) {
+    player.events.push({ type: 'dryFire', weapon: 'discharge' });
+    return { fired: false, reason: 'noCharge' };
+  }
+  const spent = charge.value;
+  charge.value = 0;
+  if (player.wallrun) endWallrun(player);
+  if (player.rail) endRail(player, 'discharge');
+  const amount = cfg.DISCHARGE_IMPULSE_PER_CHARGE * spent;
+  const impulse = { x: -aim.dir.x * amount, y: -aim.dir.y * amount, z: -aim.dir.z * amount };
+  applyWeaponImpulse(player, impulse, cfg, move);
+  const hits = dischargeHits(aim, spent, { ...world, ignore: player }, cfg);
+  for (const h of hits) applyDamage(h.target, h.damage);
+  const damage = hits.reduce((s, h) => s + h.damage, 0);
+  player.events.push({ type: 'discharge', origin: { ...aim.origin }, dir: { ...aim.dir }, spent, impulse, hits: hits.length, damage });
+  return { fired: true, spent, impulse, hits, damage };
 }
 
 /**

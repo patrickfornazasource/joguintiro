@@ -23,8 +23,8 @@ function closest(seg, pos) {
   return { s, len, t, point, dist: Math.hypot(pos.x - point.x, pos.y - point.y, pos.z - point.z) };
 }
 
-/** Termina o trilho (lembra qual foi, para não grudar de novo na hora). */
-function endRail(p, reason) {
+/** Termina o trilho (lembra qual foi, para não grudar de novo na hora). Usado também pela Descarga (F2-03). */
+export function endRail(p, reason) {
   p.railLast = { box: p.rail.box, age: 0 };
   p.rail = null;
   p.events.push({ type: 'railEnd', reason });

@@ -3,7 +3,7 @@
 // Sem Three.js e sem DOM: testável no Node (a câmera é atualizada em main.js).
 import { PLAYER, VIEW, MOVE, CHARGE, WEAPONS } from '../../shared/constants.js';
 import { createCharge, updateCharge, refillCharge } from '../../shared/combat/charge.js';
-import { createWeapon, stepWeapon, fireWeapon, aimDir } from '../../shared/combat/weapons.js';
+import { createWeapon, stepWeapon, fireWeapon, fireDischarge, aimDir } from '../../shared/combat/weapons.js';
 import { createPlayer, stepPlayer, emptyInput } from '../../shared/physics/player.js';
 import { createStepSmoother } from '../core/stepSmoothing.js';
 import { rightOf } from '../../shared/physics/move.js';
@@ -166,6 +166,7 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
   const charge = createCharge(chargeCfg); // Carga Cinética (F2-01): começa cheia
   const weapon = createWeapon('rifle'); // Rifle Cinético (F2-02)
   let lastShot = null; // resultado do último tiro (painel F3)
+  let lastDischarge = null; // resultado da última Descarga (painel F3)
   let prev = { ...player.pos };
   let yaw = spawn.yaw ?? 0;
   let pitch = 0;
@@ -261,6 +262,10 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
     get lastShot() {
       return lastShot;
     },
+    /** Resultado da última Descarga (Carga gasta, empurrão, dano), ou null (F2-03). */
+    get lastDischarge() {
+      return lastDischarge;
+    },
     /** Origem e direção da mira agora: o olho do jogador e para onde ele olha. */
     aim() {
       const eye = player.crouching ? PLAYER.CROUCH_EYE_HEIGHT : PLAYER.EYE_HEIGHT;
@@ -295,6 +300,11 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
       if (wantsFire && weapon.cooldown <= 1e-9 && (keys.pressed('fire') || charge.value + 1e-9 >= weaponsCfg.RIFLE_COST)) {
         const shot = fireWeapon({ player, charge, weapon }, this.aim(), { map, targets }, weaponsCfg, move);
         if (shot.fired) lastShot = shot;
+      }
+      // Descarga (F2-03): um disparo por clique do botão direito. Abaixo do mínimo, só o aviso (dryFire).
+      if (keys.pressed('altFire')) {
+        const d = fireDischarge({ player, charge, weapon }, this.aim(), { map, targets }, weaponsCfg, move);
+        if (d.fired) lastDischarge = d;
       }
       // Afundamento ao pousar de alto (> 3 m): mede a queda desde o ponto mais alto no ar.
       if (!player.onGround) airPeak = Math.max(airPeak ?? player.pos.y, player.pos.y);
