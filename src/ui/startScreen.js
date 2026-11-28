@@ -19,10 +19,11 @@ const CONTROLS = [
 
 /**
  * Cria a tela inicial sobre o jogo.
- * @param {{ canvas: HTMLCanvasElement, doc?: Document, extra?: Array<[string, string]> }} opts
+ * @param {{ canvas: HTMLCanvasElement, doc?: Document, extra?: Array<[string, string]>, sound?: { enabled: boolean, toggle: () => boolean } }} opts
  *   extra: teclas a mais na lista (ex.: F4 no modo ajuste)
+ *   sound: liga e desliga do som (F2-11); com ele, a tela mostra o botão de som
  */
-export function createStartScreen({ canvas, doc = document, extra = [] }) {
+export function createStartScreen({ canvas, doc = document, extra = [], sound = null }) {
   const el = doc.createElement('div');
   el.id = 'start-screen';
   Object.assign(el.style, {
@@ -73,6 +74,33 @@ export function createStartScreen({ canvas, doc = document, extra = [] }) {
     list.append(row);
   }
   box.append(title, cta, list);
+  // Botão de som (F2-11): liga e desliga sem começar o jogo (o clique não trava o mouse).
+  let soundButton = null;
+  if (sound) {
+    soundButton = doc.createElement('button');
+    soundButton.id = 'sound-toggle';
+    soundButton.type = 'button';
+    Object.assign(soundButton.style, {
+      marginTop: '16px',
+      padding: '6px 16px',
+      font: '14px system-ui, sans-serif',
+      color: '#f0f0f0',
+      background: 'transparent',
+      border: '1px solid #00e5ff',
+      borderRadius: '4px',
+      cursor: 'pointer',
+    });
+    const label = () => {
+      soundButton.textContent = sound.enabled ? 'Som: ligado' : 'Som: desligado';
+    };
+    label();
+    soundButton.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sound.toggle();
+      label();
+    });
+    box.append(soundButton);
+  }
   el.append(box);
   doc.body.appendChild(el);
 
