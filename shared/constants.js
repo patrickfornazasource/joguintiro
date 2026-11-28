@@ -121,6 +121,12 @@ export const MOVE = Object.freeze({
    * tocar o chão. Decisão do dono (28/11, como no Titanfall 2): poços de parede não sobem sem fim.
    */
   WALLRUN_TOTAL_TIME: 3,
+  /**
+   * Máximo de corridas na parede por voo (entradas). Zera ao tocar o chão ou ao pisar numa
+   * plataforma de salto. A entrada além do limite não vira corrida nem recarrega pulos.
+   * Decisão do dono (28/11): o poço de paredes não pode subir ~11 m.
+   */
+  WALLRUN_MAX_ENTRIES: 4,
   /** Fração da gravidade durante a corrida na parede (0 a 1): quase não cai. */
   WALLRUN_GRAVITY_SCALE: 0.12,
   /** Ganho de velocidade ao longo da parede (m/s²). */
