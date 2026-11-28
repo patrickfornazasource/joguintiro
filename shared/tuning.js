@@ -63,7 +63,7 @@ export const TUNING_GROUPS = Object.freeze([
   {
     name: 'Parede',
     items: [
-      ['WALLRUN_MIN_SPEED', 'Velocidade mínima para correr na parede', 'm/s', NUM],
+      ['WALLRUN_MIN_SPEED_FRACTION', 'Velocidade mínima para correr na parede (parte da velocidade de andar)', '0 a 1', FRAC],
       ['WALLRUN_MAX_TIME', 'Tempo máximo na parede', 's', NUM],
       ['WALLRUN_TOTAL_TIME', 'Tempo total na parede por voo', 's', NUM],
       ['WALLRUN_MAX_ENTRIES', 'Corridas na parede por voo', 'entradas', INT],

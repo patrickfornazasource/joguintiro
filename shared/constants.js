@@ -111,8 +111,14 @@ export const MOVE = Object.freeze({
   WALL_PROBE: 0.15,
   /** Por quanto tempo a última parede é lembrada depois de desencostar (s). */
   WALL_MEMORY: 0.15,
-  /** Velocidade mínima ao longo da parede para correr nela (m/s). */
-  WALLRUN_MIN_SPEED: 6,
+  /**
+   * Velocidade mínima ao longo da parede para correr nela, em fração de WALK_SPEED (0 a 1).
+   * Era um número fixo (6 m/s), escolhido na F1-12 com WALK_SPEED 9 (2/3 dela). O #39 baixou o andar
+   * para 8 m/s e a folga caiu de 3 para 2 m/s: de lado na parede, andando, quase não grudava
+   * (correção da corrida na parede, 28/11). Em fração, a regra acompanha WALK_SPEED (também no F4).
+   * Com WALK_SPEED 8: 5,33 m/s.
+   */
+  WALLRUN_MIN_SPEED_FRACTION: 2 / 3,
   /** Tempo máximo correndo numa parede (s). */
   WALLRUN_MAX_TIME: 1.5,
   /**

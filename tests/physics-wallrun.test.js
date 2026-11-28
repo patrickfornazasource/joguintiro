@@ -5,6 +5,7 @@ import { box, BOX_TYPES as T, validateMap } from '../shared/maps/format.js';
 import { sandbox, WALLRUN_CORRIDOR as C } from '../shared/maps/sandbox.js';
 import { createPlayer, stepPlayer, emptyInput } from '../shared/physics/player.js';
 import { updateWall } from '../shared/physics/walls.js';
+import { wallrunMinSpeed } from '../shared/physics/wallrun.js';
 
 const DT = PHYSICS.FIXED_DT;
 const R = PLAYER.RADIUS;
@@ -133,7 +134,7 @@ test('parede comum (cinza) também vale, se for mais alta que a cabeça (pedido 
 });
 
 test('não entra: devagar, de frente ou no chão', () => {
-  assert.equal(nearWall(MOVE.WALLRUN_MIN_SPEED - 1).wallrun, null, 'devagar');
+  assert.equal(nearWall(wallrunMinSpeed() - 1).wallrun, null, 'devagar');
   const headOn = createPlayer({ x: 2 - R - 0.3, y: 10, z: 0, yaw: -Math.PI / 2 });
   headOn.vel = { x: 12, y: 0, z: 0 };
   for (let i = 0; i < 30; i++) stepPlayer(headOn, input(), mapWith(longWall), DT);

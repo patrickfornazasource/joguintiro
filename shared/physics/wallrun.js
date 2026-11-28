@@ -2,7 +2,8 @@
 //
 // Entrar: no ar, encostado agora em qualquer parede (cinza, ciano ou externa; pedido do dono
 // depois da F1-20; as de outro tipo precisam ser mais altas que a cabeça), com velocidade ao longo dela
-// acima de WALLRUN_MIN_SPEED (de frente para a parede não entra), e fora do tempo de
+// acima de wallrunMinSpeed (fração WALLRUN_MIN_SPEED_FRACTION da velocidade de andar; de frente
+// para a parede não entra), e fora do tempo de
 // espera para voltar à mesma parede. Ao entrar, recarrega o pulo duplo.
 // Durante: velocidade só ao longo da parede (mais uma leve "cola" contra ela), gravidade
 // reduzida (aplicada em stepBody), ganho de velocidade até WALLRUN_MAX_SPEED.
@@ -18,6 +19,15 @@
 import { MOVE } from '../constants.js';
 import { BOX_TYPES as T } from '../maps/format.js';
 import { wishDir } from './move.js';
+
+/**
+ * Velocidade mínima ao longo da parede para entrar e continuar correndo (m/s): uma fração de
+ * WALK_SPEED, para a regra acompanhar a velocidade de andar (um número fixo deixou de servir quando
+ * o andar caiu de 9 para 8 m/s no #39).
+ */
+export function wallrunMinSpeed(cfg = MOVE) {
+  return cfg.WALLRUN_MIN_SPEED_FRACTION * cfg.WALK_SPEED;
+}
 
 /** Parte horizontal da velocidade ao longo da parede (tira a componente na direção da normal). */
 function alongWall(vel, n) {
@@ -36,6 +46,31 @@ export function endWallrun(p, exhausted = false) {
   p.wallrunLast = { box: p.wallrun.box, age: 0, exhausted };
   p.wallrun = null;
   p.events.push({ type: 'wallrunEnd' });
+}
+
+/**
+ * Coice de tiro durante a corrida na parede (GDD seção 3: pode atirar correndo na parede; só a
+ * Descarga cancela). O coice continua mudando a velocidade ao longo da parede (atirar para trás
+ * acelera, para a frente freia), mas não a deixa abaixo de wallrunMinSpeed nem a inverte: senão
+ * a regra de "velocidade baixa" derrubava da parede e ainda bloqueava a parede até tocar o chão.
+ * Chamar logo depois de somar o impulso, com a velocidade de antes dele.
+ * @param {object} p jogador (alterado no lugar); sem corrida em andamento, nada muda
+ * @param {{x: number, z: number}} before velocidade horizontal antes do impulso
+ */
+export function keepWallrunAfterImpulse(p, before, cfg = MOVE) {
+  if (!p.wallrun) return;
+  const n = p.wallrun.normal;
+  const t0 = alongWall(before, n);
+  const s0 = Math.hypot(t0.x, t0.z);
+  if (s0 < 1e-9) return;
+  const ux = t0.x / s0;
+  const uz = t0.z / s0;
+  const along = p.vel.x * ux + p.vel.z * uz; // velocidade no sentido em que já corria
+  const min = Math.min(wallrunMinSpeed(cfg), s0); // nunca acelera por causa do coice
+  if (along >= min) return;
+  const add = min - along;
+  p.vel.x += ux * add;
+  p.vel.z += uz * add;
 }
 
 /** Velocidade do passo durante a corrida: ao longo da parede, ganhando velocidade, colada nela. */
@@ -98,7 +133,7 @@ export function updateWallrun(p, input, dt, cfg = MOVE) {
     const touching = p.wall && p.wall.age === 0 && p.wall.box === w.box;
     const t = alongWall(p.vel, n);
     const awayFromWall = amount > 0 && (wish.x * n.x + wish.z * n.z) / amount > cfg.WALLRUN_RELEASE_DOT;
-    const exhausted = w.time >= cfg.WALLRUN_MAX_TIME || p.wallrunUsed >= cfg.WALLRUN_TOTAL_TIME || Math.hypot(t.x, t.z) < cfg.WALLRUN_MIN_SPEED;
+    const exhausted = w.time >= cfg.WALLRUN_MAX_TIME || p.wallrunUsed >= cfg.WALLRUN_TOTAL_TIME || Math.hypot(t.x, t.z) < wallrunMinSpeed(cfg);
     if (p.onGround || !touching || exhausted || awayFromWall) {
       endWallrun(p, exhausted);
       return null;
@@ -125,7 +160,7 @@ export function updateWallrun(p, input, dt, cfg = MOVE) {
   const faceAxis = wall.normal.x !== 0 ? 'z' : 'x';
   if (wall.box.max[faceAxis] - wall.box.min[faceAxis] < cfg.WALLRUN_MIN_FACE) return null;
   const t = alongWall(p.vel, wall.normal);
-  if (Math.hypot(t.x, t.z) < cfg.WALLRUN_MIN_SPEED) return null; // devagar ou de frente
+  if (Math.hypot(t.x, t.z) < wallrunMinSpeed(cfg)) return null; // devagar ou de frente
 
   p.wallrun = { box: wall.box, normal: { ...wall.normal }, time: 0 };
   p.wallrunEntries += 1;
