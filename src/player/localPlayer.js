@@ -3,7 +3,7 @@
 // Sem Three.js e sem DOM: testável no Node (a câmera é atualizada em main.js).
 import { PLAYER, VIEW, MOVE, CHARGE, WEAPONS } from '../../shared/constants.js';
 import { createCharge, updateCharge, refillCharge } from '../../shared/combat/charge.js';
-import { createWeapon, stepWeapon, fireWeapon, fireDischarge, aimDir, weaponCost } from '../../shared/combat/weapons.js';
+import { createWeapon, stepWeapon, fireWeapon, fireDischarge, stepBurst, burstActive, cancelBurst, aimDir, weaponCost } from '../../shared/combat/weapons.js';
 import { createPlayer, stepPlayer, emptyInput } from '../../shared/physics/player.js';
 import { createStepSmoother } from '../core/stepSmoothing.js';
 import { rightOf } from '../../shared/physics/move.js';
@@ -201,6 +201,7 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
     lastGround = { x: at.x, z: at.z };
     player = createPlayer(spawn, move);
     refillCharge(charge, chargeCfg); // GDD seção 11: renasce com Carga cheia
+    cancelBurst(weapon); // morrer ou renascer corta a rajada (F2-02b)
     prev = { ...player.pos };
     smoother.reset();
     eyeHeight = PLAYER.EYE_HEIGHT;
@@ -293,16 +294,20 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
       const wasOnGround = player.onGround;
       stepPlayer(player, input, map, dt, move);
       updateCharge(charge, player, dt, chargeCfg, move); // depois da física: lê velocidade e eventos
-      // Tiro (F2-02): segurar o botão atira na cadência da arma. Sem Carga, só o aperto avisa
-      // (evento dryFire), para não repetir o aviso a cada passo.
+      // Tiro (F2-02, rajada F2-02b): os tiros que faltam da rajada saem na hora deles, com a mira
+      // deste passo. Segurar o botão começa outra rajada quando a espera acaba. Sem Carga, só o
+      // aperto avisa (evento dryFire), para não repetir o aviso a cada passo.
       stepWeapon(weapon, dt);
       // Só para testar o Spray (F2-06): tecla 2 = Spray, tecla 1 = volta ao Rifle. A troca
-      // completa (tempo de troca, roda do mouse etc.) é da F2-08. A espera entre tiros continua.
+      // completa (tempo de troca, roda do mouse etc.) é da F2-08. A espera entre disparos continua;
+      // trocar no meio da rajada a corta (stepBurst confere a arma).
       if (keys.pressed('weapon2')) weapon.id = 'spray';
       else if (keys.pressed('weapon1')) weapon.id = 'rifle';
+      const shooter = { player, charge, weapon };
+      for (const s of stepBurst(shooter, this.aim(), { map, targets }, weaponsCfg, move)) lastShot = s;
       const wantsFire = keys.isDown('fire');
-      if (wantsFire && weapon.cooldown <= 1e-9 && (keys.pressed('fire') || charge.value + 1e-9 >= weaponCost(weapon.id, weaponsCfg))) {
-        const shot = fireWeapon({ player, charge, weapon }, this.aim(), { map, targets }, weaponsCfg, move);
+      if (wantsFire && weapon.cooldown <= 1e-9 && !burstActive(weapon) && (keys.pressed('fire') || charge.value + 1e-9 >= weaponCost(weapon.id, weaponsCfg))) {
+        const shot = fireWeapon(shooter, this.aim(), { map, targets }, weaponsCfg, move);
         if (shot.fired) lastShot = shot;
       }
       // Descarga (F2-03): um disparo por clique do botão direito. Abaixo do mínimo, só o aviso (dryFire).

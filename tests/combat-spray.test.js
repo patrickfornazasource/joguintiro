@@ -6,7 +6,7 @@ import { WEAPONS, MOVE, PHYSICS, PLAYER } from '../shared/constants.js';
 import { box } from '../shared/maps/format.js';
 import { createPlayer, stepPlayer, emptyInput } from '../shared/physics/player.js';
 import { createCharge, updateCharge } from '../shared/combat/charge.js';
-import { createWeapon, stepWeapon, fireWeapon, fireSpray, fireRifle, sprayPelletDamage, sprayCloseDamage, pelletDirs, weaponCost, aimDir } from '../shared/combat/weapons.js';
+import { createWeapon, stepWeapon, stepBurst, fireWeapon, fireSpray, fireRifle, sprayPelletDamage, sprayCloseDamage, pelletDirs, weaponCost, aimDir } from '../shared/combat/weapons.js';
 import { weaponCost as hudWeaponCost, nextShotDamage } from '../src/ui/combatHud.js';
 import { createLocalPlayer } from '../src/player/localPlayer.js';
 import { getMap } from '../shared/maps/index.js';
@@ -30,6 +30,17 @@ function shooter({ id = 'spray', speed = 0, charge = 100 } = {}) {
 /** Mira na altura do peito (1 m), para os bagos pegarem no corpo. */
 const aim = (dir = FWD, pos = { x: 0, y: 0, z: 0 }, y = 1) => ({ origin: { x: pos.x, y: pos.y + y, z: pos.z }, dir });
 const world = (targets) => ({ map: { boxes: [floor] }, targets });
+/** Rajada inteira do Rifle, parado (F2-02b): dano somado e quem atirou. */
+function rifleBurst(w, dir = FWD, prep = () => {}) {
+  const s = shooter({ id: 'rifle' });
+  prep(s);
+  let damage = fireRifle(s, aim(dir), w).damage;
+  for (let i = 0; i < 1 / DT; i++) {
+    stepWeapon(s.weapon, DT);
+    for (const shot of stepBurst(s, aim(dir), w)) damage += shot.damage;
+  }
+  return { damage, s };
+}
 
 test('de perto: todos os bagos acertam e o Spray dá mais dano que o Rifle', () => {
   const t1 = target(0, -3);
@@ -38,9 +49,11 @@ test('de perto: todos os bagos acertam e o Spray dá mais dano que o Rifle', () 
   assert.equal(r.hits, WEAPONS.SPRAY_PELLETS, 'a 3 m, os 8 bagos pegam no corpo');
   assert.ok(near(r.damage, WEAPONS.SPRAY_PELLETS * WEAPONS.SPRAY_PELLET_DAMAGE), `dano ${r.damage}`);
   assert.ok(near(t1.health, 1000 - r.damage));
+  // Rifle: a rajada inteira (F2-02b) no mesmo alvo, parado.
   const t2 = target(0, -3);
-  const rr = fireRifle(shooter({ id: 'rifle' }), aim(), world([t2]));
-  assert.ok(r.damage > rr.damage * 2, `Spray ${r.damage} x Rifle ${rr.damage}`);
+  const rifle = rifleBurst(world([t2]));
+  assert.ok(rifle.damage > 0);
+  assert.ok(r.damage > rifle.damage, `Spray ${r.damage} x rajada do Rifle ${rifle.damage}`);
 });
 
 test('de longe: quase nada; fora do alcance, nada', () => {
@@ -86,7 +99,7 @@ test('custo e cadência: gasta SPRAY_COST, espera SPRAY_FIRE_INTERVAL; sem Carga
   assert.equal(fireSpray(s, aim()).reason, 'cooldown', 'antes do intervalo ainda espera');
   stepWeapon(s.weapon, 0.05);
   assert.equal(fireSpray(s, aim()).fired, true);
-  assert.ok(WEAPONS.SPRAY_FIRE_INTERVAL > WEAPONS.RIFLE_FIRE_INTERVAL);
+  assert.ok(WEAPONS.SPRAY_FIRE_INTERVAL > WEAPONS.RIFLE_BURST_INTERVAL);
   const poor = shooter({ charge: WEAPONS.SPRAY_COST - 1 });
   assert.deepEqual(fireSpray(poor, aim()), { fired: false, reason: 'noCharge' });
   assert.equal(poor.charge.value, WEAPONS.SPRAY_COST - 1);
@@ -100,10 +113,10 @@ test('custo e cadência: gasta SPRAY_COST, espera SPRAY_FIRE_INTERVAL; sem Carga
 test('coice: maior que o do Rifle, na direção oposta à mira', () => {
   const sp = shooter();
   fireSpray(sp, aim());
-  const rf = shooter({ id: 'rifle' });
-  fireRifle(rf, aim());
+  const rf = rifleBurst({}).s; // a rajada inteira
   assert.ok(near(sp.player.vel.z, WEAPONS.SPRAY_RECOIL), `empurra para trás (+z): ${sp.player.vel.z}`);
-  assert.ok(sp.player.vel.z > rf.player.vel.z * 2, `Spray ${sp.player.vel.z} x Rifle ${rf.player.vel.z}`);
+  assert.ok(rf.player.vel.z > 0);
+  assert.ok(sp.player.vel.z > rf.player.vel.z * 2, `Spray ${sp.player.vel.z} x rajada do Rifle ${rf.player.vel.z}`);
 });
 
 test('mirar para baixo no ar: o Spray levanta mais que o Rifle, com o teto de 20 m/s para cima', () => {
@@ -112,7 +125,7 @@ test('mirar para baixo no ar: o Spray levanta mais que o Rifle, com o teto de 20
   fireSpray(sp, aim(DOWN));
   const rf = shooter({ id: 'rifle' });
   rf.player.onGround = false;
-  fireRifle(rf, aim(DOWN));
+  fireRifle(rf, aim(DOWN)); // só o primeiro tiro: o resto da rajada sairia com a gravidade já agindo
   assert.ok(near(sp.player.vel.y, WEAPONS.SPRAY_RECOIL * WEAPONS.SPRAY_RECOIL_VERTICAL_SCALE));
   assert.ok(sp.player.vel.y > rf.player.vel.y + 1, `Spray ${sp.player.vel.y} x Rifle ${rf.player.vel.y}`);
   // Teto: subindo a 18 m/s, o coice não passa de WEAPON_UP_SPEED_MAX.

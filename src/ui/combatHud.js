@@ -7,7 +7,7 @@ import { rifleDamage, sprayCloseDamage, weaponCost as sharedWeaponCost } from '.
 import { HUD } from '../config/camera.js';
 import { speedTier } from '../player/localPlayer.js';
 
-/** Custo de um disparo da arma atual (pontos de Carga): Rifle ou Spray (regra em shared/). */
+/** Custo de um disparo da arma atual (pontos de Carga): Rifle = uma rajada, Spray = um disparo (regra em shared/). */
 export function weaponCost(weaponId = 'rifle', cfg = WEAPONS) {
   return sharedWeaponCost(weaponId, cfg);
 }
@@ -18,8 +18,9 @@ export function shotsAvailable(charge, cost) {
   return Math.max(0, Math.floor((charge + 1e-9) / cost));
 }
 
-/** Texto da barra: "1 tiro", "N tiros". */
-export function shotsText(n) {
+/** Texto da barra: o Rifle conta rajadas ("1 rajada", "N rajadas", F2-02b); as outras, tiros. */
+export function shotsText(n, weaponId = 'rifle') {
+  if (weaponId === 'rifle') return n === 1 ? '1 rajada' : `${n} rajadas`;
   return n === 1 ? '1 tiro' : `${n} tiros`;
 }
 
@@ -177,7 +178,7 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
       dischargeMark.style.opacity = dischargeReady(charge, weaponsCfg) ? '1' : '0.2';
       const shots = shotsAvailable(charge, cost);
       if (shots !== view.shots) {
-        chargeLabel.textContent = `Carga: ${shotsText(shots)}`;
+        chargeLabel.textContent = `Carga: ${shotsText(shots, weaponId)}`;
         chargeLabel.style.color = shots > 0 ? '#f0f0f0' : '#ff5a5a';
         view.shots = shots;
       }

@@ -240,18 +240,22 @@ export const WEAPONS = Object.freeze({
    * (dúvida 14 das fichas da F2). Fora do painel F4.
    */
   RECOIL_VERTICAL_SCALE: 0,
-  /** Rifle: custo de um tiro (pontos de Carga). */
-  RIFLE_COST: 10,
-  /** Rifle: dano base, parado ou andando (pontos de vida). */
-  RIFLE_DAMAGE: 20,
+  /** Rifle: tiros por rajada (tiros). Decisão do dono em 28/11 (F2-02b). */
+  RIFLE_BURST_SHOTS: 3,
+  /** Rifle: tempo entre os tiros de uma rajada (s). Pedido do dono: cerca de 0,08. Provisório. */
+  RIFLE_BURST_SPACING: 0.08,
+  /** Rifle: custo da rajada inteira, cobrado no primeiro tiro (pontos de Carga). Provisório. */
+  RIFLE_BURST_COST: 15,
+  /** Rifle: dano base de cada tiro, parado ou andando (pontos de vida). Provisório. */
+  RIFLE_DAMAGE: 12,
   /** Rifle: multiplicador máximo do dano (vezes), em DAMAGE_SPEED_FULL ou acima. */
   RIFLE_SPEED_MULT_MAX: 3,
-  /** Rifle: tempo mínimo entre tiros (s). */
-  RIFLE_FIRE_INTERVAL: 0.25,
+  /** Rifle: espera entre o início de uma rajada e o da próxima (s). Provisório. */
+  RIFLE_BURST_INTERVAL: 0.45,
   /** Rifle: alcance máximo do raio (m). */
   RIFLE_RANGE: 200,
-  /** Rifle: empurrão por tiro, na direção oposta à mira (m/s). */
-  RIFLE_RECOIL: 2,
+  /** Rifle: empurrão por tiro, na direção oposta à mira (m/s). Provisório. */
+  RIFLE_RECOIL: 1,
   /** Acerto na cabeça: multiplicador do dano (vezes). Decisão do dono em 28/11. Provisório. */
   HEADSHOT_MULT: 1.5,
   /**

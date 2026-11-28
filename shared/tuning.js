@@ -140,11 +140,13 @@ export const WEAPON_TUNING_GROUPS = Object.freeze([
   {
     name: 'Rifle',
     items: [
-      ['RIFLE_COST', 'Rifle: custo por tiro', 'pontos de Carga', NUM],
-      ['RIFLE_DAMAGE', 'Rifle: dano parado ou andando', 'pontos de vida', NUM],
+      ['RIFLE_BURST_COST', 'Rifle: custo por rajada', 'pontos de Carga', NUM],
+      ['RIFLE_DAMAGE', 'Rifle: dano por tiro, parado ou andando', 'pontos de vida', NUM],
       ['RIFLE_SPEED_MULT_MAX', 'Rifle: dano máximo pela velocidade', 'vezes', NUM],
       ['DAMAGE_SPEED_FULL', 'Velocidade do dano máximo (todas as armas)', 'm/s', NUM],
-      ['RIFLE_FIRE_INTERVAL', 'Rifle: tempo entre tiros', 's', NUM],
+      ['RIFLE_BURST_SHOTS', 'Rifle: tiros por rajada', 'tiros', INT],
+      ['RIFLE_BURST_SPACING', 'Rifle: tempo entre os tiros da rajada', 's', NUM],
+      ['RIFLE_BURST_INTERVAL', 'Rifle: espera entre rajadas', 's', NUM],
       ['RIFLE_RANGE', 'Rifle: alcance', 'm', NUM],
       ['RIFLE_RECOIL', 'Rifle: coice (empurrão para trás)', 'm/s', NUM],
       ['HEADSHOT_MULT', 'Acerto na cabeça: dano', 'vezes', NUM],
