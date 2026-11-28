@@ -47,6 +47,23 @@ export function createProjectileMeshes(scene) {
       scene.add(mesh);
       blasts.push({ mesh, time: BLAST_TIME, radius });
     },
+    /**
+     * Prepara o desenho da lata e da explosão antes do jogo começar (o programa de desenho é
+     * montado agora, e não no meio da partida). Não deixa nada na cena.
+     */
+    warmup(renderer, camera) {
+      const can = new THREE.Mesh(canGeometry, canMaterial);
+      const material = new THREE.MeshBasicMaterial({ color: BLAST_COLOR, transparent: true, opacity: 0.6, depthWrite: false });
+      const blast = new THREE.Mesh(blastGeometry, material);
+      scene.add(can, blast);
+      renderer.compile(scene, camera);
+      scene.remove(can, blast);
+      material.dispose();
+    },
+    /** Quantas latas e explosões estão desenhadas agora (para conferir que nada sobra). */
+    get count() {
+      return cans.size + blasts.length;
+    },
     /** Anima as explosões; tira da cena ao acabar. Chamar a cada quadro. */
     update(frameDt) {
       for (let i = blasts.length - 1; i >= 0; i--) {

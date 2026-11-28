@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PHYSICS, PLAYER, DEMO, VIEW, MOVE, CHARGE, WEAPONS, TARGETS, HEALTH } from '../shared/constants.js';
 import { rifleDamage, WEAPON_NAMES } from '../shared/combat/weapons.js';
 import { createTracers } from './world/tracers.js';
+import { applyDamage } from '../shared/combat/health.js';
 import { createTargets, stepTarget, resolveTargetCount } from '../shared/combat/targets.js';
 import { createTargetMeshes } from './world/targets.js';
 import { createProjectileMeshes } from './world/projectiles.js';
@@ -131,6 +132,51 @@ const tracers = createTracers(scene);
 const targetMeshes = createTargetMeshes(scene, targets);
 const projectileMeshes = createProjectileMeshes(scene); // Lata (F2-07)
 const viewmodel = createViewmodel(); // arma na tela (F2-10)
+// Monta agora todos os programas de desenho (paredes, alvos, traço, lata, explosão, armas na tela).
+// Sem isso, o navegador montava um programa novo no meio do jogo (no primeiro tiro, na primeira
+// explosão ou ao renascer num canto do mapa ainda não visto) e o quadro travava.
+renderer.compile(scene, camera);
+// Um desenho de preparo com o mapa inteiro (sem cortar o que está fora da tela): as formas e as
+// imagens das placas vão para a placa de vídeo já ao abrir, e não ao renascer num canto novo.
+const culled = [];
+scene.traverse((o) => {
+  if (o.frustumCulled) {
+    culled.push(o);
+    o.frustumCulled = false;
+  }
+});
+renderer.render(scene, camera);
+for (const o of culled) o.frustumCulled = true;
+tracers.warmup(renderer, camera);
+projectileMeshes.warmup(renderer, camera);
+viewmodel.warmup(renderer);
+// Conferência automática (npm run shot -- --morrer N): ?teste=1 no endereço deixa o script matar o
+// jogador e ler quantos objetos e programas de desenho existem, para pegar acúmulo a cada morte.
+if (new URLSearchParams(window.location.search).get('teste') === '1') {
+  window.__teste = {
+    /** Mata o jogador como um dano de fora (ex.: servidor). */
+    kill: () => applyDamage(me.player, me.player.health + 1),
+    /** Contagens de agora: tudo que cresce sem parar a cada morte é vazamento. */
+    stats() {
+      let objects = 0;
+      scene.traverse(() => objects++);
+      const vm = { objects: 0 };
+      viewmodel.scene.traverse(() => vm.objects++);
+      return {
+        objects,
+        viewmodelObjects: vm.objects,
+        programs: renderer.info.programs?.length ?? 0,
+        geometries: renderer.info.memory.geometries,
+        textures: renderer.info.memory.textures,
+        effects: tracers.count + projectileMeshes.count,
+        domNodes: document.getElementsByTagName('*').length,
+        deaths: me.deaths,
+        dead: me.dead,
+        frames: window.__FRAMES ?? 0,
+      };
+    },
+  };
+}
 let lastFrame = performance.now();
 // Diagnóstico do mouse no F3 (bug relatado: câmera travada na corrida na parede).
 let lastFrameMouse = { x: 0, y: 0 };
@@ -208,6 +254,9 @@ const loop = createLoop({
       timerDisplay.show(circuit);
     }
     renderer.render(scene, camera);
+    // Números do desenho do jogo (lidos antes da arma na tela, que zera a contagem ao desenhar).
+    const drawCalls = renderer.info.render.calls;
+    const drawTriangles = renderer.info.render.triangles;
     viewmodel.update({
       weaponId: me.weapon?.id,
       charge: me.charge.value,
@@ -255,10 +304,14 @@ const loop = createLoop({
     debug.set('sensibilidade', me.sensitivity.toFixed(4));
     debug.set('campo de visão (graus)', me.fov.toFixed(1));
     debug.set('renasceu', me.respawns);
-    debug.set('vida (F2-09)', me.dead ? `morto, renasce em ${me.respawnIn.toFixed(1)} s` : `${Math.ceil(p.health)} de ${PLAYER.MAX_HEALTH}`);
+    debug.set('vida (F2-09)', me.dead ? `morto, renasce em ${(me.respawnIn ?? 0).toFixed(1)} s` : `${Math.ceil(p.health)} de ${PLAYER.MAX_HEALTH}`);
     debug.set('mortes', me.deaths);
-    debug.set('chamadas de desenho', renderer.info.render.calls);
-    debug.set('triângulos', renderer.info.render.triangles);
+    debug.set('chamadas de desenho', drawCalls);
+    debug.set('triângulos', drawTriangles);
+    // Se algum destes crescer a cada morte (ou tiro), algo está sobrando e o FPS vai caindo.
+    debug.set('programas de desenho', renderer.info.programs?.length ?? 0);
+    debug.set('geometrias / texturas', `${renderer.info.memory.geometries} / ${renderer.info.memory.textures}`);
+    debug.set('efeitos na tela (traços, latas)', tracers.count + projectileMeshes.count);
     debug.set('teclas', ACTIONS.filter((a) => input.isDown(a)).map((a) => ACTION_LABELS[a] ?? a));
     // Diagnóstico: a última tecla que o navegador entregou (código físico / caractere).
     debug.set('última tecla', keyText(input.lastKey));

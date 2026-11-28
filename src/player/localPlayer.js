@@ -279,9 +279,14 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
     get dead() {
       return player.dead === true;
     },
-    /** Tempo até renascer (s), só morto; vivo: null. */
+    /**
+     * Tempo até renascer (s), só morto; vivo: null. Morto por um dano de fora do passo, antes do
+     * passo seguinte começar a contar, já vale RESPAWN_DELAY (nunca null morto: a tela e o painel
+     * leem este número a cada quadro, e um quadro pode vir antes do passo).
+     */
     get respawnIn() {
-      return deathTimer;
+      if (!player.dead) return null;
+      return deathTimer ?? healthCfg.RESPAWN_DELAY;
     },
     /** Mortes por falta de vida (cair do mapa não conta). */
     get deaths() {

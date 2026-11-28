@@ -1,6 +1,10 @@
 // Captura de tela automática do jogo.
-// Uso: npm run shot [-- --url-params "?mapa=treino"] [-- --out nome.png] [-- --sem-clique] [-- --tecla F4] [-- --atirar-todas]
+// Uso: npm run shot [-- --url-params "?mapa=treino"] [-- --out nome.png] [-- --sem-clique] [-- --tecla F4] [-- --atirar-todas] [-- --morrer 5]
 // --atirar-todas: escolhe cada arma (teclas 1 a 4), atira uma vez e espera o jogo seguir; um erro na página falha a captura.
+// --morrer N: morre N vezes seguidas (atirando um pouco em cada vida) e falha se algo se acumula a
+// cada morte (objetos na cena, geometrias, texturas, efeitos, elementos da página), se um programa de
+// desenho novo aparece no meio do jogo, se o jogador não renasce ou se o jogo para de desenhar.
+// Usa ?teste=1 (o jogo expõe window.__teste só com ele).
 // Por padrão, clica no jogo antes da foto (como uma pessoa: a tela "Clique para jogar" some).
 // Com --sem-clique, fotografa a tela inicial. --tecla aperta uma tecla antes da foto (pode repetir),
 // ex.: --tecla F4 abre o painel de ajuste (com ?ajuste=1).
@@ -14,15 +18,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, preview } from 'vite';
 import { chromium } from 'playwright';
+import { HEALTH } from '../shared/constants.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const READY_TIMEOUT_MS = 10_000;
 const VIEWPORT = { width: 1280, height: 720 };
 const FIRE_SETTLE_MS = 1500; // depois de cada tiro: a lata voa, explode e a explosão some
 const CLICK_SETTLE_MS = 400; // depois do clique, tempo para a tela inicial sumir e a imagem assentar
+const RESPAWN_SETTLE_MS = 700; // depois do tempo de renascer, margem para o jogo assentar
 
 function parseArgs(argv) {
-  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], fireAll: false };
+  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], fireAll: false, deaths: 0 };
   for (let i = 0; i < argv.length; i++) {
     const [key, inline] = argv[i].split(/=(.*)/s);
     const value = () => (inline !== undefined ? inline : argv[++i]);
@@ -31,9 +37,14 @@ function parseArgs(argv) {
     else if (key === '--sem-clique') opts.click = false;
     else if (key === '--tecla') opts.keys.push(value());
     else if (key === '--atirar-todas') opts.fireAll = true;
+    else if (key === '--morrer') {
+      opts.deaths = Number(value());
+      if (!Number.isInteger(opts.deaths) || opts.deaths < 2) throw new Error('--morrer precisa de um número inteiro a partir de 2');
+    }
     else throw new Error(`Opção desconhecida: ${argv[i]}`);
   }
   if (opts.urlParams && !opts.urlParams.startsWith('?')) opts.urlParams = `?${opts.urlParams}`;
+  if (opts.deaths) opts.urlParams = opts.urlParams ? `${opts.urlParams}&teste=1` : '?teste=1';
   // Só um nome de arquivo vai para artifacts/; um caminho é usado como está.
   opts.out = path.basename(opts.out) === opts.out
     ? path.join(ROOT, 'artifacts', opts.out)
@@ -67,6 +78,46 @@ async function launchBrowser() {
   throw new Error(
     `Nenhum navegador encontrado. Rode "npx playwright install chromium".\n  ${failures.join('\n  ')}`,
   );
+}
+
+/**
+ * Morre `n` vezes seguidas e compara as contagens do jogo com as do começo: nada pode crescer.
+ * O jogo prepara tudo ao abrir (programas de desenho, formas e imagens do mapa inteiro), então
+ * morrer ou renascer num canto novo não pode carregar nada no meio da partida.
+ * Devolve a lista de erros (vazia se tudo certo).
+ */
+async function dieRepeatedly(page, n) {
+  const errors = [];
+  const stats = () => page.evaluate(() => window.__teste?.stats() ?? null);
+  const start = await stats();
+  if (!start) return ['window.__teste não existe (o jogo não abriu com ?teste=1)'];
+  let ref = null;
+  for (let k = 1; k <= n; k++) {
+    // Atira um pouco nesta vida (traços e marcador), como numa partida.
+    await page.mouse.down();
+    await page.waitForTimeout(150);
+    await page.mouse.up();
+    await page.evaluate(() => window.__teste.kill());
+    await page.waitForTimeout(Math.ceil(HEALTH.RESPAWN_DELAY * 1000) + RESPAWN_SETTLE_MS);
+    const s = await stats();
+    if (s.dead) errors.push(`morte ${k}: o jogador não renasceu`);
+    if (s.deaths !== k) errors.push(`morte ${k}: o jogo contou ${s.deaths} morte(s)`);
+    if (k === 1) ref = s;
+  }
+  const end = await stats();
+  console.log(`Mortes: começo ${JSON.stringify(start)}`);
+  console.log(`Mortes: depois da 1ª ${JSON.stringify(ref)}`);
+  console.log(`Mortes: depois da ${n}ª ${JSON.stringify(end)}`);
+  for (const key of ['objects', 'viewmodelObjects', 'geometries', 'textures', 'domNodes']) {
+    for (const [when, s] of [['1ª morte', ref], [`${n}ª morte`, end]]) {
+      if (s[key] > start[key]) errors.push(`acúmulo ao morrer: ${key} foi de ${start[key]} (começo) para ${s[key]} (${when})`);
+    }
+  }
+  if (end.effects > 0) errors.push(`sobraram ${end.effects} efeito(s) na tela (traços ou latas) depois de renascer`);
+  if (end.programs > start.programs) errors.push(`programa de desenho montado no meio do jogo: ${start.programs} no começo, ${end.programs} depois de ${n} mortes (travada ao morrer ou renascer)`);
+  if (start.frames >= ref.frames) errors.push('o jogo não desenhou nada durante a 1ª morte');
+  if (!(end.frames > ref.frames)) errors.push('o jogo parou de desenhar durante as mortes');
+  return errors;
 }
 
 async function main() {
@@ -127,6 +178,7 @@ async function main() {
       const after = await page.evaluate(() => window.__FRAMES ?? null);
       if (before !== null && !(after > before)) errors.push('o jogo parou de desenhar depois dos tiros');
     }
+    if (opts.deaths) errors.push(...(await dieRepeatedly(page, opts.deaths)));
     fs.mkdirSync(path.dirname(opts.out), { recursive: true });
     await page.screenshot({ path: opts.out });
     console.log(`Captura salva em ${path.relative(ROOT, opts.out)}`);

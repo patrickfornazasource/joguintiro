@@ -50,5 +50,19 @@ export function createTracers(scene) {
     get count() {
       return live.length;
     },
+    /**
+     * Prepara o desenho do traço antes do jogo começar (o navegador monta o programa de desenho
+     * agora, e não no meio da partida, no primeiro tiro). Não deixa nada na cena.
+     */
+    warmup(renderer, camera) {
+      const geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]);
+      const material = new THREE.LineBasicMaterial({ color: COLORS.rifle, transparent: true, opacity: 1 });
+      const line = new THREE.Line(geometry, material);
+      scene.add(line);
+      renderer.compile(scene, camera);
+      scene.remove(line);
+      geometry.dispose();
+      material.dispose();
+    },
   };
 }

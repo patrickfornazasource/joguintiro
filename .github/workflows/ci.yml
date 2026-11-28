@@ -41,6 +41,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - run: npm run shot
       - run: npm run shot -- --url-params "?mapa=treino" --atirar-todas --out armas.png
+      - name: Morrer várias vezes sem acumular nada (bug do FPS ao morrer)
+        run: npm run shot -- --url-params "?mapa=treino" --morrer 5 --out mortes.png
       - name: Publicar captura
         if: always()
         uses: actions/upload-artifact@v4
