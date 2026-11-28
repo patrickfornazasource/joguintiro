@@ -30,6 +30,7 @@ Toda decisão de design deve reforçar pelo menos um pilar. Se uma ideia não re
 - Parado, a Carga enche muito devagar (recarga mínima para ninguém ficar travado).
 - **Atirar gasta Carga.** Sem Carga, sem tiro.
 - **O dano do tiro escala com a sua velocidade no momento do disparo.** O mesmo tiro dado parado ou a 25 m/s causa danos muito diferentes.
+  **Exceções (decisão do dono):** a **Sniper de Carga** tem regra própria (só mata na hora a partir de uma velocidade limite; abaixo dela, dano baixo; ver seção 6) e a **Lata** tem dano fixo, que não depende da velocidade (provisório: 70 no centro da explosão, caindo até a borda).
 - O HUD mostra a velocidade atual e o "dano do próximo tiro", para o jogador entender a regra sem tutorial.
 
 **Efeito desejado:** campear é inútil, e o jogador habilidoso no movimento é literalmente mais letal.

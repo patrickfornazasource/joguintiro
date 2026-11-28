@@ -310,8 +310,11 @@ export const WEAPONS = Object.freeze({
    * sempre com o teto WEAPON_UP_SPEED_MAX. A ficha não fixa: provisório.
    */
   SPRAY_RECOIL_VERTICAL_SCALE: 1,
-  /** Lata (F2-07): custo por lata (pontos de Carga). Sugestão da ficha. Provisório. */
-  CAN_COST: 35,
+  /**
+   * Lata (F2-07): custo por lata (pontos de Carga). Decisão do dono depois do teste da F2: a barra
+   * cheia (100) rende 4 latas (era 35, que rendia só 2). Provisório, ajustável no painel F4.
+   */
+  CAN_COST: 25,
   /** Lata: velocidade de lançamento (m/s). Provisório. */
   CAN_SPEED: 30,
   /** Lata: gravidade da lata em voo (m/s²), metade da do jogador. Provisório. */
