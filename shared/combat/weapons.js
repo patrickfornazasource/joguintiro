@@ -10,6 +10,7 @@
 import { WEAPONS, MOVE } from '../constants.js';
 import { spendCharge } from './charge.js';
 import { castRay } from './hitscan.js';
+import { applyDamage } from './targets.js';
 import { capHorizontalSpeed } from '../physics/player.js';
 
 /**
@@ -76,14 +77,13 @@ export function fireRifle(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE) 
   }
   weapon.cooldown = cfg.RIFLE_FIRE_INTERVAL;
   const speed = Math.hypot(player.vel.x, player.vel.z); // velocidade no momento do disparo
-  const damage = rifleDamage(speed, cfg, move);
   const hit = castRay(aim.origin, aim.dir, cfg.RIFLE_RANGE, { ...world, ignore: player });
-  if (hit.kind === 'target' && typeof hit.target.health === 'number') {
-    hit.target.health = Math.max(0, hit.target.health - damage);
-  }
+  // Cabeça (F2-05): o dano da velocidade vezes HEADSHOT_MULT.
+  const damage = rifleDamage(speed, cfg, move) * (hit.part === 'head' ? cfg.HEADSHOT_MULT : 1);
+  if (hit.kind === 'target') applyDamage(hit.target, damage);
   applyRecoil(player, aim.dir, cfg.RIFLE_RECOIL, cfg, move);
-  const result = { fired: true, hit: hit.kind, damage, point: hit.point, target: hit.target, speed };
-  player.events.push({ type: 'shot', weapon: 'rifle', origin: { ...aim.origin }, dir: { ...aim.dir }, point: hit.point, hit: hit.kind, damage });
+  const result = { fired: true, hit: hit.kind, part: hit.part, damage, point: hit.point, target: hit.target, speed };
+  player.events.push({ type: 'shot', weapon: 'rifle', origin: { ...aim.origin }, dir: { ...aim.dir }, point: hit.point, hit: hit.kind, part: hit.part, damage });
   return result;
 }
 

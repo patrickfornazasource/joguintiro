@@ -162,6 +162,9 @@ export const treino = Object.freeze({
     { x: -77, y: 0, z: -58, yaw: NORTH }, // 9
     { x: -92, y: 0, z: 62, yaw: EAST }, // 10 (circuito completo: começa na faixa de largada)
   ],
+  // Área dos alvos de treino (F2-05): chão livre do corredor oeste, depois do corrimão da estação 9
+  // (vistos de quem desce o corrimão ou de quem nasce na estação 9). Aqui os alvos aparecem sem ?alvos=N.
+  targetArea: { minX: -95, maxX: -60, minZ: -10, maxZ: 35, y: 0, byDefault: true },
   // Placas: nome da estação e teclas (desenhadas em src/world/signs.js).
   signs: [
     { x: -86, y: 2.6, z: 77, yaw: EAST, title: '1 · Bunny hop', lines: ['Segure W + Espaço: os pulos emendam', 'sozinhos e a velocidade não cai.'] },

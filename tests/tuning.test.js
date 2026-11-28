@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MOVE, PHYSICS, TUNING, CHARGE, WEAPONS } from '../shared/constants.js';
+import { MOVE, PHYSICS, TUNING, CHARGE, WEAPONS, TARGETS } from '../shared/constants.js';
 import { TUNING_GROUPS, CHARGE_TUNING_GROUPS, WEAPON_TUNING_GROUPS, TUNING_SETS, tuningItem, tuningRange, sanitizeMove, changedValues, tuningJson, tuningJsonAll } from '../shared/tuning.js';
 import { treino } from '../shared/maps/treino.js';
 import { getMap } from '../shared/maps/index.js';
@@ -91,7 +91,7 @@ test('?ajuste=1 liga o painel; salvar guarda só os mudados e volta ao abrir; sa
   assert.equal(isTuningEnabled(''), false);
   assert.equal(isTuningEnabled('?ajuste=0'), false);
   const storage = memoryStorage();
-  assert.deepEqual(loadTuning(storage), { cfg: { ...MOVE }, charge: { ...CHARGE }, weapons: { ...WEAPONS }, loaded: 0 });
+  assert.deepEqual(loadTuning(storage), { cfg: { ...MOVE }, charge: { ...CHARGE }, weapons: { ...WEAPONS }, targets: { ...TARGETS }, loaded: 0 });
   const cfg = sanitizeMove({ JUMP_SPEED: 11 });
   assert.equal(saveTuning(storage, cfg), true);
   assert.deepEqual(JSON.parse(storage.data.get(TUNING_STORAGE_KEY)), { JUMP_SPEED: 11 });
