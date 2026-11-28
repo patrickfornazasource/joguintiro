@@ -149,7 +149,7 @@ export const WEAPON_TUNING_GROUPS = Object.freeze([
       ['RIFLE_BURST_INTERVAL', 'Rifle: espera entre rajadas', 's', NUM],
       ['RIFLE_RANGE', 'Rifle: alcance', 'm', NUM],
       ['RIFLE_RECOIL', 'Rifle: coice (empurrão para trás)', 'm/s', NUM],
-      ['HEADSHOT_MULT', 'Acerto na cabeça: dano (Rifle e Sniper)', 'vezes', NUM],
+      ['HEADSHOT_MULT', 'Rifle: acerto na cabeça, dano', 'vezes', NUM],
       ['WEAPON_UP_SPEED_MAX', 'Teto para cima dos empurrões de arma (todas as armas)', 'm/s', NUM],
     ],
   },

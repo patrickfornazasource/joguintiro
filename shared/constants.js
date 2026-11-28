@@ -256,7 +256,7 @@ export const WEAPONS = Object.freeze({
   RIFLE_RANGE: 200,
   /** Rifle: empurrão por tiro, na direção oposta à mira (m/s). Provisório. */
   RIFLE_RECOIL: 1,
-  /** Acerto na cabeça: multiplicador do dano (vezes), Rifle e Sniper. O Spray usa SPRAY_HEADSHOT_MULT. Decisão do dono em 28/11. Provisório. */
+  /** Acerto na cabeça: multiplicador do dano (vezes), só do Rifle. O Spray usa SPRAY_HEADSHOT_MULT; a Sniper (F2-13) terá SNIPER_HEADSHOT_MULT. Decisão do dono em 28/11. Provisório. */
   HEADSHOT_MULT: 1.5,
   /**
    * Teto da velocidade para cima vinda de armas (m/s): depois de qualquer impulso de arma (Descarga,
