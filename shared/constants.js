@@ -254,6 +254,11 @@ export const WEAPONS = Object.freeze({
   RIFLE_RECOIL: 2,
   /** Acerto na cabeça: multiplicador do dano (vezes). Decisão do dono em 28/11. Provisório. */
   HEADSHOT_MULT: 1.5,
+  /**
+   * Descarga: Carga mínima para usar (pontos). GDD seção 3: "mínimo 40". Hoje só o HUD (F2-04)
+   * usa, para acender a marca na barra; a F2-03 usa na regra.
+   */
+  DISCHARGE_MIN_CHARGE: 40,
 });
 
 /** Alvos de treino (F2-05): bonecos offline que andam e pulam. Valores provisórios (sugestões da ficha). */

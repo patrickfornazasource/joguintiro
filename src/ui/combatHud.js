@@ -1,0 +1,220 @@
+// HUD de combate (F2-04): barra de Carga dividida em tiros, vida, "dano do próximo tiro" ao
+// lado da mira e marcador de acerto.
+// A lógica (funções puras e o marcador) não usa DOM e é testada no Node; o desenho fica em
+// createCombatHud. Os números de jogo vêm de shared/constants.js; os visuais, de src/config/camera.js.
+import { CHARGE, WEAPONS, MOVE, PLAYER } from '../../shared/constants.js';
+import { rifleDamage } from '../../shared/combat/weapons.js';
+import { HUD } from '../config/camera.js';
+import { speedTier } from '../player/localPlayer.js';
+
+/** Custo de um disparo da arma atual (pontos de Carga). Hoje só o Rifle. */
+export function weaponCost(weaponId = 'rifle', cfg = WEAPONS) {
+  switch (weaponId) {
+    case 'rifle':
+      return cfg.RIFLE_COST;
+    default:
+      throw new Error(`Arma desconhecida: ${weaponId}`);
+  }
+}
+
+/** Quantos disparos a Carga paga agora (mesma folga de spendCharge). */
+export function shotsAvailable(charge, cost) {
+  if (!(cost > 0)) return 0;
+  return Math.max(0, Math.floor((charge + 1e-9) / cost));
+}
+
+/** Texto da barra: "1 tiro", "N tiros". */
+export function shotsText(n) {
+  return n === 1 ? '1 tiro' : `${n} tiros`;
+}
+
+/** Posições das divisões da barra (fração 0 a 1), uma a cada `cost`, sem as pontas. */
+export function chargeDivisions(cost, max = CHARGE.CHARGE_MAX) {
+  const out = [];
+  if (!(cost > 0)) return out;
+  for (let v = cost; v < max - 1e-9; v += cost) out.push(v / max);
+  return out;
+}
+
+/** A marca da Descarga acende com Carga suficiente (GDD seção 3: mínimo 40). */
+export function dischargeReady(charge, cfg = WEAPONS) {
+  return charge + 1e-9 >= cfg.DISCHARGE_MIN_CHARGE;
+}
+
+/**
+ * "Dano do próximo tiro" na velocidade horizontal atual: o mesmo cálculo do disparo
+ * (rifleDamage, com speedDamageMultiplier), num tiro no corpo.
+ */
+export function nextShotDamage(speed, weaponId = 'rifle', cfg = WEAPONS, move = MOVE) {
+  switch (weaponId) {
+    case 'rifle':
+      return rifleDamage(speed, cfg, move);
+    default:
+      throw new Error(`Arma desconhecida: ${weaponId}`);
+  }
+}
+
+/** Texto do dano (inteiro arredondado) e a faixa de cor (a mesma do velocímetro). */
+export function damageReadout(speed, weaponId = 'rifle', cfg = WEAPONS, move = MOVE) {
+  const damage = nextShotDamage(speed, weaponId, cfg, move);
+  return { damage, text: String(Math.round(damage)), tier: speedTier(speed) };
+}
+
+/** Vida para mostrar (0 ao máximo). O jogador ainda não leva dano: sem vida, mostra cheia. */
+export function healthReadout(health, max = PLAYER.MAX_HEALTH) {
+  const h = Math.max(0, Math.min(max, Number.isFinite(health) ? health : max));
+  return { value: h, text: String(Math.ceil(h)), fraction: max > 0 ? h / max : 0 };
+}
+
+/**
+ * Marcador de acerto: some depois de `time` segundos. Tipos: 'body', 'head', 'kill'
+ * (o acerto que mata ganha do acerto na cabeça).
+ */
+export function createHitMarker(time = HUD.HIT_MARKER_TIME) {
+  let kind = null;
+  let left = 0;
+  return {
+    /** Vê um evento do jogador; só o 'shot' que acertou um alvo acende o marcador. */
+    onEvent(e) {
+      if (!e || e.type !== 'shot' || e.hit !== 'target') return;
+      kind = e.killed ? 'kill' : e.part === 'head' ? 'head' : 'body';
+      left = time;
+    },
+    /** Avança o relógio (s). */
+    step(dt) {
+      if (left <= 0) return;
+      left = Math.max(0, left - dt);
+      if (left <= 0) kind = null;
+    },
+    get visible() {
+      return left > 0;
+    },
+    get kind() {
+      return left > 0 ? kind : null;
+    },
+    get timeLeft() {
+      return left;
+    },
+  };
+}
+
+// ---------- Desenho (DOM) ----------
+
+const BAR_WIDTH = 260; // px
+const BAR_HEIGHT = 14; // px
+
+/**
+ * Cria o HUD de combate na página.
+ * @param {{ doc?: Document, chargeMax?: number, healthMax?: number }} [opts]
+ */
+export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX, healthMax = PLAYER.MAX_HEALTH } = {}) {
+  const make = (tag, style, parent) => {
+    const el = doc.createElement(tag);
+    Object.assign(el.style, style);
+    if (parent) parent.appendChild(el);
+    return el;
+  };
+  const shadow = '0 0 6px rgba(0, 0, 0, 0.9)';
+  const root = make('div', { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: '4', font: '600 14px/1 ui-monospace, Consolas, monospace', color: '#f0f0f0', textShadow: shadow });
+  root.id = 'hud-combat';
+
+  // Mira: um ponto no centro. Dano do próximo tiro à direita dela.
+  make('div', { position: 'absolute', left: '50%', top: '50%', width: '4px', height: '4px', margin: '-2px 0 0 -2px', borderRadius: '50%', background: '#ffffff', boxShadow: '0 0 3px #000' }, root);
+  const damageEl = make('div', { position: 'absolute', left: 'calc(50% + 16px)', top: 'calc(50% + 10px)', fontSize: '16px', fontWeight: '700' }, root);
+  damageEl.id = 'hud-damage';
+
+  // Marcador de acerto: "x" no centro.
+  const markerEl = make('div', { position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', fontWeight: '700', display: 'none' }, root);
+  markerEl.id = 'hud-hitmarker';
+  markerEl.textContent = '×';
+
+  // Barra de Carga: embaixo à direita, acima do velocímetro.
+  const chargeBox = make('div', { position: 'absolute', right: '28px', bottom: '92px', width: `${BAR_WIDTH}px`, textAlign: 'right' }, root);
+  chargeBox.id = 'hud-charge';
+  const chargeLabel = make('div', { marginBottom: '6px' }, chargeBox);
+  const chargeTrack = make('div', { position: 'relative', height: `${BAR_HEIGHT}px`, background: 'rgba(255, 255, 255, 0.12)', border: '1px solid rgba(255, 255, 255, 0.5)' }, chargeBox);
+  const chargeFill = make('div', { position: 'absolute', left: '0', top: '0', bottom: '0', width: '0', background: '#00e5ff' }, chargeTrack);
+  const divisionsBox = make('div', { position: 'absolute', inset: '0' }, chargeTrack);
+  const dischargeMark = make('div', { position: 'absolute', top: '-5px', bottom: '-5px', width: '3px', marginLeft: '-1px', background: '#ff3df0' }, chargeTrack);
+
+  // Vida: embaixo à esquerda.
+  const healthBox = make('div', { position: 'absolute', left: '28px', bottom: '20px', width: '220px' }, root);
+  healthBox.id = 'hud-health';
+  const healthText = make('div', { font: '700 40px/1 ui-monospace, Consolas, monospace', marginBottom: '6px' }, healthBox);
+  const healthTrack = make('div', { position: 'relative', height: '10px', background: 'rgba(255, 255, 255, 0.12)', border: '1px solid rgba(255, 255, 255, 0.5)' }, healthBox);
+  const healthFill = make('div', { position: 'absolute', left: '0', top: '0', bottom: '0', width: '100%', background: '#f0f0f0' }, healthTrack);
+
+  doc.body.appendChild(root);
+
+  const marker = createHitMarker();
+  let lastCost = null;
+  let lastDischargeAt = null;
+  const view = { shots: null, damageText: null, tier: null, health: null, markerKind: undefined };
+
+  function drawDivisions(cost) {
+    divisionsBox.textContent = '';
+    for (const f of chargeDivisions(cost, chargeMax)) {
+      make('div', { position: 'absolute', top: '0', bottom: '0', left: `${f * 100}%`, width: '2px', marginLeft: '-1px', background: 'rgba(0, 0, 0, 0.75)' }, divisionsBox);
+    }
+  }
+
+  return {
+    el: root,
+    marker,
+    /**
+     * Atualiza a cada quadro.
+     * @param {{ charge: number, speed: number, health?: number, weaponId?: string,
+     *   events?: Array, dt: number, weaponsCfg?: object, move?: object }} s
+     */
+    update({ charge, speed, health, weaponId = 'rifle', events = [], dt = 0, weaponsCfg = WEAPONS, move = MOVE }) {
+      const cost = weaponCost(weaponId, weaponsCfg);
+      if (cost !== lastCost) {
+        drawDivisions(cost);
+        lastCost = cost;
+      }
+      if (weaponsCfg.DISCHARGE_MIN_CHARGE !== lastDischargeAt) {
+        dischargeMark.style.left = `${(weaponsCfg.DISCHARGE_MIN_CHARGE / chargeMax) * 100}%`;
+        lastDischargeAt = weaponsCfg.DISCHARGE_MIN_CHARGE;
+      }
+      chargeFill.style.width = `${Math.max(0, Math.min(1, charge / chargeMax)) * 100}%`;
+      dischargeMark.style.opacity = dischargeReady(charge, weaponsCfg) ? '1' : '0.2';
+      const shots = shotsAvailable(charge, cost);
+      if (shots !== view.shots) {
+        chargeLabel.textContent = `Carga: ${shotsText(shots)}`;
+        chargeLabel.style.color = shots > 0 ? '#f0f0f0' : '#ff5a5a';
+        view.shots = shots;
+      }
+
+      const d = damageReadout(speed, weaponId, weaponsCfg, move);
+      if (d.text !== view.damageText) {
+        damageEl.textContent = d.text;
+        view.damageText = d.text;
+      }
+      if (d.tier !== view.tier) {
+        damageEl.style.color = HUD.SPEED_COLORS[d.tier];
+        view.tier = d.tier;
+      }
+
+      const h = healthReadout(health, healthMax);
+      if (h.text !== view.health) {
+        healthText.textContent = h.text;
+        healthFill.style.width = `${h.fraction * 100}%`;
+        view.health = h.text;
+      }
+
+      marker.step(dt);
+      for (const e of events) marker.onEvent(e);
+      const kind = marker.kind;
+      if (kind !== view.markerKind) {
+        if (kind) {
+          markerEl.style.display = 'block';
+          markerEl.style.color = HUD.HIT_MARKER_COLORS[kind];
+          markerEl.style.fontSize = `${kind === 'kill' ? HUD.HIT_MARKER_KILL_SIZE : HUD.HIT_MARKER_SIZE}px`;
+        } else {
+          markerEl.style.display = 'none';
+        }
+        view.markerKind = kind;
+      }
+    },
+  };
+}

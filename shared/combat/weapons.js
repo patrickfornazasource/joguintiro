@@ -80,10 +80,11 @@ export function fireRifle(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE) 
   const hit = castRay(aim.origin, aim.dir, cfg.RIFLE_RANGE, { ...world, ignore: player });
   // Cabeça (F2-05): o dano da velocidade vezes HEADSHOT_MULT.
   const damage = rifleDamage(speed, cfg, move) * (hit.part === 'head' ? cfg.HEADSHOT_MULT : 1);
-  if (hit.kind === 'target') applyDamage(hit.target, damage);
+  // killed: este tiro zerou a vida do alvo (marcador de acerto do HUD, F2-04).
+  const killed = hit.kind === 'target' && applyDamage(hit.target, damage) > 0 && hit.target.health <= 0;
   applyRecoil(player, aim.dir, cfg.RIFLE_RECOIL, cfg, move);
-  const result = { fired: true, hit: hit.kind, part: hit.part, damage, point: hit.point, target: hit.target, speed };
-  player.events.push({ type: 'shot', weapon: 'rifle', origin: { ...aim.origin }, dir: { ...aim.dir }, point: hit.point, hit: hit.kind, part: hit.part, damage });
+  const result = { fired: true, hit: hit.kind, part: hit.part, damage, killed, point: hit.point, target: hit.target, speed };
+  player.events.push({ type: 'shot', weapon: 'rifle', origin: { ...aim.origin }, dir: { ...aim.dir }, point: hit.point, hit: hit.kind, part: hit.part, damage, killed });
   return result;
 }
 
