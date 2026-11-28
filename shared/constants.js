@@ -254,6 +254,27 @@ export const WEAPONS = Object.freeze({
   RIFLE_RECOIL: 2,
   /** Acerto na cabeça: multiplicador do dano (vezes). Decisão do dono em 28/11. Provisório. */
   HEADSHOT_MULT: 1.5,
+  /**
+   * Teto da velocidade para cima vinda de armas (m/s): depois de qualquer impulso de arma (Descarga,
+   * Lata, coice com parte vertical), a velocidade para cima não passa disto; se já estava acima, o
+   * impulso não soma mais para cima. Decisão do dono em 28/11 (F2-03). Provisório.
+   */
+  WEAPON_UP_SPEED_MAX: 20,
+  /** Descarga (F2-03): Carga mínima para disparar (pontos de Carga). Definido no GDD. */
+  DISCHARGE_MIN_CHARGE: 40,
+  /** Descarga: impulso por ponto de Carga gasto (m/s por ponto): 40 de Carga = 16 m/s; 100 = 40 m/s. */
+  DISCHARGE_IMPULSE_PER_CHARGE: 0.4,
+  /** Descarga: alcance do cone de dano (m). */
+  DISCHARGE_RANGE: 6,
+  /** Descarga: abertura total do cone de dano (graus; metade para cada lado da mira). */
+  DISCHARGE_CONE_DEG: 45,
+  /** Descarga: dano por ponto de Carga gasto, colado em quem dispara (vida por ponto): 100 de Carga = 80. */
+  DISCHARGE_DAMAGE_PER_CHARGE: 0.8,
+  /**
+   * Descarga: fração do dano que sobra na ponta do alcance (0 a 1). O dano cai em linha reta de
+   * 100% (colado) até esta fração (em DISCHARGE_RANGE). Provisório.
+   */
+  DISCHARGE_FALLOFF_MIN: 0.5,
 });
 
 /** Alvos de treino (F2-05): bonecos offline que andam e pulam. Valores provisórios (sugestões da ficha). */
