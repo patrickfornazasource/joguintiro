@@ -212,3 +212,40 @@ test('por baixo do trilho no ar, não gruda', () => {
   }
   assert.equal(stuck, false);
 });
+
+// Atrito e gravidade no trilho (pedido do dono): entra a 12 m/s num trilho longo e mede depois
+// de 1 s e 2 s. Plano: sem perda. Subida: freia com RAIL_UPHILL_GRAVITY. Descida: como antes.
+function rideFor(slopeDeg, seconds, entry = 12) {
+  const dy = 200 * Math.tan((slopeDeg * Math.PI) / 180); // + sobe, - desce (indo em -z)
+  const from = { x: 0, y: 20, z: 0 };
+  const m = { id: 't', name: 't', spawns: [], boxes: [box(0, -40.5, 0, 400, 1, 400), rail(from, { x: 0, y: 20 + dy, z: -200 })] };
+  const p = createPlayer({ x: 0, y: 20.2, z: -0.3 });
+  p.vel = { x: 0, y: 0, z: -entry };
+  for (let i = 0; i < 30 && !p.rail; i++) stepPlayer(p, emptyInput(), m, DT);
+  assert.ok(p.rail, 'grudou');
+  for (let i = 0; i < Math.round(seconds / DT); i++) stepPlayer(p, emptyInput(), m, DT);
+  assert.ok(p.rail, 'ainda no trilho');
+  return p.rail.v; // com sinal: + em direção ao fim
+}
+const SIN15 = Math.sin((15 * Math.PI) / 180);
+
+test('corrimão plano: não perde velocidade (sem atrito)', () => {
+  for (const s of [1, 2]) assert.ok(Math.abs(rideFor(0, s) - 12) < 1e-6, `plano depois de ${s} s`);
+});
+
+test('corrimão subindo: a gravidade freia mais que no plano e mais que a regra antiga', () => {
+  const v1 = rideFor(15, 1);
+  const old1 = 12 - MOVE.RAIL_GRAVITY_ACCEL * SIN15 * 1; // regra antiga: mesmo número da descida
+  assert.ok(v1 < old1 - 1, `subida depois de 1 s: ${v1.toFixed(2)} (antes ${old1.toFixed(2)})`);
+  assert.ok(Math.abs(v1 - (12 - MOVE.RAIL_UPHILL_GRAVITY * SIN15 * 1)) < 0.1, `freio = RAIL_UPHILL_GRAVITY x inclinação: ${v1.toFixed(2)}`);
+  assert.ok(v1 < rideFor(0, 1), 'subida mais lenta que o plano');
+});
+
+test('corrimão descendo: ganha velocidade igual a antes (RAIL_GRAVITY_ACCEL)', () => {
+  for (const s of [1, 2]) {
+    const v = rideFor(-15, s);
+    const expected = 12 + 10 * SIN15 * s; // a regra de antes, com o número de antes (10 m/s²)
+    assert.equal(MOVE.RAIL_GRAVITY_ACCEL, 10, 'número da descida não mudou');
+    assert.ok(Math.abs(v - expected) < 0.1, `descida depois de ${s} s: ${v.toFixed(2)} (esperado ${expected.toFixed(2)})`);
+  }
+});

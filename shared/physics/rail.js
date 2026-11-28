@@ -64,8 +64,10 @@ export function updateRail(p, input, map, dt, cfg = MOVE) {
       endRail(p, 'crouch'); // agachar de novo solta do trilho (cai com a velocidade que tinha)
       return 'released'; // o aperto de agachar já foi usado: não vira golpe no chão neste passo
     }
-    // Gravidade projetada: acelera descendo, freia subindo (v com sinal: + em direção a `to`).
-    r.v -= cfg.RAIL_GRAVITY_ACCEL * r.t.y * dt;
+    // Gravidade projetada (v com sinal: + em direção a `to`): acelera descendo com
+    // RAIL_GRAVITY_ACCEL e freia subindo com RAIL_UPHILL_GRAVITY. Plano: sem atrito.
+    const uphill = r.v * r.t.y > 0;
+    r.v -= (uphill ? cfg.RAIL_UPHILL_GRAVITY : cfg.RAIL_GRAVITY_ACCEL) * r.t.y * dt;
     r.v = Math.max(-cfg.RAIL_MAX_SPEED, Math.min(cfg.RAIL_MAX_SPEED, r.v));
     r.s += r.v * dt;
     if (r.s < 0 || r.s > r.len) {

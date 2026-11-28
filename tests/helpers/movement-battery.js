@@ -95,6 +95,10 @@ export function specialScenarios(maps) {
     // Sandbox: corrimão baixo entrando rápido (15 m/s): o teto de velocidade no trilho importa.
     { name: 'corrimaoRapido', map: sandbox, start: { x: -7, y: 0, z: -18, yaw: -Math.PI / 2 }, vel: { x: 15, y: 0, z: 0 }, seconds: 1.5,
       script: (i, p, yaw) => ({ yaw, jump: i === 0, jumpPressed: i === 0 }) },
+    // Estação 9 ao contrário: cai na ponta de baixo do corrimão a 12 m/s e sobe por ele
+    // (o freio da gravidade na subida importa).
+    { name: 'corrimaoSubida', map: treino, start: { x: -79.4, y: 0.6, z: -14.5, yaw: 0 }, vel: { x: 0, y: 0, z: -12 }, seconds: 2,
+      script: (i, p, yaw) => ({ yaw }) },
     // Sandbox: plataforma de salto sem direção.
     { name: 'plataforma', map: sandbox, start: { x: -16, y: 0, z: 16, yaw: 0 }, seconds: 3,
       script: (i, p, yaw) => ({ moveZ: i < 60 ? 1 : 0, yaw }) },

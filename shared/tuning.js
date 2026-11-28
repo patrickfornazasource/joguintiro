@@ -101,6 +101,7 @@ export const TUNING_GROUPS = Object.freeze([
     items: [
       ['RAIL_SNAP_DIST', 'Distância para grudar no corrimão', 'm', NUM],
       ['RAIL_GRAVITY_ACCEL', 'Aceleração na descida', 'm/s²', NUM],
+      ['RAIL_UPHILL_GRAVITY', 'Freio da gravidade na subida', 'm/s²', NUM],
       ['RAIL_MAX_SPEED', 'Velocidade máxima no corrimão', 'm/s', NUM],
       ['RAIL_EXIT_UP', 'Pulo do corrimão: para cima', 'm/s', NUM],
       ['RAIL_MIN_SPEED', 'Velocidade mínima para grudar', 'm/s', NUM],
