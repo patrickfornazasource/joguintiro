@@ -179,6 +179,20 @@ export const WEAPON_TUNING_GROUPS = Object.freeze([
       ['SPRAY_RECOIL_VERTICAL_SCALE', 'Spray: parte do coice para cima/baixo', '0 a 1', FRAC],
     ],
   },
+  {
+    name: 'Lata',
+    items: [
+      ['CAN_COST', 'Lata: custo por lata', 'pontos de Carga', NUM],
+      ['CAN_SPEED', 'Lata: velocidade de lançamento', 'm/s', NUM],
+      ['CAN_GRAVITY', 'Lata: gravidade em voo', 'm/s²', NUM],
+      ['CAN_RADIUS', 'Lata: raio da explosão', 'm', NUM],
+      ['CAN_DAMAGE', 'Lata: dano no centro', 'pontos de vida', NUM],
+      ['CAN_DAMAGE_EDGE', 'Lata: dano na borda do raio', 'pontos de vida', NUM],
+      ['CAN_KNOCKBACK', 'Lata: empurrão no centro', 'm/s', NUM],
+      ['CAN_SELF_DAMAGE_FRACTION', 'Lata: parte do dano em quem atirou', '0 a 1', FRAC],
+      ['CAN_FIRE_INTERVAL', 'Lata: espera entre latas', 's', NUM],
+    ],
+  },
 ]);
 
 /** Grupo dos alvos de treino (F2-05). Toda chave de TARGETS aparece aqui (um teste confere). */

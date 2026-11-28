@@ -305,6 +305,27 @@ export const WEAPONS = Object.freeze({
    * sempre com o teto WEAPON_UP_SPEED_MAX. A ficha não fixa: provisório.
    */
   SPRAY_RECOIL_VERTICAL_SCALE: 1,
+  /** Lata (F2-07): custo por lata (pontos de Carga). Sugestão da ficha. Provisório. */
+  CAN_COST: 35,
+  /** Lata: velocidade de lançamento (m/s). Provisório. */
+  CAN_SPEED: 30,
+  /** Lata: gravidade da lata em voo (m/s²), metade da do jogador. Provisório. */
+  CAN_GRAVITY: 12,
+  /** Lata: raio da explosão (m). Provisório. */
+  CAN_RADIUS: 4,
+  /** Lata: dano no centro da explosão (pontos de vida). Provisório. */
+  CAN_DAMAGE: 70,
+  /** Lata: dano na borda do raio (pontos de vida); entre o centro e a borda cai em linha reta. Provisório. */
+  CAN_DAMAGE_EDGE: 20,
+  /**
+   * Lata: empurrão no centro da explosão (m/s), para longe do centro; cai em linha reta até zero na
+   * borda do raio (o "até zero" é provisório: a ficha só diz "caindo até a borda").
+   */
+  CAN_KNOCKBACK: 14,
+  /** Lata: fração do dano que vale para quem atirou (0 a 1). Decisão do dono em 28/11: metade. Provisório. */
+  CAN_SELF_DAMAGE_FRACTION: 0.5,
+  /** Lata: tempo mínimo entre latas (s). Provisório. */
+  CAN_FIRE_INTERVAL: 0.9,
 });
 
 /** Alvos de treino (F2-05): bonecos offline que andam e pulam. Valores provisórios (sugestões da ficha). */

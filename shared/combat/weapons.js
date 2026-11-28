@@ -7,7 +7,7 @@
 //
 // Coice do Rifle: só a parte HORIZONTAL (WEAPONS.RECOIL_VERTICAL_SCALE = 0).
 // F2-03: Descarga (botão direito) e o teto de 20 m/s para cima em todo impulso de arma
-// (decisão do dono em 28/11, applyWeaponImpulse).
+// (decisão do dono em 28/11, applyWeaponImpulse). F2-07: Lata (fireCan, stepCans).
 import { WEAPONS, MOVE, PLAYER } from '../constants.js';
 import { spendCharge } from './charge.js';
 import { castRay } from './hitscan.js';
@@ -15,6 +15,7 @@ import { applyDamage } from './targets.js';
 import { capHorizontalSpeed } from '../physics/player.js';
 import { endWallrun } from '../physics/wallrun.js';
 import { endRail } from '../physics/rail.js';
+import { createCan, stepProjectile, canExplosionHits } from './projectiles.js';
 
 /**
  * Multiplicador do dano pela velocidade horizontal: 1 até a velocidade de andar, sobe em linha
@@ -35,13 +36,15 @@ export function rifleDamage(speed, cfg = WEAPONS, move = MOVE) {
   return cfg.RIFLE_DAMAGE * speedDamageMultiplier(speed, cfg.RIFLE_SPEED_MULT_MAX, cfg, move);
 }
 
-/** Custo de um disparo da arma (pontos de Carga): Rifle = uma rajada (F2-02b), Spray = um disparo. O HUD (F2-04) e o jogador local usam. */
+/** Custo de um disparo da arma (pontos de Carga): Rifle = uma rajada (F2-02b), Spray = um disparo, Lata = uma lata. O HUD (F2-04) e o jogador local usam. */
 export function weaponCost(weaponId = 'rifle', cfg = WEAPONS) {
   switch (weaponId) {
     case 'rifle':
       return cfg.RIFLE_BURST_COST;
     case 'spray':
       return cfg.SPRAY_COST;
+    case 'can':
+      return cfg.CAN_COST;
     default:
       throw new Error(`Arma desconhecida: ${weaponId}`);
   }
@@ -350,8 +353,68 @@ function rifleShot(shooter, aim, world, cfg, move, burstIndex) {
 }
 
 /**
+ * Lata (F2-07, GDD seção 6): lança uma lata de tinta que voa com gravidade (CAN_GRAVITY) e explode
+ * ao bater (stepCans). Custa CAN_COST; uma a cada CAN_FIRE_INTERVAL. Sem Carga: evento 'dryFire'.
+ * Lançar não empurra; o empurrão vem da explosão. Pode lançar na corrida na parede e no corrimão.
+ * A lata entra em `shooter.projectiles` (lista criada se faltar). Evento 'canThrow'.
+ * @param {{ player: object, charge: { value: number }, weapon: object, projectiles?: Array }} shooter
+ * @returns {{ fired: boolean, reason?: 'cooldown'|'noCharge', projectile?: object }}
+ */
+export function fireCan(shooter, aim, world = {}, cfg = WEAPONS) {
+  const { player, charge, weapon } = shooter;
+  if (weapon.cooldown > 1e-9 || burstActive(weapon)) return { fired: false, reason: 'cooldown' };
+  if (!spendCharge(charge, cfg.CAN_COST)) {
+    player.events.push({ type: 'dryFire', weapon: 'can' });
+    return { fired: false, reason: 'noCharge' };
+  }
+  weapon.cooldown = cfg.CAN_FIRE_INTERVAL;
+  const projectile = createCan(aim, player, cfg);
+  (shooter.projectiles ??= []).push(projectile);
+  player.events.push({ type: 'canThrow', weapon: 'can', origin: { ...aim.origin }, dir: { ...aim.dir } });
+  return { fired: true, projectile };
+}
+
+/**
+ * Um passo das latas em voo de quem atirou (chamar a cada passo). Cada lata que bate explode:
+ * dano e empurrão em todos no raio, inclusive em quem atirou (canExplosionHits). O dano só vale
+ * em quem tem vida (`health`). O empurrão passa por applyWeaponImpulse (limite horizontal e teto
+ * de 20 m/s para cima) e solta da corrida na parede e do corrimão. Evento 'explosion' em
+ * `shooter.player.events`. As latas que acabaram saem da lista.
+ * @returns {Array<{ point: {x,y,z}, hits: Array, damage: number, kills: number }>} explosões deste passo
+ */
+export function stepCans(shooter, world = {}, dt, cfg = WEAPONS, move = MOVE) {
+  const { player } = shooter;
+  const list = shooter.projectiles ?? [];
+  const out = [];
+  for (const p of list) {
+    const boom = stepProjectile(p, world, dt, cfg);
+    if (!boom) continue;
+    const bodies = [player, ...(world.targets ?? []).filter((t) => t !== player)];
+    const hits = canExplosionHits(boom.point, bodies, { map: world.map, owner: player }, cfg);
+    let damage = 0;
+    let kills = 0;
+    for (const h of hits) {
+      const dealt = applyDamage(h.body, h.damage);
+      if (!h.self) damage += dealt;
+      if (dealt > 0 && h.body.dead) kills++;
+      if (h.body.vel && Math.hypot(h.impulse.x, h.impulse.y, h.impulse.z) > 1e-9) {
+        if (h.body.wallrun) endWallrun(h.body);
+        if (h.body.rail) endRail(h.body, 'explosion');
+        applyWeaponImpulse(h.body, h.impulse, cfg, move);
+      }
+    }
+    const targetHits = hits.filter((h) => !h.self).length;
+    player.events.push({ type: 'explosion', weapon: 'can', point: { ...boom.point }, hits: targetHits, self: hits.some((h) => h.self), damage, kills });
+    out.push({ point: boom.point, hits, damage, kills });
+  }
+  if (shooter.projectiles) shooter.projectiles = list.filter((p) => p.alive);
+  return out;
+}
+
+/**
  * Dispara a arma atual de quem atira: o Rifle começa uma rajada (os outros tiros saem em
- * stepBurst); o Spray (F2-06) solta os bagos de uma vez. A Lata (F2-07) entra aqui.
+ * stepBurst); o Spray (F2-06) solta os bagos de uma vez; a Lata (F2-07) lança uma lata (a
+ * explosão sai em stepCans).
  */
 export function fireWeapon(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE) {
   switch (shooter.weapon.id) {
@@ -359,6 +422,8 @@ export function fireWeapon(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE)
       return fireRifle(shooter, aim, world, cfg, move);
     case 'spray':
       return fireSpray(shooter, aim, world, cfg, move);
+    case 'can':
+      return fireCan(shooter, aim, world, cfg);
     default:
       throw new Error(`Arma desconhecida: ${shooter.weapon.id}`);
   }

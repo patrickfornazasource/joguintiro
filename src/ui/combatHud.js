@@ -7,7 +7,7 @@ import { rifleDamage, sprayCloseDamage, weaponCost as sharedWeaponCost } from '.
 import { HUD } from '../config/camera.js';
 import { speedTier } from '../player/localPlayer.js';
 
-/** Custo de um disparo da arma atual (pontos de Carga): Rifle = uma rajada, Spray = um disparo (regra em shared/). */
+/** Custo de um disparo da arma atual (pontos de Carga): Rifle = uma rajada, Spray = um disparo, Lata = uma lata (regra em shared/). */
 export function weaponCost(weaponId = 'rifle', cfg = WEAPONS) {
   return sharedWeaponCost(weaponId, cfg);
 }
@@ -21,6 +21,7 @@ export function shotsAvailable(charge, cost) {
 /** Texto da barra: o Rifle conta rajadas ("1 rajada", "N rajadas", F2-02b); as outras, tiros. */
 export function shotsText(n, weaponId = 'rifle') {
   if (weaponId === 'rifle') return n === 1 ? '1 rajada' : `${n} rajadas`;
+  if (weaponId === 'can') return n === 1 ? '1 lata' : `${n} latas`;
   return n === 1 ? '1 tiro' : `${n} tiros`;
 }
 
@@ -57,6 +58,8 @@ export function nextShotDamage(speed, weaponId = 'rifle', cfg = WEAPONS, move = 
       return rifleDamage(speed, cfg, move);
     case 'spray':
       return sprayCloseDamage(speed, cfg, move);
+    case 'can':
+      return cfg.CAN_DAMAGE; // Lata: dano no centro da explosão (não muda com a velocidade)
     default:
       throw new Error(`Arma desconhecida: ${weaponId}`);
   }
@@ -68,7 +71,7 @@ export function damageReadout(speed, weaponId = 'rifle', cfg = WEAPONS, move = M
   return { damage, text: String(Math.round(damage)), tier: speedTier(speed) };
 }
 
-/** Vida para mostrar (0 ao máximo). O jogador ainda não leva dano: sem vida, mostra cheia. */
+/** Vida para mostrar (0 ao máximo). Sem vida (undefined), mostra cheia. */
 export function healthReadout(health, max = PLAYER.MAX_HEALTH) {
   const h = Math.max(0, Math.min(max, Number.isFinite(health) ? health : max));
   return { value: h, text: String(Math.ceil(h)), fraction: max > 0 ? h / max : 0 };
