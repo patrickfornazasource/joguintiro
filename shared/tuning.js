@@ -154,7 +154,7 @@ export const WEAPON_TUNING_GROUPS = Object.freeze([
   {
     name: 'Descarga',
     items: [
-      ['DISCHARGE_MIN_CHARGE', 'Descarga: Carga mínima', 'pontos de Carga', NUM],
+      ['DISCHARGE_MIN_CHARGE', 'Descarga: Carga mínima (e marca na barra)', 'pontos de Carga', NUM],
       ['DISCHARGE_IMPULSE_PER_CHARGE', 'Descarga: empurrão por ponto de Carga', 'm/s por ponto', NUM],
       ['DISCHARGE_RANGE', 'Descarga: alcance do cone', 'm', NUM],
       ['DISCHARGE_CONE_DEG', 'Descarga: abertura do cone', 'graus', NUM],

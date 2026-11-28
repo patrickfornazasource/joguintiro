@@ -260,7 +260,7 @@ export const WEAPONS = Object.freeze({
    * impulso não soma mais para cima. Decisão do dono em 28/11 (F2-03). Provisório.
    */
   WEAPON_UP_SPEED_MAX: 20,
-  /** Descarga (F2-03): Carga mínima para disparar (pontos de Carga). Definido no GDD. */
+  /** Descarga (F2-03): Carga mínima para disparar (pontos de Carga). Definido no GDD. O HUD (F2-04) acende a marca na barra. */
   DISCHARGE_MIN_CHARGE: 40,
   /** Descarga: impulso por ponto de Carga gasto (m/s por ponto): 40 de Carga = 16 m/s; 100 = 40 m/s. */
   DISCHARGE_IMPULSE_PER_CHARGE: 0.4,

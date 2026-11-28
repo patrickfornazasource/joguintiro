@@ -13,6 +13,7 @@ import { createMapMeshes } from './world/mapRenderer.js';
 import { createLocalPlayer, resolveSensitivity, resolveFov } from './player/localPlayer.js';
 import { createStartScreen } from './ui/startScreen.js';
 import { createHud } from './ui/hud.js';
+import { createCombatHud } from './ui/combatHud.js';
 import { createSigns, createFloorMarks } from './world/signs.js';
 import { createCircuitTimer, createTimerDisplay } from './ui/timer.js';
 import { isTuningEnabled, loadTuning, createTuningPanel } from './ui/tuning.js';
@@ -108,6 +109,7 @@ if (import.meta.env.DEV) window.__me = me;
 if (import.meta.env.DEV) window.__targets = targets;
 createStartScreen({ canvas, extra: tuningOn ? [['F4', 'painel de ajuste do movimento']] : [] });
 const hud = createHud();
+const combatHud = createCombatHud(); // F2-04: Carga em tiros, vida, dano do próximo tiro, marcador de acerto
 // Cronômetro do circuito (só em mapas com faixas de largada e chegada).
 const circuit = map.timer ? createCircuitTimer(map.timer, { mapId: map.id, storage }) : null;
 const timerDisplay = circuit ? createTimerDisplay() : null;
@@ -152,7 +154,11 @@ const loop = createLoop({
     for (const t of targets) stepTarget(t, map, dt, targetsCfg, me.move);
     me.step(input, dt);
     // Traço de cada tiro deste passo (F2-02).
-    for (const e of me.player.events) if (e.type === 'shot') tracers.add(e.origin, e.dir, e.point, e.weapon);
+    for (const e of me.player.events) {
+      if (e.type !== 'shot') continue;
+      tracers.add(e.origin, e.dir, e.point, e.weapon);
+      combatHud.marker.onEvent(e); // marcador de acerto (F2-04)
+    }
     // Fim do passo: os apertos (pressed) deste passo já foram vistos.
     input.endStep();
     debug.step();
@@ -174,6 +180,7 @@ const loop = createLoop({
       camera.updateProjectionMatrix();
     }
     hud.update(me.speed);
+    combatHud.update({ charge: me.charge.value, speed: me.speed, health: me.player.health, weaponId: me.weapon?.id, dt: frameDt, weaponsCfg: me.weaponsCfg, move: me.move });
     tracers.update(frameDt);
     targetMeshes.update(frameDt);
     if (circuit) {

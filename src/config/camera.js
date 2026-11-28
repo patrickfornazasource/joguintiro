@@ -33,4 +33,11 @@ export const HUD = Object.freeze({
   SPEED_TIER_2: 25,
   /** Cores do velocímetro: normal, acima de 15, acima de 25. */
   SPEED_COLORS: Object.freeze(['#f0f0f0', '#00e5ff', '#ff3df0']),
+  /** Marcador de acerto (F2-04): tempo na tela (s). */
+  HIT_MARKER_TIME: 0.25,
+  /** Cores do marcador: acerto no corpo, na cabeça, acerto que mata. */
+  HIT_MARKER_COLORS: Object.freeze({ body: '#ffffff', head: '#ffd400', kill: '#ff2a2a' }),
+  /** Tamanho do "x" do marcador (px): normal e no acerto que mata. */
+  HIT_MARKER_SIZE: 18,
+  HIT_MARKER_KILL_SIZE: 30,
 });
