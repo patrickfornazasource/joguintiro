@@ -329,7 +329,8 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
       const wantsFire = keys.isDown('fire');
       if (wantsFire && !switching(weapon) && weapon.cooldown <= 1e-9 && !burstActive(weapon) && (keys.pressed('fire') || charge.value + 1e-9 >= weaponCost(weapon.id, weaponsCfg))) {
         const shot = fireWeapon(shooter, this.aim(), { map, targets }, weaponsCfg, move);
-        if (shot.fired) lastShot = shot;
+        // A Lata não é tiro de raio (sem dano na hora): o resultado dela vai para lastExplosion.
+        if (shot.fired && !shot.projectile) lastShot = shot;
       }
       // Descarga (F2-03): um disparo por clique do botão direito. Abaixo do mínimo, só o aviso (dryFire).
       if (keys.pressed('altFire')) {

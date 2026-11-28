@@ -212,7 +212,7 @@ const loop = createLoop({
     debug.set('pulos na parede', `${p.wallJumpsLeft} de ${me.move.WALL_JUMP_MAX}`);
     debug.set('Carga (F2)', `${me.charge.value.toFixed(1)} de ${me.chargeCfg.CHARGE_MAX} (+${me.charge.rate.toFixed(1)}/s)`);
     debug.set('dano do Rifle agora', rifleDamage(me.speed, me.weaponsCfg, me.move).toFixed(1));
-    debug.set('último tiro', me.lastShot ? `${me.lastShot.damage.toFixed(1)} de dano, acertou ${{ box: 'parede', target: me.lastShot.part === 'head' ? 'alvo na cabeça' : 'alvo no corpo', none: 'nada' }[me.lastShot.hit]}` : '-');
+    debug.set('último tiro', Number.isFinite(me.lastShot?.damage) ? `${me.lastShot.damage.toFixed(1)} de dano, acertou ${{ box: 'parede', target: me.lastShot.part === 'head' ? 'alvo na cabeça' : 'alvo no corpo', none: 'nada' }[me.lastShot.hit]}` : '-');
     debug.set('última Descarga', me.lastDischarge ? `${me.lastDischarge.spent.toFixed(0)} de Carga, ${me.lastDischarge.damage.toFixed(1)} de dano em ${me.lastDischarge.hits.length} alvo(s)` : '-');
     debug.set('arma (1 a 4 ou roda)', `${WEAPON_NAMES[me.weapon.id] ?? me.weapon.id}${me.weapon.switchTimer > 1e-9 ? ' (trocando)' : ''}`);
     debug.set('última Lata', me.lastExplosion ? `${me.lastExplosion.damage.toFixed(1)} de dano em ${me.lastExplosion.hits.filter((h) => !h.self).length} alvo(s)${me.lastExplosion.hits.some((h) => h.self) ? ', pegou você' : ''}` : '-');
@@ -244,6 +244,7 @@ const loop = createLoop({
     debug.frame(performance.now());
     // Avisa o script de captura (npm run shot) que o primeiro quadro já foi desenhado.
     if (!window.__READY) window.__READY = true;
+    window.__FRAMES = (window.__FRAMES ?? 0) + 1; // quadros completos (npm run shot confere que o jogo segue)
   },
 });
 loop.start();

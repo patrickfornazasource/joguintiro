@@ -27,7 +27,8 @@ export function createProjectileMeshes(scene) {
         }
       }
       for (const p of projectiles) {
-        if (!p.alive) continue;
+        // Ainda no olho (acabou de sair, sem passo de voo): não desenha, senão cobre a tela.
+        if (!p.alive || !(p.age > 0)) continue;
         let mesh = cans.get(p);
         if (!mesh) {
           mesh = new THREE.Mesh(canGeometry, canMaterial);
