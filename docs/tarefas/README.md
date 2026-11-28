@@ -37,7 +37,7 @@ Regra de detalhamento: só as fases **atual e seguinte** ficam detalhadas em fic
 | [F1-11](F1-11.md) | Detector de parede | F1-03 | P |
 | [F1-12](F1-12.md) | Corrida na parede | F1-08, F1-09, F1-11 | G |
 | [F1-13](F1-13.md) | Pulo na parede | F1-07, F1-11 | P |
-| [F1-14](F1-14.md) | Golpe no chão (slam) e pulo de slam | F1-10 | M |
+| [F1-14](F1-14.md) | Golpe no chão (slam) e pulo de slam (removido depois do Teste humano #1) | F1-10 | M |
 | [F1-15](F1-15.md) | Dash provisório | F1-07 | P |
 | [F1-16](F1-16.md) | Plataformas de salto | F1-07 | P |
 | [F1-17](F1-17.md) | Corrimão deslizável | F1-10 | M |

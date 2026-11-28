@@ -191,11 +191,11 @@ test('agachar no trilho solta mantendo a velocidade, sem slam', () => {
   stepPlayer(p, input({ crouch: true, crouchPressed: true }), map, DT);
   assert.equal(reasonOf(p), 'crouch');
   assert.equal(has(p, 'slamStart'), false, 'sem golpe no chão');
-  assert.equal(p.slam, null);
+  assert.equal(p.slam, undefined, 'o slam não existe mais (removido, Teste humano #1)');
   assert.ok(Math.abs(Math.hypot(p.vel.x, p.vel.z) - along) < 0.05, `mantém a velocidade: ${Math.hypot(p.vel.x, p.vel.z)}`);
   // Segurando C depois de soltar, também não vira slam (só um aperto novo faria).
   for (let i = 0; i < 20; i++) stepPlayer(p, input({ crouch: true }), map, DT);
-  assert.equal(p.slam, null);
+  assert.equal(p.slam, undefined, 'o slam não existe mais (removido, Teste humano #1)');
   assert.ok(Math.hypot(p.vel.x, p.vel.z) > along - 0.05, 'segue para a frente caindo');
 });
 

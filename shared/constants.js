@@ -47,9 +47,13 @@ export const MOVE = Object.freeze({
    */
   STEP_SMOOTH_RATE: 15,
   /** Velocidade de andar no chão (m/s): o alvo da aceleração. */
-  WALK_SPEED: 9,
+  WALK_SPEED: 8,
   /** Aceleração no chão (1/s): quanto da velocidade alvo é somado por segundo (x WALK_SPEED). */
-  GROUND_ACCEL: 14,
+  /**
+   * Era 14 (chegava a 90% da velocidade de andar em 0,09 s, "robotizado"). O dono pediu um
+   * arranque com peso no Teste humano #1: com 8, chega a 90% em ~0,23 s. A parada não mudou.
+   */
+  GROUND_ACCEL: 8,
   /** Atrito no chão (1/s): fração da velocidade perdida por segundo. */
   FRICTION: 7,
   /** Abaixo desta velocidade (m/s), o atrito freia como se fosse esta: para de vez, sem "patinar". */
@@ -78,8 +82,13 @@ export const MOVE = Object.freeze({
   DOUBLE_JUMP_REDIRECT: 0.6,
   /** Velocidade mínima no chão para apertar agachar virar deslize (m/s). Abaixo disso, só agacha. */
   SLIDE_MIN_SPEED: 6,
-  /** Impulso ao começar a deslizar (m/s), na direção do movimento. */
+  /** Impulso ao começar a deslizar (m/s), na direção do movimento. Dado aos poucos em SLIDE_BOOST_TIME. */
   SLIDE_BOOST: 4,
+  /**
+   * Tempo em que o impulso do deslize é dado (s). Antes era instantâneo; o dono pediu ganho
+   * gradual no Teste humano #1. Pular ou parar de deslizar antes perde o que faltava.
+   */
+  SLIDE_BOOST_TIME: 0.3,
   /** Atrito durante o deslize (1/s): bem menor que o normal (FRICTION), por isso o deslize vai longe. */
   SLIDE_FRICTION: 0.6,
   /** Tempo mínimo entre dois impulsos de deslize (s): deslizar de novo antes disso não ganha impulso. */
@@ -125,22 +134,15 @@ export const MOVE = Object.freeze({
    * Evita "correr" na ponta estreita de uma parede fina (0,5 m) ao bater nela de frente.
    */
   WALLRUN_MIN_FACE: 1,
-  /** Golpe no chão (slam): velocidade de queda em linha reta (m/s). */
-  SLAM_SPEED: 40,
-  /** Janela para o pulo de slam depois de bater no chão (s). */
-  SLAM_JUMP_WINDOW: 0.2,
-  /** Pulo de slam: velocidade para cima base (m/s). */
-  SLAM_JUMP_BASE: 9,
-  /** Pulo de slam: velocidade extra por metro de queda do slam (m/s por m). */
-  SLAM_JUMP_PER_METER: 0.35,
-  /** Pulo de slam: velocidade máxima para cima (m/s). */
-  SLAM_JUMP_MAX: 20,
   /** Dash (provisório, até a F2-12): velocidade horizontal durante o dash (m/s). */
   DASH_SPEED: 18,
   /** Duração do dash (s): sem gravidade nesse tempo. */
   DASH_TIME: 0.15,
-  /** Cargas de dash. */
-  DASH_CHARGES: 3,
+  /**
+   * Cargas de dash. Era 3; caiu para 2 depois do Teste humano #1 (o dono não sabe se precisa de 3).
+   * Na F2-12 o dash passa a gastar Carga e as cargas deixam de existir.
+   */
+  DASH_CHARGES: 2,
   /** Tempo para recarregar uma carga de dash (s). */
   DASH_RECHARGE: 1.2,
   /** Fração da velocidade do dash mantida ao fim (0 a 1), se for maior que a de antes. */
@@ -212,10 +214,6 @@ export const VIEW = Object.freeze({
   WALLRUN_TILT: (10 * Math.PI) / 180,
   /** Rapidez com que a câmera inclina e desinclina (1/s). Só visual. */
   TILT_SMOOTH_RATE: 10,
-  /** Tremida da câmera ao bater o slam no chão: deslocamento máximo (m), para quedas de 10 m ou mais. */
-  SLAM_SHAKE: 0.08,
-  /** Duração da tremida do slam (s). */
-  SLAM_SHAKE_TIME: 0.25,
 });
 
 /** Rede. */

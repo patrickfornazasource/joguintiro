@@ -53,7 +53,7 @@ Objetivo: correr, pular, deslizar e correr na parede precisa ser gostoso **antes
 - [x] **[F1-11](tarefas/F1-11.md)** Detector de parede
 - [x] **[F1-12](tarefas/F1-12.md)** Corrida na parede
 - [x] **[F1-13](tarefas/F1-13.md)** Pulo na parede
-- [x] **[F1-14](tarefas/F1-14.md)** Golpe no chão (slam) e pulo de slam
+- [x] **[F1-14](tarefas/F1-14.md)** Golpe no chão (slam) e pulo de slam. **Removido depois do Teste humano #1, a pedido do dono (28/11).**
 - [x] **[F1-15](tarefas/F1-15.md)** Dash provisório
 - [x] **[F1-16](tarefas/F1-16.md)** Plataformas de salto
 - [x] **[F1-17](tarefas/F1-17.md)** Corrimão deslizável
@@ -62,7 +62,7 @@ Objetivo: correr, pular, deslizar e correr na parede precisa ser gostoso **antes
 - [x] **[F1-20](tarefas/F1-20.md)** Painel de ajuste ao vivo (F4)
 - [x] **[F1-21](tarefas/F1-21.md)** Roteiro do Teste humano #1
 
-**Marco F1 🧑 Teste humano #1:** o dono do projeto segue o roteiro de `docs/testes/teste-humano-01.md` no mapa de treino, ajusta os números no painel F4 e responde: "o movimento é gostoso?". Ajustes até a resposta ser sim. **Status: aguardando teste humano** (roteiro pronto).
+**Marco F1 🧑 Teste humano #1:** o dono do projeto segue o roteiro de `docs/testes/teste-humano-01.md` no mapa de treino, ajusta os números no painel F4 e responde: "o movimento é gostoso?". Ajustes até a resposta ser sim. **Status: testado pelo dono em 28/11.** Aprovou pulo, bunny hop, air strafe, corrida e pulo na parede. Pediu: tirar o slam, deslize e arranque mais graduais, dash com 2 cargas e velocidade de andar 8 m/s (PR "F1: ajustes do Teste humano #1"). Falta o reteste curto desses ajustes.
 
 ---
 
@@ -201,3 +201,4 @@ Necessário para ficar justo com atraso de internet e evitar trapaça básica.
 - Editor de mapas no navegador.
 - Desafios de velocidade contra o relógio (modo solo).
 - Versão desktop instalável (aplicativo) usando a mesma base web.
+- Gancho (grapple) e outros equipamentos: fase posterior, decisão do dono 28/11 (no Teste humano #1 ele achou interessante, mas não para agora).

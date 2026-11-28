@@ -38,14 +38,15 @@ test('buildInput: W/S/A/D viram moveZ/moveX', () => {
   assert.equal(buildInput(keys('left'), 0, 0).moveX, -1);
 });
 
-test('andar para frente no Sandbox: chega a 9 m/s em -z, no chão', () => {
-  // Desde a F1-06 a física acelera até a velocidade (antes era 9 m/s na hora).
+test('andar para frente no Sandbox: chega à velocidade de andar em -z, no chão', () => {
+  // Desde a F1-06 a física acelera até a velocidade. Depois do Teste humano #1: 8 m/s, com
+  // arranque mais pesado (~0,3 s até a velocidade toda).
   const me = createLocalPlayer({ map: sandbox }); // nasce em (0, 0, 20) olhando para -z
   walk(me, keys(), 0.1);
   const z0 = me.player.pos.z;
   walk(me, keys('forward'), 1);
   const walked = z0 - me.player.pos.z;
-  assert.ok(walked > 8 && walked < MOVE.WALK_SPEED, `andou ${walked} m`);
+  assert.ok(walked > MOVE.WALK_SPEED - 1 && walked < MOVE.WALK_SPEED, `andou ${walked} m`);
   assert.ok(Math.abs(me.player.vel.z + MOVE.WALK_SPEED) < 1e-9, `velocidade ${me.player.vel.z}`);
   assert.ok(Math.abs(me.player.vel.x) < 1e-9);
   assert.equal(me.player.onGround, true);
@@ -65,7 +66,7 @@ test('girar o mouse muda a direção de andar', () => {
   walk(me, keys(), 0.05);
   const x0 = me.player.pos.x;
   walk(me, keys('forward'), 1);
-  assert.ok(me.player.pos.x < x0 - 8, `foi para -x: ${me.player.pos.x}`);
+  assert.ok(me.player.pos.x < x0 - (MOVE.WALK_SPEED - 1), `foi para -x: ${me.player.pos.x}`);
 });
 
 test('pitch limitado a ±89°', () => {

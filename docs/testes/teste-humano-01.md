@@ -1,6 +1,21 @@
 # Teste humano #1: o movimento é gostoso?
 
-Leva uns 10 minutos. Você joga o mapa de treino e responde 9 perguntas.
+O primeiro teste foi feito em 28/11. Depois dele, mudaram cinco coisas:
+- o slam (golpe no chão) saiu;
+- o arranque ficou mais pesado;
+- o deslize ganha velocidade aos poucos;
+- o dash tem 2 cargas;
+- a velocidade de andar é 8 m/s.
+
+Comece pelo reteste curto. O roteiro completo continua abaixo, se quiser jogar tudo de novo.
+
+## Reteste dos ajustes (uns 3 minutos)
+
+1. **Andar e começar a correr:** parado, segure W, e depois W e Espaço juntos. O personagem agora ganha velocidade aos poucos (uns 0,3 s até a velocidade toda), e o bunny hop parado tem o mesmo ritmo.
+2. **Deslizar numa descida e no corrimão:** na estação 9 (`&spawn=9`), corra e aperte C descendo a escada. Depois, suba e desça o corrimão. O impulso do deslize agora vem em 0,3 s, não de uma vez.
+3. **Dash:** na estação 7 (`&spawn=7`), use o Shift. Agora são 2 cargas, não 3.
+
+Diga, para cada um: ficou melhor? O que ainda incomoda?
 
 ## 1. Ligar o jogo
 
@@ -14,24 +29,24 @@ Leva uns 10 minutos. Você joga o mapa de treino e responde 9 perguntas.
 
 - **W A S D:** andar. **Mouse:** olhar.
 - **Espaço:** pular. Segure para emendar pulos. Aperte de novo no ar para o pulo duplo.
-- **C:** correndo, desliza. No ar, faz o slam (golpe no chão).
-- **Shift:** dash.
+- **C:** correndo, desliza.
+- **Shift:** dash (2 cargas).
 - **R:** volta para a estação mais perto.
 - **F4:** painel para ajustar os números. **F3:** painel de informações.
 
-## 3. Roteiro (siga as placas)
+## 3. Roteiro completo (siga as placas)
 
 Cada estação tem uma placa. Faça na ordem, de 1 a 10.
 
-1. **Bunny hop:** segure W e Espaço. (Pulando parado ou devagar, o personagem vira de uma vez para o lado das teclas; diga se essa curva brusca incomoda.)
+1. **Bunny hop:** segure W e Espaço.
 2. **Air strafe:** pule o buraco curvando para a direita (D e mouse).
 3. **Deslize:** corra e aperte C antes do túnel baixo.
-4. **Corrida na parede:** comece encostado à esquerda da plataforma; o tempo do pulo é apertado. Pule de lado numa parede. **Novidade:** vale em qualquer parede, cinza ou ciano.
+4. **Corrida na parede:** comece encostado à esquerda da plataforma; o tempo do pulo é apertado. Pule de lado numa parede (vale em qualquer parede).
 5. **Pulo na parede:** suba o poço pulando de uma parede para a outra.
-6. **Slam:** do alto da torre, C no X amarelo. Bateu: Espaço **já segurando D** (direita). No alto do pulo: Espaço de novo. Esqueceu o D? Aperte D + Shift na descida.
+6. **Salto da torre:** suba a torre e salte para a direita (D) até a plataforma. A queda não machuca.
 7. **Dash:** pulo, pulo duplo e Shift para cruzar o vão.
 8. **Plataformas:** pise na verde e deixe ela lançar você.
-9. **Corrimão:** suba a escada com W e, no alto, puxe D. **Novidade:** o corrimão não freia mais. Entre rápido e veja.
+9. **Corrimão:** suba a escada com W e, no alto, puxe D. O corrimão não freia: entre rápido.
 10. **Circuito:** saia da faixa verde, dê a volta toda e pare na vermelha. O tempo fica no alto da tela.
 
 Errou? Aperte **R**. Quer repetir uma estação? Use `&spawn=N` no endereço (N de 1 a 10).
@@ -44,9 +59,7 @@ Errou? Aperte **R**. Quer repetir uma estação? Use `&spawn=N` no endereço (N 
 4. O deslize é bom?
 5. A corrida na parede é boa?
 6. O pulo na parede é bom?
-7. O slam é bom?
-8. O dash é bom?
-9. **Decisão:** falta um gancho (grapple), ou o movimento já basta?
+7. O dash é bom?
 
 ## 5. Ajustar e devolver
 
@@ -54,4 +67,4 @@ Errou? Aperte **R**. Quer repetir uma estação? Use `&spawn=N` no endereço (N 
 - **Para guardar o ajuste:** clique em **Salvar neste navegador**. Sem isso, o que você mudou some ao recarregar a página.
 - **Gostou dos números?** Clique em **Copiar valores** e cole na resposta.
 - **A câmera travou?** Abra com `?mapa=treino&debug=1`, aperte F3 e diga o que mostram "mouse (movimentos/s)" e "mouse travado". Diga também se usa touchpad ou mouse.
-- **Para responder:** escreva no próprio relatório do OpenBot (as 9 respostas e, se tiver, os valores copiados).
+- **Para responder:** escreva no próprio relatório do OpenBot (as respostas e, se tiver, os valores copiados).

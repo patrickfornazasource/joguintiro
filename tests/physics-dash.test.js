@@ -22,17 +22,18 @@ function dashOnce(p, map, over = {}) {
   return did;
 }
 
-test('3 dashes seguidos funcionam; o 4º não', () => {
+test('as cargas de dash (2 por padrão desde o Teste humano #1) funcionam em seguida; a próxima não', () => {
+  assert.equal(MOVE.DASH_CHARGES, 2, 'pedido do dono: 2 cargas (era 3)');
   const p = createPlayer({ x: 0, y: 0, z: 0 });
   stepPlayer(p, emptyInput(), floorMap, DT);
   assert.equal(p.dashCharges, MOVE.DASH_CHARGES);
-  const results = [dashOnce(p, floorMap), dashOnce(p, floorMap), dashOnce(p, floorMap), dashOnce(p, floorMap)];
-  assert.deepEqual(results, [true, true, true, false]);
+  const results = [dashOnce(p, floorMap), dashOnce(p, floorMap), dashOnce(p, floorMap)];
+  assert.deepEqual(results, [true, true, false]);
   assert.equal(p.dashCharges, 0);
 });
 
 test('recarrega uma carga depois de 1,2 s', () => {
-  // Um dash (3 -> 2 cargas): a carga volta exatamente 1,2 s depois.
+  // Um dash (2 -> 1 carga): a carga volta exatamente 1,2 s depois.
   const p = createPlayer({ x: 0, y: 0, z: 0 });
   stepPlayer(p, emptyInput(), floorMap, DT);
   stepPlayer(p, input({ dashPressed: true }), floorMap, DT);
@@ -109,7 +110,7 @@ test('no fim: mantém a maior entre a velocidade de antes e 70% da do dash', () 
   assert.ok(Math.abs(speedXZ(fast) - 25) < 1e-9, `rápido antes: ${speedXZ(fast)}`);
 });
 
-test('dash interrompe a corrida na parede; não acontece no slam', () => {
+test('dash interrompe a corrida na parede; C no ar não impede o dash (o slam foi removido)', () => {
   const run = box(2.25, 0, 0, 0.5, 600, 400, T.WALLRUN);
   const map = { id: 't', name: 't', boxes: [box(0, -300.5, 0, 400, 1, 400), run], spawns: [] };
   const w = createPlayer({ x: 2 - R - 0.3, y: 10, z: 0, yaw: 0 });
@@ -123,9 +124,8 @@ test('dash interrompe a corrida na parede; não acontece no slam', () => {
   const s = createPlayer({ x: 0, y: 30, z: 0 });
   stepPlayer(s, input({ crouch: true, crouchPressed: true }), skyMap, DT);
   stepPlayer(s, input({ crouch: true, dashPressed: true }), skyMap, DT);
-  assert.equal(has(s, 'dash'), false);
-  assert.equal(s.state, 'slam');
-  assert.equal(s.dashCharges, MOVE.DASH_CHARGES, 'não gastou carga');
+  assert.equal(has(s, 'dash'), true, 'agachar no ar não faz nada: o dash sai');
+  assert.equal(s.dashCharges, MOVE.DASH_CHARGES - 1);
 });
 
 test('dash contra a parede para nela (não atravessa)', () => {
@@ -148,20 +148,18 @@ test('startDash e stepDash funcionam sozinhos (para a F2-12 reaproveitar com a a
   assert.ok(Math.abs(p.vel.z - 10 * MOVE.DASH_END_SPEED_KEEP) < 1e-9);
 });
 
-// Pedido da revisão da F1-14: travar a regra "sem pulo na parede durante o slam".
-test('durante o slam, encostado numa parede, Espaço não faz pulo na parede', () => {
+// Era "sem pulo na parede durante o slam" (F1-14). O slam foi removido: agora C no ar não muda nada
+// e o pulo na parede funciona normalmente.
+test('com C apertado no ar, encostado numa parede, Espaço faz o pulo na parede normal', () => {
   const wall = box(1.25, 0, 0, 0.5, 600, 10); // face em x = 1
   const map = { id: 't', name: 't', boxes: [box(0, -300.5, 0, 400, 1, 400), wall], spawns: [] };
   const p = createPlayer({ x: 1 - R, y: 50, z: 0 }); // encostado na parede, no alto
   stepPlayer(p, emptyInput(), map, DT);
   assert.ok(p.wall && p.wall.age === 0, 'encostado');
   stepPlayer(p, input({ crouch: true, crouchPressed: true }), map, DT);
-  assert.equal(p.state, 'slam');
-  assert.ok(p.wall && p.wallJumpsLeft > 0, 'parede e pulos na parede disponíveis');
+  assert.equal(p.state, 'air');
   stepPlayer(p, input({ crouch: true, jump: true, jumpPressed: true }), map, DT);
-  assert.equal(has(p, 'wallJump'), false, 'sem pulo na parede no slam');
-  assert.equal(p.state, 'slam');
-  assert.equal(p.vel.y, -MOVE.SLAM_SPEED);
+  assert.equal(has(p, 'wallJump'), true);
 });
 
 // Pedido da revisão da F1-15: travar a regra "sem pulo do chão durante o dash".

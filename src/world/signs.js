@@ -1,6 +1,6 @@
 // Placas e marcas no chão dos mapas (F1-19). Só visual, sem colisão.
 // - Placas: texto em português desenhado num canvas e aplicado num plano.
-// - Marcas: retângulos coloridos rentes ao chão (o X do slam, faixas do cronômetro).
+// - Marcas: retângulos coloridos rentes ao chão (faixas do cronômetro, entrada do túnel).
 import * as THREE from 'three';
 
 /** Tamanho da placa no mundo (m) e resolução da textura (pixels por metro). */

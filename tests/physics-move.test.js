@@ -27,13 +27,17 @@ function timeUntil(p, inp, cond, maxSeconds = 5) {
   return Infinity;
 }
 
-test('de parado a 90% da velocidade em menos de 0,2 s', () => {
+test('arranque com peso (Teste humano #1): de parado a 90% da velocidade entre 0,2 e 0,3 s', () => {
+  // Era menos de 0,1 s ("robotizado", disse o dono). Pedido: gradual, ~0,2 a 0,3 s.
   const p = grounded();
   const t = timeUntil(p, input({ moveZ: 1 }), (q) => speedOf(q) >= 0.9 * MOVE.WALK_SPEED);
-  assert.ok(t < 0.2, `levou ${t.toFixed(3)} s`);
+  assert.ok(t >= 0.2 && t <= 0.3, `levou ${t.toFixed(3)} s`);
+  const q = grounded();
+  const full = timeUntil(q, input({ moveZ: 1 }), (r) => speedOf(r) >= MOVE.WALK_SPEED - 1e-9);
+  assert.ok(full <= 0.35, `chega à velocidade toda em ${full.toFixed(3)} s`);
 });
 
-test('de 9 m/s a parado em menos de 0,35 s', () => {
+test('da velocidade de andar a parado em menos de 0,35 s (parada firme, sem mudar)', () => {
   const p = grounded();
   p.vel.x = MOVE.WALK_SPEED;
   const t = timeUntil(p, emptyInput(), (q) => speedOf(q) === 0);

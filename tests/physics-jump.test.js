@@ -141,28 +141,53 @@ test('pular embaixo de um teto baixo: bate a cabeça e volta', () => {
   assert.equal(p.onGround, true);
 });
 
-// Achado do Testador (validação da F1): parado, segurando W + Espaço, o bunny hop ficava lento
-// (o pulo é o único passo de chão de cada salto). Agora o passo do pulo, abaixo da velocidade
-// de andar, chega à velocidade de andar de uma vez; acima dela, nada muda.
-test('bunny hop parado (W + Espaço juntos) chega à velocidade de andar no primeiro pulo', () => {
-  const p = createPlayer({ x: 0, y: 0, z: 0, yaw: 0 });
-  stepPlayer(p, emptyInput(), floorMap, DT);
-  let at1s = 0;
-  let max = 0;
-  for (let i = 1; i <= 4 / DT; i++) {
-    stepPlayer(p, input({ moveZ: 1, yaw: 0, jump: true, jumpPressed: i === 1 }), floorMap, DT);
-    const s = Math.hypot(p.vel.x, p.vel.z);
-    max = Math.max(max, s);
-    if (i === Math.round(1 / DT)) at1s = s;
-  }
-  assert.ok(Math.abs(at1s - MOVE.WALK_SPEED) < 1e-9, `em 1 s: ${at1s}`);
-  assert.ok(max <= MOVE.WALK_SPEED + 1e-9, `nunca passa da velocidade de andar: ${max}`);
+// Bunny hop desde parado. PR #36: o personagem ia direto à velocidade de andar no primeiro pulo.
+// Teste humano #1: o dono achou "robotizado". Agora, depois de um pulo do chão e abaixo da
+// velocidade de andar, o ar acelera como o chão: o mesmo ritmo de quem anda (sem pular de uma vez
+// e sem o bunny hop lento de antes do PR #36).
+test('bunny hop parado (W + Espaço juntos): mesmo ritmo de quem anda, sem passar da velocidade de andar', () => {
+  const curve = (hop) => {
+    const p = createPlayer({ x: 0, y: 0, z: 0, yaw: 0 });
+    stepPlayer(p, emptyInput(), floorMap, DT);
+    const out = [];
+    let max = 0;
+    for (let i = 1; i <= 2 / DT; i++) {
+      stepPlayer(p, input({ moveZ: 1, yaw: 0, jump: hop, jumpPressed: hop && i === 1 }), floorMap, DT);
+      const s = Math.hypot(p.vel.x, p.vel.z);
+      max = Math.max(max, s);
+      if (i % 6 === 0) out.push(s);
+    }
+    return { out, max };
+  };
+  const hop = curve(true);
+  const walkC = curve(false);
+  for (let k = 0; k < 6; k++) assert.ok(Math.abs(hop.out[k] - walkC.out[k]) < 1e-9, `t = ${((k + 1) * 0.05).toFixed(2)} s: ${hop.out[k]} x ${walkC.out[k]}`);
+  assert.ok(hop.out[0] < 0.5 * MOVE.WALK_SPEED, 'não vai de uma vez');
+  assert.ok(Math.abs(hop.out[19] - MOVE.WALK_SPEED) < 1e-9, `em 1 s: ${hop.out[19]}`);
+  assert.ok(hop.max <= MOVE.WALK_SPEED + 1e-9, `nunca passa: ${hop.max}`);
 });
 
-test('pulo devagar de lado não ganha velocidade: o total fica na velocidade de andar', () => {
+test('pulo devagar de lado não ganha velocidade: o total nunca passa da velocidade de andar', () => {
   const p = createPlayer({ x: 0, y: 0, z: 0, yaw: 0 });
   stepPlayer(p, emptyInput(), floorMap, DT);
   p.vel = { x: 5, y: 0, z: 0 }; // 5 m/s de lado, apertando W (para -z)
-  stepPlayer(p, input({ moveZ: 1, yaw: 0, jump: true, jumpPressed: true }), floorMap, DT);
-  assert.ok(Math.abs(Math.hypot(p.vel.x, p.vel.z) - MOVE.WALK_SPEED) < 1e-9, `${Math.hypot(p.vel.x, p.vel.z)}`);
+  let max = 0;
+  for (let i = 0; i < 0.6 / DT; i++) {
+    stepPlayer(p, input({ moveZ: 1, yaw: 0, jump: i === 0, jumpPressed: i === 0 }), floorMap, DT);
+    max = Math.max(max, Math.hypot(p.vel.x, p.vel.z));
+  }
+  assert.ok(max <= MOVE.WALK_SPEED + 1e-9, `${max}`);
+});
+
+test('a aceleração de bunny hop para com pulo duplo ou pulo na parede (só vale no voo de um pulo do chão)', () => {
+  const p = createPlayer({ x: 0, y: 0, z: 0, yaw: 0 });
+  stepPlayer(p, emptyInput(), floorMap, DT);
+  stepPlayer(p, input({ jump: true, jumpPressed: true }), floorMap, DT); // pulo parado, sem tecla
+  for (let i = 0; i < 10; i++) stepPlayer(p, input(), floorMap, DT);
+  stepPlayer(p, input({ jump: true, jumpPressed: true }), floorMap, DT); // pulo duplo
+  assert.equal(p.hopAccel, false);
+  const v0 = Math.hypot(p.vel.x, p.vel.z);
+  for (let i = 0; i < 10; i++) stepPlayer(p, input({ moveZ: 1, yaw: 0 }), floorMap, DT);
+  const gain = Math.hypot(p.vel.x, p.vel.z) - v0;
+  assert.ok(gain < MOVE.AIR_WISH_CAP + 1e-9, `depois do duplo, só o controle no ar normal: +${gain.toFixed(3)} m/s`);
 });
