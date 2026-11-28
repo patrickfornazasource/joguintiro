@@ -1,12 +1,13 @@
 // F2-02: Rifle Cinético (GDD seções 3 e 6).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { WEAPONS, MOVE, PHYSICS, PLAYER } from '../shared/constants.js';
+import { WEAPONS, MOVE, PHYSICS, PLAYER, TARGETS } from '../shared/constants.js';
+import { createTarget } from '../shared/combat/targets.js';
 import { box } from '../shared/maps/format.js';
 import { createPlayer, stepPlayer, emptyInput } from '../shared/physics/player.js';
 import { createCharge } from '../shared/combat/charge.js';
 import { castRay, rayBox } from '../shared/combat/hitscan.js';
-import { createWeapon, stepWeapon, fireWeapon, fireRifle, speedDamageMultiplier, rifleDamage, aimDir } from '../shared/combat/weapons.js';
+import { createWeapon, stepWeapon, fireWeapon, fireRifle, stepBurst, burstActive, cancelBurst, speedDamageMultiplier, rifleDamage, aimDir } from '../shared/combat/weapons.js';
 import { createLocalPlayer } from '../src/player/localPlayer.js';
 import { getMap } from '../shared/maps/index.js';
 
@@ -48,35 +49,140 @@ test('acerta a primeira coisa no caminho: parede na frente do alvo bloqueia o ti
   const near = target(0, -8);
   const far = target(0, -16);
   fireRifle(shooter(), aim(), { map: { boxes: [floor] }, targets: [far, near] });
-  assert.equal(near.health, 80);
+  assert.equal(near.health, 100 - WEAPONS.RIFLE_DAMAGE);
   assert.equal(far.health, 100);
 });
 
-test('gasta RIFLE_COST; sem Carga suficiente não atira (evento dryFire)', () => {
+/**
+ * Roda `seconds` de simulação da arma (sem física): a cada passo, os tiros da rajada que chegaram
+ * na hora e, se `hold(i)`, tenta começar outra rajada. Devolve os passos em que cada tiro saiu.
+ * `aimAt(i)` e `before(i)` deixam mudar a mira e a velocidade a cada passo.
+ */
+function run(s, seconds, { hold = () => false, aimAt = () => aim(), world = {}, before = () => {} } = {}) {
+  const shotsAt = [];
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    before(i);
+    stepWeapon(s.weapon, DT);
+    for (const r of stepBurst(s, aimAt(i), world)) if (r.fired) shotsAt.push(i);
+    if (hold(i) && fireWeapon(s, aimAt(i), world).fired) shotsAt.push(i);
+  }
+  return shotsAt;
+}
+
+test('rajada: um clique dá RIFLE_BURST_SHOTS (3) tiros, espaçados RIFLE_BURST_SPACING', () => {
+  assert.equal(WEAPONS.RIFLE_BURST_SHOTS, 3);
+  const s = shooter();
+  const t = target(0, -20, 1000);
+  const shotsAt = run(s, 1, { hold: (i) => i === 0, world: { targets: [t] } });
+  assert.equal(shotsAt.length, 3, `tiros: ${shotsAt}`);
+  for (let k = 1; k < shotsAt.length; k++) {
+    const gap = (shotsAt[k] - shotsAt[k - 1]) * DT;
+    assert.ok(Math.abs(gap - WEAPONS.RIFLE_BURST_SPACING) <= DT + 1e-9, `intervalo ${gap.toFixed(3)} s`);
+  }
+  assert.ok(Math.abs(1000 - t.health - 3 * WEAPONS.RIFLE_DAMAGE) < 1e-9, 'os 3 tiros acertam');
+  const shots = s.player.events.filter((e) => e.type === 'shot');
+  assert.deepEqual(shots.map((e) => e.burstIndex), [1, 2, 3]);
+});
+
+test('rajada: a Carga da rajada inteira (RIFLE_BURST_COST) sai uma vez, no primeiro tiro', () => {
   const s = shooter({ charge: 25 });
   assert.equal(fireRifle(s, aim()).fired, true);
-  assert.equal(s.charge.value, 25 - WEAPONS.RIFLE_COST);
-  assert.ok(s.player.events.some((e) => e.type === 'shot'));
-  const poor = shooter({ charge: WEAPONS.RIFLE_COST - 1 });
+  assert.equal(s.charge.value, 25 - WEAPONS.RIFLE_BURST_COST, 'pagou a rajada no primeiro tiro');
+  run(s, 0.3);
+  assert.equal(s.player.events.filter((e) => e.type === 'shot').length, 3);
+  assert.equal(s.charge.value, 25 - WEAPONS.RIFLE_BURST_COST, 'os outros 2 tiros não gastam');
+});
+
+test('rajada: sem Carga para a rajada inteira não atira nada (evento dryFire)', () => {
+  const poor = shooter({ charge: WEAPONS.RIFLE_BURST_COST - 1 });
   const r = fireRifle(poor, aim());
   assert.equal(r.fired, false);
   assert.equal(r.reason, 'noCharge');
-  assert.equal(poor.charge.value, WEAPONS.RIFLE_COST - 1, 'não gastou nada');
+  run(poor, 0.5);
+  assert.equal(poor.charge.value, WEAPONS.RIFLE_BURST_COST - 1, 'não gastou nada');
   assert.ok(poor.player.events.some((e) => e.type === 'dryFire'));
-  assert.ok(!poor.player.events.some((e) => e.type === 'shot'));
+  assert.ok(!poor.player.events.some((e) => e.type === 'shot'), 'nem meia rajada');
+  const exact = shooter({ charge: WEAPONS.RIFLE_BURST_COST });
+  assert.equal(fireRifle(exact, aim()).fired, true, 'com a Carga exata, atira');
 });
 
-test('cadência: um tiro a cada RIFLE_FIRE_INTERVAL', () => {
+test('espera entre rajadas: RIFLE_BURST_INTERVAL contada do primeiro tiro; segurar repete', () => {
   const s = shooter();
-  let shots = 0;
-  for (let i = 0; i < 1 / DT; i++) {
-    stepWeapon(s.weapon, DT);
-    if (fireWeapon(s, aim()).fired) shots++;
-  }
-  assert.equal(shots, Math.round(1 / WEAPONS.RIFLE_FIRE_INTERVAL), `tiros em 1 s: ${shots}`);
+  assert.equal(fireRifle(s, aim()).fired, true);
+  assert.equal(fireRifle(s, aim()).reason, 'cooldown', 'logo em seguida, espera');
   const s2 = shooter();
-  assert.equal(fireRifle(s2, aim()).fired, true);
-  assert.equal(fireRifle(s2, aim()).reason, 'cooldown', 'logo em seguida, espera');
+  // Segurando 1,2 s: rajadas em 0, 0,45 e 0,90 s (a próxima seria em 1,35 s) = 9 tiros.
+  const shotsAt = run(s2, 1.2, { hold: () => true });
+  assert.equal(shotsAt.length, 9, `tiros: ${shotsAt}`);
+  const starts = shotsAt.filter((_, k) => k % 3 === 0);
+  for (let k = 1; k < starts.length; k++) {
+    const gap = (starts[k] - starts[k - 1]) * DT;
+    assert.ok(gap >= WEAPONS.RIFLE_BURST_INTERVAL - 1e-9 && gap <= WEAPONS.RIFLE_BURST_INTERVAL + DT + 1e-9, `entre rajadas: ${gap.toFixed(3)} s`);
+  }
+  assert.ok(Math.abs(s2.charge.value - (100 - 3 * WEAPONS.RIFLE_BURST_COST)) < 1e-9, `Carga: ${s2.charge.value}`);
+});
+
+test('cada tiro da rajada usa a velocidade e a mira do momento dele', () => {
+  const s = shooter({ speed: 0 });
+  const t = target(0, -20, 1000);
+  const side = target(20, 0, 1000);
+  const damages = [];
+  run(s, 0.3, {
+    hold: (i) => i === 0,
+    // Acelera depois do primeiro tiro: o 2º e o 3º saem a 30 m/s (3 vezes).
+    before: (i) => { if (i === 1) s.player.vel = { x: 0, y: 0, z: -30 }; },
+    // O 3º tiro mira para o lado (+x).
+    aimAt: (i) => (i >= 9 ? aim({ x: 1, y: 0, z: 0 }) : aim()),
+    world: { targets: [t, side] },
+  });
+  for (const e of s.player.events) if (e.type === 'shot') damages.push(e.damage);
+  assert.equal(damages.length, 3);
+  assert.equal(damages[0], WEAPONS.RIFLE_DAMAGE, '1º parado');
+  assert.ok(Math.abs(damages[1] - 3 * WEAPONS.RIFLE_DAMAGE) < 1e-9, `2º a 30 m/s: ${damages[1]}`);
+  assert.ok(1000 - side.health > 0, 'o 3º foi para onde a mira estava naquele momento');
+  // A 45 m/s (teto de velocidade) cada tiro continua 3 vezes.
+  const fast = shooter({ speed: 45 });
+  const t2 = target(0, -20, 1000);
+  run(fast, 0.3, { hold: (i) => i === 0, world: { targets: [t2] }, before: () => { fast.player.vel = { x: 0, y: 0, z: -45 }; } });
+  assert.ok(Math.abs(1000 - t2.health - 3 * 3 * WEAPONS.RIFLE_DAMAGE) < 1e-9, `a 45 m/s: ${1000 - t2.health}`);
+});
+
+test('acerto na cabeça: cada tiro da rajada dá HEADSHOT_MULT (1,5) vezes', () => {
+  assert.equal(WEAPONS.HEADSHOT_MULT, 1.5);
+  const head = createTarget({ area: { minX: 0, maxX: 0, minZ: -20, maxZ: -20, y: 0 }, seed: 1 });
+  const s = shooter();
+  const headAim = { origin: { x: 0, y: PLAYER.HEIGHT - TARGETS.TARGET_HEAD_HEIGHT / 2, z: 0 }, dir: FWD };
+  run(s, 0.3, { hold: (i) => i === 0, aimAt: () => headAim, world: { targets: [head] } });
+  const shots = s.player.events.filter((e) => e.type === 'shot');
+  assert.equal(shots.length, 3);
+  for (const e of shots) {
+    assert.equal(e.part, 'head');
+    assert.ok(Math.abs(e.damage - 1.5 * WEAPONS.RIFLE_DAMAGE) < 1e-9, `dano: ${e.damage}`);
+  }
+});
+
+test('trocar de arma (ou cancelar) no meio da rajada corta os tiros que faltam; a Carga não volta', () => {
+  const s = shooter();
+  assert.equal(fireRifle(s, aim()).fired, true);
+  s.weapon.id = 'spray'; // como a troca de arma (F2-08) faria
+  run(s, 0.3);
+  assert.equal(s.player.events.filter((e) => e.type === 'shot').length, 1, 'só o primeiro tiro');
+  assert.equal(burstActive(s.weapon), false);
+  assert.equal(s.charge.value, 100 - WEAPONS.RIFLE_BURST_COST, 'a Carga gasta não volta');
+  const s2 = shooter();
+  fireRifle(s2, aim());
+  cancelBurst(s2.weapon); // morrer ou renascer (F2-09)
+  run(s2, 0.3);
+  assert.equal(s2.player.events.filter((e) => e.type === 'shot').length, 1);
+});
+
+test('rajada: coice em cada tiro, só na horizontal', () => {
+  const s = shooter();
+  s.player.vel = { x: 0, y: -3, z: 0 };
+  run(s, 0.3, { hold: (i) => i === 0, aimAt: () => aim(aimDir(0, -0.5)) });
+  const d = aimDir(0, -0.5);
+  assert.ok(Math.abs(s.player.vel.z - -d.z * 3 * WEAPONS.RIFLE_RECOIL) < 1e-9, `3 empurrões para trás: ${s.player.vel.z}`);
+  assert.equal(s.player.vel.y, -3, 'não mudou a vertical');
 });
 
 test('dano pela velocidade: 1x até andar, sobe em linha reta, 3x em 30 m/s e TRAVA acima (45 m/s = 3x)', () => {
@@ -88,8 +194,8 @@ test('dano pela velocidade: 1x até andar, sobe em linha reta, 3x em 30 m/s e TR
   assert.equal(m(30), 3, 'a 30 m/s');
   assert.equal(m(45), 3, 'a 45 m/s (teto de velocidade): continua 3x');
   assert.equal(m(MOVE.MAX_SPEED), 3);
-  assert.equal(rifleDamage(0), 20);
-  assert.equal(rifleDamage(45), 60);
+  assert.equal(rifleDamage(0), WEAPONS.RIFLE_DAMAGE);
+  assert.equal(rifleDamage(45), 3 * WEAPONS.RIFLE_DAMAGE);
 });
 
 test('o dano é o da velocidade no momento do disparo: parado menor que a 25 m/s', () => {
@@ -99,14 +205,14 @@ test('o dano é o da velocidade no momento do disparo: parado menor que a 25 m/s
   fireRifle(shooter({ speed: 25 }), aim(), { targets: [fast] });
   const dSlow = 100 - slow.health;
   const dFast = 100 - fast.health;
-  assert.equal(dSlow, 20);
+  assert.equal(dSlow, WEAPONS.RIFLE_DAMAGE);
   assert.ok(dFast > 2 * dSlow, `a 25 m/s: ${dFast}`);
   // Só a horizontal conta: cair rápido não aumenta o dano.
   const falling = shooter();
   falling.player.vel = { x: 0, y: -40, z: 0 };
   const t = target(0, -20);
   fireRifle(falling, aim(), { targets: [t] });
-  assert.equal(100 - t.health, 20);
+  assert.equal(100 - t.health, WEAPONS.RIFLE_DAMAGE);
 });
 
 test('coice: empurra na direção oposta à mira (pequeno), sem passar do limite de velocidade', () => {
@@ -151,24 +257,42 @@ test('não acerta em si mesmo; o raio vai até o alcance e para', () => {
   assert.ok(Math.abs(Math.hypot(r.point.x, r.point.y - PLAYER.EYE_HEIGHT, r.point.z) - WEAPONS.RIFLE_RANGE) < 1e-9);
 });
 
-test('jogador local: segurar o botão atira na cadência, gasta Carga e o painel F4 muda o dano ao vivo', () => {
+test('jogador local: segurar o botão repete a rajada, gasta Carga e o painel F4 muda o dano ao vivo', () => {
   const weaponsCfg = { ...WEAPONS };
   const t = target(0, 0, 1000); // posto 6 m à frente de quem nasce (logo abaixo)
   const me = createLocalPlayer({ map: getMap('sandbox'), weaponsCfg, targets: [t] });
   t.pos = { x: me.player.pos.x, y: 0, z: me.player.pos.z - 6 };
-  const keys = (pressed) => ({ isDown: (a) => a === 'fire', pressed: (a) => a === 'fire' && pressed });
+  const keys = (pressed, down = true) => ({ isDown: (a) => a === 'fire' && down, pressed: (a) => a === 'fire' && pressed });
   let shots = 0;
-  for (let i = 0; i < 1 / DT; i++) {
+  for (let i = 0; i < Math.round(1.2 / DT); i++) {
     me.step(keys(i === 0), DT);
     shots += me.player.events.filter((e) => e.type === 'shot').length;
   }
-  assert.equal(shots, 4, 'segurando 1 s: 4 tiros');
-  assert.ok(Math.abs(1000 - t.health - 4 * WEAPONS.RIFLE_DAMAGE) < 1e-9, `dano: ${1000 - t.health}`);
-  assert.ok(me.charge.value < 100 - 3 * WEAPONS.RIFLE_COST, `Carga gasta: ${me.charge.value}`);
+  assert.equal(shots, 9, 'segurando 1,2 s: 3 rajadas de 3 tiros');
+  assert.ok(Math.abs(1000 - t.health - 9 * WEAPONS.RIFLE_DAMAGE) < 1e-9, `dano: ${1000 - t.health}`);
+  assert.ok(me.charge.value < 100 - 2 * WEAPONS.RIFLE_BURST_COST, `Carga gasta: ${me.charge.value}`);
   weaponsCfg.RIFLE_DAMAGE = 50; // como o painel F4 faria
   const before = t.health;
-  for (let i = 0; i < 0.2 / DT; i++) me.step(keys(false), DT); // um tiro só (o próximo, em 1,0 s)
-  assert.equal(before - t.health, 50);
+  // Segura até a próxima rajada começar e solta: ela termina sozinha (já foi paga).
+  for (let i = 0; i < 1 / DT; i++) {
+    me.step(keys(false, true), DT);
+    if (me.player.events.some((e) => e.type === 'shot')) break;
+  }
+  for (let i = 0; i < 0.5 / DT; i++) me.step(keys(false, false), DT);
+  assert.equal(before - t.health, 3 * 50, 'rajada inteira com o dano novo, mesmo soltando o botão');
+});
+
+test('jogador local: um clique rápido (aperta e solta) dá a rajada inteira de 3 tiros', () => {
+  const me = createLocalPlayer({ map: getMap('sandbox') });
+  let shots = 0;
+  for (let i = 0; i < 0.6 / DT; i++) {
+    me.step({ isDown: (a) => a === 'fire' && i === 0, pressed: (a) => a === 'fire' && i === 0 }, DT);
+    shots += me.player.events.filter((e) => e.type === 'shot').length;
+  }
+  assert.equal(shots, 3);
+  // Pagou uma rajada só (a Carga enche um pouco parado nesse tempo).
+  const spent = 100 - me.charge.value;
+  assert.ok(spent > WEAPONS.RIFLE_BURST_COST - 3 && spent < 2 * WEAPONS.RIFLE_BURST_COST, `Carga gasta: ${spent}`);
 });
 
 test('jogador local: sem Carga, segurar o botão não atira e o aviso (dryFire) sai só no aperto', () => {

@@ -307,6 +307,6 @@ test('F2-02: o painel tem o grupo "Rifle" com todos os números das armas, menos
   assert.equal(sanitizeMove({ RECOIL_VERTICAL_SCALE: 1, RIFLE_DAMAGE: 30 }, WEAPONS).RECOIL_VERTICAL_SCALE, 0);
   assert.equal(sanitizeMove({ RIFLE_DAMAGE: 30 }, WEAPONS).RIFLE_DAMAGE, 30);
   const storage = memoryStorage();
-  assert.equal(saveTuning(storage, sanitizeMove({}), sanitizeMove({}, CHARGE), sanitizeMove({ RIFLE_COST: 15 }, WEAPONS)), true);
-  assert.equal(loadTuning(storage).weapons.RIFLE_COST, 15);
+  assert.equal(saveTuning(storage, sanitizeMove({}), sanitizeMove({}, CHARGE), sanitizeMove({ RIFLE_BURST_COST: 20 }, WEAPONS)), true);
+  assert.equal(loadTuning(storage).weapons.RIFLE_BURST_COST, 20);
 });
