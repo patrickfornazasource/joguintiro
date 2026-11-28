@@ -221,7 +221,8 @@ export function stepPlayer(p, input, map, dt, cfg = MOVE) {
     p.vel = redirectHorizontal(v, dir, Math.min(1, cfg.SLIDE_STEER * dt));
   } else if (p.onGround || jumping) {
     const target = (p.crouching ? cfg.CROUCH_SPEED : cfg.WALK_SPEED) * amount; // agachado anda devagar
-    if (jumping) p.vel = dir ? accelerate(p.vel, dir, target, cfg.GROUND_ACCEL, dt) : { ...p.vel };
+    // No passo do pulo, o empurrão para o lado usa JUMP_STEER_ACCEL (ver jumpSteer).
+    if (jumping) p.vel = dir ? jumpSteer(p.vel, dir, target, cfg, dt) : { ...p.vel };
     // Com tecla, a velocidade máxima é a velocidade alvo, qualquer que seja GROUND_ACCEL (revisão do #39).
     else if (dir) p.vel = walkAccelerate(p.vel, dir, target, cfg.GROUND_ACCEL, cfg.FRICTION, cfg.STOP_SPEED, dt);
     else p.vel = applyFriction(p.vel, cfg.FRICTION, cfg.STOP_SPEED, dt);
@@ -325,6 +326,25 @@ function endSlide(p) {
   if (!p.sliding) return;
   p.sliding = false;
   p.events.push({ type: 'slideEnd', duration: p.slideTime });
+}
+
+/**
+ * Teclas no passo do pulo (sem atrito). Para a frente e para trás, o mesmo ritmo do chão
+ * (GROUND_ACCEL): o bunny hop desde parado segue igual a andar. Para o lado da velocidade atual,
+ * o empurrão é o de JUMP_STEER_ACCEL (revisão do #39): com o arranque lento, o empurrão do chão
+ * caiu de 0,74 para 0,19 m/s e quem pulava com W + A pousava antes de chegar à parede.
+ */
+function jumpSteer(vel, dir, target, cfg, dt) {
+  const out = accelerate(vel, dir, target, cfg.GROUND_ACCEL, dt);
+  const speed = Math.hypot(vel.x, vel.z);
+  const extra = Math.max(0, cfg.JUMP_STEER_ACCEL - cfg.GROUND_ACCEL) * target * dt;
+  if (speed < 1e-6 || extra <= 0) return out;
+  const ux = vel.x / speed;
+  const uz = vel.z / speed;
+  const along = dir.x * ux + dir.z * uz;
+  out.x += (dir.x - along * ux) * extra; // só a parte das teclas de lado da velocidade
+  out.z += (dir.z - along * uz) * extra;
+  return out;
 }
 
 /**

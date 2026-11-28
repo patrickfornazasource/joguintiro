@@ -32,6 +32,7 @@ export const TUNING_GROUPS = Object.freeze([
     name: 'Pulo',
     items: [
       ['JUMP_SPEED', 'Força do pulo', 'm/s', NUM],
+      ['JUMP_STEER_ACCEL', 'Direção no instante do pulo', '1/s', NUM],
       ['GRAVITY', 'Gravidade', 'm/s²', NUM],
       ['MAX_FALL_SPEED', 'Velocidade máxima de queda', 'm/s', NUM],
       ['COYOTE_TIME', 'Tolerância de borda', 's', NUM],

@@ -60,6 +60,13 @@ export const MOVE = Object.freeze({
   FRICTION: 7,
   /** Abaixo desta velocidade (m/s), o atrito freia como se fosse esta: para de vez, sem "patinar". */
   STOP_SPEED: 3,
+  /**
+   * Aceleração das teclas só no passo do pulo (1/s, x WALK_SPEED), sem atrito, na parte de lado da
+   * velocidade (para a frente vale GROUND_ACCEL, e o bunny hop parado segue igual a andar). Igual ao GROUND_ACCEL
+   * antigo (14): com o arranque mais lento (4), o empurrão para o lado no pulo caiu de 0,74 para 0,19 m/s
+   * e o jogador pousava antes de chegar à parede. Mantém a entrada na corrida na parede (revisão do #39).
+   */
+  JUMP_STEER_ACCEL: 14,
   /** Velocidade para cima no pulo (m/s). Altura máxima = JUMP_SPEED² / (2 x GRAVITY), cerca de 1,33 m. */
   JUMP_SPEED: 8,
   /** Tolerância de borda (s): ainda dá para pular este tempo depois de sair do chão. */
