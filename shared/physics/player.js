@@ -86,6 +86,8 @@ export function createPlayer(spawn, cfg = MOVE) {
      * Correr numa parede desta lista não recarrega nada (GDD: recarga só em "parede nova").
      */
     wallsUsed: [],
+    /** Tempo de corrida na parede já gasto neste voo (s), somando as paredes. Zera ao tocar o chão. */
+    wallrunUsed: 0,
     /** Corrimão em andamento: { box, from, t, len, s, v }, ou null (F1-17). */
     rail: null,
     /** Último corrimão e há quanto tempo saiu: { box, age }, ou null. */
@@ -308,6 +310,7 @@ function launchFromPad(p, pad, cfg) {
   p.jumpsLeft = cfg.AIR_JUMPS;
   p.wallJumpsLeft = cfg.WALL_JUMP_MAX;
   p.wallsUsed = [];
+  p.wallrunUsed = 0;
   p.events.push({ type: 'pad', launch: { ...p.vel } });
 }
 
