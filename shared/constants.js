@@ -172,8 +172,14 @@ export const MOVE = Object.freeze({
   MAX_SPEED: 45,
   /** Corrimão: distância máxima dos pés ao trilho para grudar nele (m). */
   RAIL_SNAP_DIST: 0.6,
-  /** Corrimão: aceleração da gravidade ao longo do trilho (m/s², multiplicada pela inclinação). */
+  /** Corrimão: aceleração da gravidade na descida (m/s², multiplicada pela inclinação). */
   RAIL_GRAVITY_ACCEL: 10,
+  /**
+   * Corrimão: freio da gravidade na subida (m/s², multiplicado pela inclinação). Igual à
+   * gravidade normal (GRAVITY): subir o trilho deixa o jogador mais lento (pedido do dono).
+   * No trilho plano não há atrito nenhum.
+   */
+  RAIL_UPHILL_GRAVITY: 24,
   /**
    * Corrimão: velocidade máxima no trilho (m/s). Igual ao limite geral (MAX_SPEED): o trilho
    * nunca freia quem entra rápido (pedido do dono; antes era 28).
