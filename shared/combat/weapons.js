@@ -173,7 +173,7 @@ export function pelletDirs(dir, count, spreadDeg, state) {
 /**
  * Dispara o Spray (F2-06, GDD seção 6): escopeta de tinta de curto alcance. Gasta SPRAY_COST,
  * solta SPRAY_PELLETS raios num cone (sorteio pela semente da arma), cada bago com o seu dano
- * (sprayPelletDamage; cabeça vezes HEADSHOT_MULT, por bago). Coice grande (SPRAY_RECOIL) na
+ * (sprayPelletDamage; cabeça vezes SPRAY_HEADSHOT_MULT, por bago). Coice grande (SPRAY_RECOIL) na
  * direção oposta à mira, com parte vertical (SPRAY_RECOIL_VERTICAL_SCALE) e o teto de
  * applyWeaponImpulse: mirar para baixo no ar levanta ("shotgun jump"). Não machuca quem atira.
  * Pode atirar na corrida na parede e no corrimão (não solta). Põe um evento 'shot' por bago
@@ -200,7 +200,7 @@ export function fireSpray(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE) 
     let d = 0;
     let kill = false;
     if (hit.kind === 'target') {
-      d = sprayPelletDamage(hit.dist, speed, cfg, move) * (hit.part === 'head' ? cfg.HEADSHOT_MULT : 1);
+      d = sprayPelletDamage(hit.dist, speed, cfg, move) * (hit.part === 'head' ? cfg.SPRAY_HEADSHOT_MULT : 1);
       kill = applyDamage(hit.target, d) > 0 && hit.target.health <= 0;
     }
     damage += d;
