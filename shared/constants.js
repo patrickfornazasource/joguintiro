@@ -504,6 +504,8 @@ export const NET = Object.freeze({
    * Sugestão do executor. Provisório.
    */
   CLIENT_CLOCK_SLACK: 0.25,
+  /** Precisão da vida e do dano enviados pelo servidor (partes por ponto de vida): 10 = décimos (F3-05). */
+  HEALTH_SCALE: 10,
 });
 
 /**
