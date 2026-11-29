@@ -12,7 +12,10 @@ import { createLoop } from './core/loop.js';
 import { attachInput, ACTIONS } from './core/input.js';
 import { createDebugPanel, createRateCounter } from './ui/debug.js';
 import { getMap } from '../shared/maps/index.js';
-import { validateMap, withUvOff } from '../shared/maps/format.js';
+import { validateMap } from '../shared/maps/format.js';
+import { createUvPaint, stepUvPaint, resetUvPaint, uvPaintSummary } from '../shared/uv/paint.js';
+import { playerAura } from '../shared/uv/aura.js';
+import { createUvPaintLayer } from './world/uvPaint.js';
 import { createMapMeshes } from './world/mapRenderer.js';
 import { createLocalPlayer, resolveSensitivity, resolveFov } from './player/localPlayer.js';
 import { createStartScreen } from './ui/startScreen.js';
@@ -51,11 +54,14 @@ const mapFile = getMap(mapId);
 if (mapId && mapId !== mapFile.id) console.warn(`Mapa "${mapId}" não existe; usando "${mapFile.id}".`);
 const check = validateMap(mapFile);
 if (!check.ok) throw new Error(`Mapa "${mapFile.id}" inválido: ${check.errors.join('; ')}`);
-// Para jogar: Tinta UV começa apagada (invisível e sem colisão). Acender é a F4-02.
-const map = withUvOff(mapFile);
+// Para jogar: cópia do mapa com o estado da Tinta UV (F4-02), tudo apagado (invisível e sem colisão).
+// As auras de luz negra acendem os blocos a cada passo (stepUvPaint, mais abaixo).
+const uvPaint = createUvPaint(mapFile);
+const map = uvPaint.map;
 // ?ver-uv=1 (F4-07): mostra os blocos de Tinta UV apagados como contorno roxo (para quem monta mapa).
 const showUv = new URLSearchParams(window.location.search).get('ver-uv') === '1';
 scene.add(createMapMeshes(map, { showUv }));
+const uvLayer = createUvPaintLayer(scene, uvPaint); // blocos de Tinta UV acesos (F4-02)
 scene.add(createSigns(map)); // placas com o nome de cada estação (mapa de treino)
 scene.add(createFloorMarks(map)); // marcas no chão (faixas do cronômetro, entrada do túnel)
 console.info(`LUZ NEGRA: mapa "${map.name}" (${map.boxes.length} caixas)`);
@@ -224,6 +230,7 @@ const viewmodel = createViewmodel(); // arma na tela (F2-10)
 // F4-01: aura de luz negra (a do jogador, com luz roxa, e a de cada outro jogador da sala).
 const auras = createAuraLayer(scene);
 auras.prepare(true); // aparece só no preparo abaixo, para o desenho dela ficar pronto ao abrir
+uvLayer.prepare(true); // a Tinta UV acesa também (F4-02)
 // Monta agora todos os programas de desenho (paredes, alvos, traço, lata, explosão, armas na tela).
 // Sem isso, o navegador montava um programa novo no meio do jogo (no primeiro tiro, na primeira
 // explosão ou ao renascer num canto do mapa ainda não visto) e o quadro travava.
@@ -240,6 +247,7 @@ scene.traverse((o) => {
 renderer.render(scene, camera);
 for (const o of culled) o.frustumCulled = true;
 auras.prepare(false);
+uvLayer.prepare(false);
 tracers.warmup(renderer, camera);
 projectileMeshes.warmup(renderer, camera);
 viewmodel.warmup(renderer);
@@ -270,6 +278,8 @@ if (new URLSearchParams(window.location.search).get('teste') === '1') {
     },
     /** Quantas auras de luz negra estão aparecendo (F4-01, npm run shot -- --conferir-aura). */
     auras: () => auras.visibleCount,
+    /** Quantos blocos de Tinta UV acesos aparecem (F4-02, npm run shot -- --conferir-uv). */
+    uvLit: () => uvLayer.visibleCount,
   };
 }
 let lastFrame = performance.now();
@@ -298,6 +308,21 @@ const ACTION_LABELS = {
 const keyText = (k) => (k ? `${k.code || '(sem código)'} / ${k.key === ' ' ? 'Espaço' : k.key}` : '-');
 // F3-05: último dano que levei na sala online (painel F3; a direção é para a F3-06).
 let lastDamageTaken = null;
+// F4-02: renascer no jogo sozinho volta com toda a Tinta UV apagada.
+let uvRespawns = me.respawns;
+
+/**
+ * Auras de luz negra que acendem a Tinta UV neste passo (F4-02): a do jogador, a dos alvos de
+ * treino (se estiverem rápidos) e a dos outros jogadores da sala, como desenhados (100 ms no
+ * passado). Com ?fantasma=1, a dos jogadores falsos da captura. Mortos não têm aura.
+ */
+function uvAuras() {
+  const list = [playerAura(me.player)];
+  for (const t of targets) list.push(playerAura(t));
+  const others = netClient ? netClient.others() : ghosts?.players ?? [];
+  for (const o of others) if (o?.pos && o.vel) list.push(playerAura(o));
+  return list;
+}
 
 const loop = createLoop({
   step: PHYSICS.FIXED_DT,
@@ -310,7 +335,15 @@ const loop = createLoop({
     const onlineNow = !!netClient?.inRoom;
     if (me.online !== onlineNow) me.setOnline(onlineNow);
     if (onlineNow) me.setRemoteTargets(remoteTargets(netClient.others()));
+    // F4-02: Tinta UV antes da física, para o bloco que a aura alcança já segurar neste passo.
+    // Na sala cada jogo calcula com as auras de todos (as mesmas para todos); o servidor passa a
+    // decidir na F4-03.
+    stepUvPaint(uvPaint, uvAuras(), dt);
     me.step(input, dt);
+    if (me.respawns !== uvRespawns) {
+      uvRespawns = me.respawns;
+      if (!onlineNow) resetUvPaint(uvPaint); // sozinho: renasce com tudo apagado
+    }
     // F3-02: manda o próprio estado NET.CLIENT_SEND_RATE vezes por segundo (relógio do passo fixo).
     netClient?.step(dt, () => playerState(me.player, { yaw: me.yaw, pitch: me.pitch, weaponId: me.weapon?.id, dead: me.dead }));
     let events = me.player.events;
@@ -366,6 +399,7 @@ const loop = createLoop({
     const myAura = auras.updateSelf(me.player, eye);
     const others = netClient ? netClient.others() : ghosts?.players ?? null;
     if (others) auras.syncOthers(others);
+    uvLayer.sync(); // F4-02: Tinta UV acesa aparece, apagada some
     // Campo de visão abre com a velocidade (F1-18).
     if (Math.abs(camera.fov - me.fov) > 1e-3) {
       camera.fov = me.fov;
@@ -423,6 +457,8 @@ const loop = createLoop({
     debug.set('posição', p.pos);
     debug.set('velocidade (m/s)', Math.hypot(p.vel.x, p.vel.z));
     debug.set('aura de luz negra (F4-01)', myAura.radius > 0 ? `raio ${myAura.radius.toFixed(1)} m` : `sem aura (abaixo de ${UV.UV_AURA_MIN_SPEED} m/s)`);
+    const uvInfo = uvPaintSummary(uvPaint, p.pos);
+    debug.set('Tinta UV acesa (F4-02)', uvInfo.total ? `${uvInfo.lit} de ${uvInfo.total}${uvInfo.nearestTime !== null ? `, a mais perto apaga em ${uvInfo.nearestTime.toFixed(1)} s` : ''}` : 'sem Tinta UV neste mapa');
     debug.set('queda (m/s)', p.vel.y);
     debug.set('no chão', p.onGround ? 'sim' : 'não');
     const SIDES = { left: 'esquerda', right: 'direita', front: 'frente', back: 'trás' };

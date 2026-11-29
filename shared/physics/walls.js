@@ -44,7 +44,7 @@ export function detectWall(p, map, cfg = MOVE) {
 
   for (const b of map?.boxes ?? []) {
     if (!WALL_TYPES.has(b.type)) continue;
-    if (b.type === T.UV && b.active === false) continue;
+    if (b.type === T.UV && b.active !== true) continue; // Tinta UV: só acesa (F4-02); apagada é o padrão
     // Altura: a parede precisa estar ao lado do corpo, acima da altura de degrau.
     if (!(b.min.y < yMax - eps && b.max.y > yMin + eps)) continue;
 

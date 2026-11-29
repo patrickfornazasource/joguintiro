@@ -11,6 +11,7 @@ import { createPlayer, stepPlayer, emptyInput } from '../shared/physics/player.j
 import { createLocalPlayer } from '../src/player/localPlayer.js';
 import { createCircuitTimer, formatTime, BEST_KEY_PREFIX } from '../src/ui/timer.js';
 import { searchEscapes } from './helpers/escape-search.js';
+import { uvStates } from './helpers/uv-states.js';
 import { searchClimb } from './helpers/climb-search.js';
 
 const DT = PHYSICS.FIXED_DT;
@@ -268,8 +269,11 @@ test('nada sai do mapa a partir das estações (varredura: pulo, duplo, dash, pu
   const starts = M.spawns.map((s) => ({ x: s.x, y: s.y, z: s.z }));
   starts.push({ x: 73.4, y: S.perch.top, z: (S.perch.minZ + S.perch.maxZ) / 2 }); // alto da torre (estação 6)
   starts.push({ x: 77, y: 3.5, z: -16.5 }); // alto da torre de pulo na parede
-  const r = searchEscapes(M, starts, 100); // faces internas das paredes externas em ±100
-  assert.deepEqual(r.escapes, [], `saiu em ${r.escapes.length} de ${r.tries}`);
+  // F4-02: com a Tinta UV acesa (sólida) e apagada.
+  for (const [uv, m] of uvStates(M)) {
+    const r = searchEscapes(m, starts, 100); // faces internas das paredes externas em ±100
+    assert.deepEqual(r.escapes, [], `${uv}: saiu em ${r.escapes.length} de ${r.tries}`);
+  }
 });
 
 // ---- Revisão do #39: entrada na corrida na parede andando e pulando com W + A (estação 4) ----
@@ -453,8 +457,10 @@ test('nada sai do mapa a partir da área dos alvos (faixa, alto das paredes de c
     ...R.walls.map((w) => ({ x: w.x, y: w.height, z: (w.minZ + w.maxZ) / 2 })),
     ...R.platforms.map((pl) => ({ x: (pl.minX + pl.maxX) / 2, y: pl.top, z: (pl.minZ + pl.maxZ) / 2 })),
   ];
-  const r = searchEscapes(M, starts, 100);
-  assert.deepEqual(r.escapes, [], `saiu em ${r.escapes.length} de ${r.tries}`);
+  for (const [uv, m] of uvStates(M)) {
+    const r = searchEscapes(m, starts, 100);
+    assert.deepEqual(r.escapes, [], `${uv}: saiu em ${r.escapes.length} de ${r.tries}`);
+  }
 });
 
 test('escalada na área dos alvos: junto das paredes de corrida, das plataformas e da parede externa não sai do mapa', () => {
@@ -468,11 +474,13 @@ test('escalada na área dos alvos: junto das paredes de corrida, das plataformas
     ...R.platforms.map((pl) => ({ x: (pl.minX + pl.maxX) / 2, y: pl.top, z: (pl.minZ + pl.maxZ) / 2 })),
   ];
   let best = 0;
-  for (const [i, s] of starts.entries()) {
-    const shape = { map: M, area: { x0: s.x - 2, x1: s.x + 2, z0: s.z - 2, z1: s.z + 2 } };
-    const r = searchClimb(shape, { tries: 50, seed: i + 1, startY: s.y, limit: 100 });
-    assert.equal(r.escapes, 0, `saiu do mapa a partir de ${JSON.stringify(s)}`);
-    best = Math.max(best, r.height);
+  for (const [uv, m] of uvStates(M)) {
+    for (const [i, s] of starts.entries()) {
+      const shape = { map: m, area: { x0: s.x - 2, x1: s.x + 2, z0: s.z - 2, z1: s.z + 2 } };
+      const r = searchClimb(shape, { tries: 50, seed: i + 1, startY: s.y, limit: 100 });
+      assert.equal(r.escapes, 0, `${uv}: saiu do mapa a partir de ${JSON.stringify(s)}`);
+      best = Math.max(best, r.height);
+    }
   }
   // Paredes externas e bloco central: 20 m e 18 m. A escalada aqui fica bem abaixo.
   assert.ok(best < 18 - 2, `altura máxima ${best.toFixed(2)} m`);

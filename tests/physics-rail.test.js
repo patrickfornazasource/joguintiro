@@ -5,6 +5,7 @@ import { box, rail, railSegment, validateMap, BOX_TYPES as T } from '../shared/m
 import { sandbox, STAIR_RAIL } from '../shared/maps/sandbox.js';
 import { createPlayer, stepPlayer, emptyInput } from '../shared/physics/player.js';
 import { searchEscapes } from './helpers/escape-search.js';
+import { uvStates } from './helpers/uv-states.js';
 
 const DT = PHYSICS.FIXED_DT;
 const input = (over = {}) => ({ ...emptyInput(), ...over });
@@ -177,8 +178,10 @@ test('Sandbox: a partir do corrimão e do patamar, nada sai do mapa', () => {
     { x: STAIR_RAIL.from.x, y: STAIR_RAIL.from.y + 0.3, z: STAIR_RAIL.from.z - 0.5 },
     { x: STAIR_RAIL.to.x, y: STAIR_RAIL.to.y + 0.3, z: STAIR_RAIL.to.z + 1 },
   ];
-  const r = searchEscapes(sandbox, starts, 29);
-  assert.deepEqual(r.escapes, [], `saiu em ${r.escapes.length} de ${r.tries}`);
+  for (const [uv, m] of uvStates(sandbox)) {
+    const r = searchEscapes(m, starts, 29);
+    assert.deepEqual(r.escapes, [], `${uv}: saiu em ${r.escapes.length} de ${r.tries}`);
+  }
 });
 
 // Ajustes da revisão do PR #28.

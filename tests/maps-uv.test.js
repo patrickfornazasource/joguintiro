@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PHYSICS } from '../shared/constants.js';
-import { box, validateMap, uvBoxes, withUvOff, BOX_TYPES as T } from '../shared/maps/format.js';
+import { box, validateMap, uvBoxes, BOX_TYPES as T } from '../shared/maps/format.js';
+import { createUvPaint, lightAllUv } from '../shared/uv/paint.js';
 import { MAPS } from '../shared/maps/index.js';
 import { treino, TREINO_UV as U } from '../shared/maps/treino.js';
 import { sandbox, SANDBOX_UV, OUTER_WALL_HEIGHT } from '../shared/maps/sandbox.js';
@@ -11,6 +12,14 @@ import { createMapMeshes } from '../src/world/mapRenderer.js';
 import { searchEscapes } from './helpers/escape-search.js';
 
 const DT = PHYSICS.FIXED_DT;
+/** Cópia para jogar com toda a Tinta UV apagada (estado de shared/uv/paint.js, F4-02). */
+const withUvOff = (m) => createUvPaint(m).map;
+/** Cópia para jogar com toda a Tinta UV acesa. */
+const withUvLit = (m) => {
+  const s = createUvPaint(m);
+  lightAllUv(s);
+  return s.map;
+};
 const floor = box(0, -0.5, 0, 40, 1, 40);
 const mapWith = (boxes, spawns = [{ x: 0, y: 0, z: 10, yaw: 0 }]) => ({ id: 't', name: 'teste', boxes: [floor, ...boxes], spawns });
 
@@ -83,7 +92,7 @@ test('treino: estação 11 com escada (rampa), plataforma e parede de Tinta UV; 
   assert.deepEqual(uvBoxes(sandbox), [...SANDBOX_UV]);
 });
 
-test('withUvOff: cópia para jogar com toda a Tinta UV apagada; o arquivo do mapa não muda', () => {
+test('estado da Tinta UV (createUvPaint): cópia para jogar com toda a Tinta UV apagada; o arquivo do mapa não muda', () => {
   const off = withUvOff(treino);
   assert.equal(off.id, treino.id);
   assert.equal(uvBoxes(off).length, uvBoxes(treino).length);
@@ -93,7 +102,7 @@ test('withUvOff: cópia para jogar com toda a Tinta UV apagada; o arquivo do map
   assert.deepEqual(validateMap(treino).errors, []);
 });
 
-test('física de verdade: na plataforma de Tinta UV apagada o jogador cai; no arquivo (sem estado) ela segura', () => {
+test('física de verdade: na plataforma de Tinta UV apagada o jogador cai, também no mapa direto do arquivo (sem estado); acesa ela segura', () => {
   const pl = U.platform;
   const start = { x: U.x, y: pl.top, z: (pl.minZ + pl.maxZ) / 2, yaw: 0 };
   const run = (m) => {
@@ -101,8 +110,9 @@ test('física de verdade: na plataforma de Tinta UV apagada o jogador cai; no ar
     for (let i = 0; i < 0.5 / DT; i++) stepPlayer(p, emptyInput(), m, DT);
     return p.pos.y;
   };
-  assert.ok(Math.abs(run(treino) - pl.top) < 1e-6, 'sem estado: sólida (como a colisão já trata)');
+  assert.ok(run(treino) < pl.top - 0.5, 'sem estado (mapa cru): apagada é o padrão, atravessa');
   assert.ok(run(withUvOff(treino)) < pl.top - 0.5, 'apagada: atravessa');
+  assert.ok(Math.abs(run(withUvLit(treino)) - pl.top) < 1e-6, 'acesa: segura');
 });
 
 test('?ver-uv=1: sem ele a Tinta UV não é desenhada; com ele, só contorno roxo fraco (#5b1cff)', () => {
@@ -126,7 +136,7 @@ test('treino: da estação de Tinta UV nada sai do mapa, com os blocos acesos (s
     { x: U.x, y: U.landing.top, z: (U.landing.minZ + U.landing.maxZ) / 2 },
     { x: 88.6, y: 0, z: -82 }, // junto da parede de Tinta UV
   ];
-  for (const m of [treino, withUvOff(treino)]) {
+  for (const m of [withUvLit(treino), withUvOff(treino)]) {
     const r = searchEscapes(m, starts, 100);
     assert.deepEqual(r.escapes, [], `saiu em ${r.escapes.length} de ${r.tries}`);
     assert.ok(r.maxHeight < 20 - 3, `altura máxima ${r.maxHeight.toFixed(2)} m, bem abaixo das paredes (20 m)`);
@@ -139,7 +149,7 @@ test('sandbox: dos blocos de Tinta UV nada sai do mapa, acesos ou apagados', () 
     { x: 5, y: 1.5, z: 4 }, // em cima da plataforma solta
     { x: -12, y: 3.5, z: -4 }, // em cima da ponte alta
   ];
-  for (const m of [sandbox, withUvOff(sandbox)]) {
+  for (const m of [withUvLit(sandbox), withUvOff(sandbox)]) {
     const r = searchEscapes(m, starts, 29);
     assert.deepEqual(r.escapes, [], `saiu em ${r.escapes.length} de ${r.tries}`);
     assert.ok(r.maxHeight < OUTER_WALL_HEIGHT - 3, `altura máxima ${r.maxHeight.toFixed(2)} m`);

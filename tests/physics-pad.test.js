@@ -4,6 +4,7 @@ import { PHYSICS, MOVE } from '../shared/constants.js';
 import { box, BOX_TYPES as T, validateMap } from '../shared/maps/format.js';
 import { sandbox, PAD_TO_HIGH as H, OUTER_WALL_HEIGHT } from '../shared/maps/sandbox.js';
 import { searchEscapes } from './helpers/escape-search.js';
+import { uvStates } from './helpers/uv-states.js';
 import { createPlayer, stepPlayer, emptyInput } from '../shared/physics/player.js';
 
 const DT = PHYSICS.FIXED_DT;
@@ -121,10 +122,13 @@ test('a partir do pad direcional e da plataforma alta: pulo + pulo duplo + pulo 
     { x: t.x, y: t.top, z: t.z - t.depth / 2 + 0.5 }, // borda sul
     { x: t.x, y: t.top, z: t.z }, // meio
   ];
-  const r = searchEscapes(sandbox, starts, 29);
-  assert.ok(r.tries >= 1000, `tentativas: ${r.tries}`);
-  assert.deepEqual(r.escapes, [], `saiu do mapa em ${r.escapes.length} de ${r.tries}`);
-  assert.ok(r.maxHeight < OUTER_WALL_HEIGHT - 3, `altura máxima ${r.maxHeight.toFixed(2)} m (paredes de ${OUTER_WALL_HEIGHT} m)`);
+  // F4-02: com a Tinta UV acesa (sólida) e apagada.
+  for (const [uv, m] of uvStates(sandbox)) {
+    const r = searchEscapes(m, starts, 29);
+    assert.ok(r.tries >= 1000, `tentativas: ${r.tries}`);
+    assert.deepEqual(r.escapes, [], `${uv}: saiu do mapa em ${r.escapes.length} de ${r.tries}`);
+    assert.ok(r.maxHeight < OUTER_WALL_HEIGHT - 3, `${uv}: altura máxima ${r.maxHeight.toFixed(2)} m (paredes de ${OUTER_WALL_HEIGHT} m)`);
+  }
 });
 
 test('o pad interrompe o dash', () => {

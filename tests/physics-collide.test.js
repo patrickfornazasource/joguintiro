@@ -127,14 +127,14 @@ test('pousar numa plataforma de salto informa o tipo do chão', () => {
   assert.ok(Math.abs(p.pos.y - 0.2) < 1e-9);
 });
 
-test('Tinta UV inativa é atravessada; ativa (ou sem campo active) bloqueia', () => {
+test('Tinta UV inativa (ou sem campo active) é atravessada; só ativa bloqueia (F4-02: apagada é o padrão)', () => {
   const off = box(5, 2, 0, 0.5, 4, 10, T.UV, { active: false });
   const on = box(5, 2, 0, 0.5, 4, 10, T.UV, { active: true });
   const plain = box(5, 2, 0, 0.5, 4, 10, T.UV);
   assert.equal(isSolid(off), false);
   assert.equal(isSolid(on), true);
-  assert.equal(isSolid(plain), true);
-  for (const [b, passes] of [[off, true], [on, false], [plain, false]]) {
+  assert.equal(isSolid(plain), false);
+  for (const [b, passes] of [[off, true], [on, false], [plain, true]]) {
     const p = createPlayer({ x: 0, y: 0, z: 0 });
     p.vel.x = 20;
     run(p, mapOf(b), 0.5);

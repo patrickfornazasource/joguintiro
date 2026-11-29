@@ -8,6 +8,7 @@ import { box, rail, BOX_TYPES as T } from '../shared/maps/format.js';
 import { getMap } from '../shared/maps/index.js';
 import { createPlayer, stepPlayer, emptyInput } from '../shared/physics/player.js';
 import { climbShapes, searchClimb } from './helpers/climb-search.js';
+import { uvStates } from './helpers/uv-states.js';
 import { treino } from '../shared/maps/treino.js';
 import { PAD_TO_HIGH } from '../shared/maps/sandbox.js';
 import { measureRail } from './helpers/rail-measure.js';
@@ -60,18 +61,21 @@ test('A: nos mapas de verdade a escalada não sai do mapa (Sandbox e treino)', (
   const t = PAD_TO_HIGH.target;
   const cases = [
     [sandbox, 29, [...sandbox.spawns, { x: t.x, y: t.top, z: t.z }, { x: 26, y: 0, z: 26 }, { x: -26, y: 0, z: -26 }, { x: -22, y: 3, z: 0 }]],
-    [treino, 100, [...treino.spawns, { x: 96, y: 0, z: 96 }, { x: -96, y: 0, z: -96 }, { x: 57, y: 0, z: 57 }, { x: 77, y: 0, z: -9 }]],
+    [treino, 100, [...treino.spawns, { x: 88.6, y: 0, z: -82 }, { x: 90, y: 2, z: -71 }, { x: 96, y: 0, z: 96 }, { x: -96, y: 0, z: -96 }, { x: 57, y: 0, z: 57 }, { x: 77, y: 0, z: -9 }]],
   ];
-  for (const [map, limit, starts] of cases) {
-    let best = 0;
-    for (const [i, s] of starts.entries()) {
-      const shape = { map, area: { x0: s.x - 2, x1: s.x + 2, z0: s.z - 2, z1: s.z + 2 } };
-      const r = searchClimb(shape, { tries: 50, seed: i + 1, startY: s.y ?? 0, limit });
-      assert.equal(r.escapes, 0, `${map.id}: saiu do mapa a partir de ${JSON.stringify(s)}`);
-      best = Math.max(best, r.height);
+  // F4-02: com a Tinta UV acesa (sólida, dá para correr na parede de Tinta UV) e apagada.
+  for (const [file, limit, starts] of cases) {
+    for (const [uv, map] of uvStates(file)) {
+      let best = 0;
+      for (const [i, s] of starts.entries()) {
+        const shape = { map, area: { x0: s.x - 2, x1: s.x + 2, z0: s.z - 2, z1: s.z + 2 } };
+        const r = searchClimb(shape, { tries: 50, seed: i + 1, startY: s.y ?? 0, limit });
+        assert.equal(r.escapes, 0, `${map.id} (${uv}): saiu do mapa a partir de ${JSON.stringify(s)}`);
+        best = Math.max(best, r.height);
+      }
+      // Paredes externas: 20 m nos dois mapas; a escalada fica abaixo (Sandbox ~15,5 m, treino ~12,9 m).
+      assert.ok(best < 20 - 2, `${map.id} (${uv}): altura máxima ${best.toFixed(2)} m`);
     }
-    // Paredes externas: 20 m nos dois mapas; a escalada fica abaixo (Sandbox ~15,5 m, treino ~12,9 m).
-    assert.ok(best < 20 - 2, `${map.id}: altura máxima ${best.toFixed(2)} m`);
   }
 });
 

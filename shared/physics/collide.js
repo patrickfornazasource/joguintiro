@@ -39,12 +39,28 @@ export function playerBox(p) {
 }
 
 /**
- * A caixa participa da colisão? Tinta UV inativa (active: false) é ignorada, e corrimãos
- * também (são trilhos para deslizar, F1-17; não barram o corpo nem a caixa inclinada deles).
+ * A caixa participa da colisão? Corrimãos não (são trilhos para deslizar, F1-17; não barram o
+ * corpo nem a caixa inclinada deles). Tinta UV só quando acesa (`active: true`, F4-02): apagada é
+ * o padrão, então um mapa usado direto do arquivo (sem o estado da Tinta UV) também a atravessa.
  */
 export function isSolid(b) {
   if (b.type === BOX_TYPES.RAIL) return false;
-  return !(b.type === BOX_TYPES.UV && b.active === false);
+  return !(b.type === BOX_TYPES.UV && b.active !== true);
+}
+
+/**
+ * Tinta UV acesa em volta de quem já estava dentro dela (o bloco acendeu com a pessoa no espaço
+ * dele, F4-02): para essa pessoa o bloco só fica sólido quando ela sair de dentro, para ninguém
+ * ficar preso. Sem estado guardado: vale enquanto a caixa do jogador invade a do bloco (só
+ * encostar, até CONTACT_EPSILON, não conta; a física nunca deixa alguém entrar num bloco sólido).
+ */
+export function insideLitUv(p, b) {
+  return b.type === BOX_TYPES.UV && b.active === true && overlaps(playerBox(p), b);
+}
+
+/** Caixas que barram este jogador agora: as sólidas, menos a Tinta UV que acendeu em volta dele. */
+export function solidBoxesFor(p, map) {
+  return (map?.boxes ?? []).filter((b) => isSolid(b) && !insideLitUv(p, b));
 }
 
 const NORMALS = {
@@ -64,7 +80,7 @@ export function fitsWithHeight(p, map, height) {
     min: { x: p.pos.x - r, y: p.pos.y, z: p.pos.z - r },
     max: { x: p.pos.x + r, y: p.pos.y + height, z: p.pos.z + r },
   };
-  return !(map?.boxes ?? []).some((b) => isSolid(b) && overlaps(test, b));
+  return !solidBoxesFor(p, map).some((b) => overlaps(test, b));
 }
 
 /** Alguma caixa sobrepõe o jogador na posição atual? */
@@ -150,7 +166,7 @@ export function moveAndCollide(p, map, dt, cfg = MOVE) {
   p.groundBox = null;
   p.contact = null;
 
-  const boxes = (map?.boxes ?? []).filter(isSolid);
+  const boxes = solidBoxesFor(p, map);
   const d = { x: p.vel.x * dt, y: p.vel.y * dt, z: p.vel.z * dt };
   const largest = Math.max(Math.abs(d.x), Math.abs(d.y), Math.abs(d.z));
   const subSteps = Math.max(1, Math.ceil(largest / PLAYER.RADIUS));
