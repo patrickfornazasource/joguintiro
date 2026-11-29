@@ -32,6 +32,22 @@ Você só precisa fazer os passos 1 a 3 uma vez.
 
 Da próxima vez, basta repetir os passos 3 (só a parte de abrir o terminal), 4 e 5. Se o projeto tiver sido atualizado, baixe de novo (passo 2) e rode `npm install` outra vez.
 
+## Entrar numa sala com outras abas (multiplayer, em construção)
+
+Por enquanto a sala só mostra **quem está nela**. Ver os outros jogadores andando e atirando vem nas próximas tarefas da Fase 3.
+
+1. **Ligue o jogo** com `npm run dev`, como no passo 4 acima. O servidor de salas liga junto (mensagens com o nome **servidor**).
+2. **Abra o jogo com uma sala no endereço:** http://localhost:5173/?sala=teste&nome=Ana
+   - `sala=` é o código da sala (letras minúsculas, números e hífen). Quem usar o mesmo código cai na mesma sala.
+   - `nome=` é o seu nome (até 16 letras). Fica guardado no navegador; sem nome você vira "Jogador 1", "Jogador 2"...
+3. **Aperte F3** para abrir o painel de informações. As linhas **sala** e **jogadores na sala** mostram o código e os nomes.
+4. **Abra outra aba** com a mesma sala e outro nome (ex.: http://localhost:5173/?sala=teste&nome=Beto). As duas abas mostram os dois nomes. Feche uma: o nome some da outra.
+5. Cabem até **8 jogadores** por sala. O nono vê "sala cheia" no painel.
+
+Sem `?sala=` no endereço o jogo funciona sozinho, como antes, sem falar com o servidor. Se o servidor cair, o painel mostra "sem servidor" e o jogo tenta voltar sozinho a cada 2 segundos.
+
+Para ligar **só o servidor** (sem o modo de desenvolvimento), use `npm run build` uma vez e depois `npm start`; o jogo abre em http://localhost:8787 e a lista de salas aparece em http://localhost:8787/salas.
+
 ## Ajustar os números do movimento (painel F4)
 
 Serve para testar outros valores de pulo, velocidade, deslize e afins sem mexer no código.
