@@ -86,11 +86,17 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
     return room;
   }
 
+  /** Boas-vindas: lista completa, mapa e empurrão ao levar dano da sala (F3-06). */
+  function welcome(client, room) {
+    const info = roomInfo.get(room);
+    return { t: MSG.WELCOME, id: client.id, room, players: [...rooms.get(room).values()].map(publicPlayer), map: info.map, empurrao: info.match.knockback };
+  }
+
   function join(client, msg) {
     const room = msg.room;
     if (client.room === room) {
       // Já está nesta sala: só reenvia a lista.
-      client.send({ t: MSG.WELCOME, id: client.id, room, players: [...rooms.get(room).values()].map(publicPlayer), map: roomInfo.get(room).map });
+      client.send(welcome(client, room));
       return;
     }
     const members = rooms.get(room) ?? new Map();
@@ -108,10 +114,13 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
     rooms.set(room, members);
     if (!roomInfo.has(room)) {
       const map = getMap(msg.map); // id desconhecido vira o mapa padrão
-      roomInfo.set(room, { map: map.id, bounds: mapBounds(map, net), match: createMatch({ map, net, move }) });
+      // F3-06: quem cria a sala decide o empurrão ao levar dano (?empurrao=1 no endereço). Sem pedido,
+      // vale o padrão de shared/constants.js (desligado). Quem entra depois não muda.
+      const knockback = typeof msg.empurrao === 'boolean' ? msg.empurrao : undefined;
+      roomInfo.set(room, { map: map.id, bounds: mapBounds(map, net), match: createMatch({ map, net, move, knockback }) });
     }
     roomInfo.get(room).match.add(client.id);
-    client.send({ t: MSG.WELCOME, id: client.id, room, players: [...members.values()].map(publicPlayer), map: roomInfo.get(room).map });
+    client.send(welcome(client, room));
     broadcast(room, { t: MSG.PLAYER_JOINED, player: publicPlayer(client) }, client.id);
   }
 
@@ -215,6 +224,7 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
         const match = roomInfo.get(room).match;
         return {
           room,
+          empurrao: match.knockback,
           players: [...members.values()].map((c) => ({ id: c.id, health: Math.round(match.healthOf(c.id) ?? 0), dead: match.isDead(c.id), rejected: match.rejectedOf(c.id) })),
         };
       });

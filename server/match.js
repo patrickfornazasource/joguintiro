@@ -5,7 +5,12 @@
 // partida devolve a lista de mensagens a enviar ({ to: id, msg } ou { to: null, msg } para a sala).
 // Nenhum número de combate aqui: tudo vem de shared/constants.js e das funções de shared/combat/
 // (nenhuma fórmula copiada). A conferência de cada pedido está em shared/net/hitValidation.js.
+// F3-06: empurrão ao levar dano (shared/combat/knockback.js), uma chave da sala (`knockback`, decidida
+// por quem cria a sala com ?empurrao=1). Ligado, os tiros de raio e a Descarga mandam o empurrão junto
+// do dano (o mesmo campo do empurrão da Lata); a Lata continua só com o empurrão da explosão, e a
+// queda e a própria Lata não empurram.
 import { NET, WEAPONS, HEALTH, PLAYER, PHYSICS, CHARGE, MOVE } from '../shared/constants.js';
+import { createKnockbackBudget, hasImpulse, knockbackEnabled } from '../shared/combat/knockback.js';
 import { initHealth, applyDamage, stepHealth, chooseSpawn } from '../shared/combat/health.js';
 import { createRng } from '../shared/combat/targets.js';
 import { createCan, stepProjectile, canExplosionHits } from '../shared/combat/projectiles.js';
@@ -27,9 +32,12 @@ const bodyPoint = (b) => ({ x: b.pos.x, y: b.pos.y + b.height * 0.5, z: b.pos.z 
 
 /**
  * @param {{ map: object, net?: object, weapons?: object, health?: object, player?: object,
- *   physics?: object, charge?: object, move?: object, rng?: () => number }} opts
+ *   physics?: object, charge?: object, move?: object, rng?: () => number, knockback?: boolean }} opts
+ *   knockback: empurrão ao levar dano nesta sala (F3-06); sem valor, vale WEAPONS.DAMAGE_KNOCKBACK_ENABLED
  */
-export function createMatch({ map, net = NET, weapons = WEAPONS, health = HEALTH, player = PLAYER, physics = PHYSICS, charge = CHARGE, move = MOVE, rng = createRng(SPAWN_SEED) }) {
+export function createMatch({ map, net = NET, weapons = WEAPONS, health = HEALTH, player = PLAYER, physics = PHYSICS, charge = CHARGE, move = MOVE, rng = createRng(SPAWN_SEED), knockback }) {
+  /** Números do empurrão ao levar dano com a chave da sala (F3-06). */
+  const knockCfg = knockback === undefined ? weapons : { ...weapons, DAMAGE_KNOCKBACK_ENABLED: knockback ? 1 : 0 };
   /** id -> jogador da partida */
   const players = new Map();
   let acc = 0;
@@ -70,13 +78,19 @@ export function createMatch({ map, net = NET, weapons = WEAPONS, health = HEALTH
    * Aplica um dano decidido pelo servidor e monta as mensagens: para quem levou (vida nova,
    * direção, empurrão da Lata) e para quem causou (confirmação, marcador e número de dano).
    */
-  function hurt(victim, attacker, amount, { weapon, part = 'body', dir, point, impulse }, out) {
+  function hurt(victim, attacker, amount, { weapon, part = 'body', dir, point, impulse, push }, out) {
     const dealt = applyDamage(victim.body, amount, attacker ? attacker.body : null);
     if (!(dealt > 0)) return 0;
     const killed = victim.body.dead;
     const byId = attacker ? attacker.id : null;
     const self = attacker === victim;
-    out.push({ to: victim.id, msg: encodeDamageVictim({ amount: dealt, by: byId, weapon, part, dir, health: victim.body.health, killed, impulse: self ? undefined : impulse }, net) });
+    let imp = self ? undefined : impulse;
+    // F3-06: empurrão ao levar dano (só ligado na sala, só tiro de outro jogador, só quem continua vivo).
+    if (push && !imp && attacker && !self && !killed) {
+      const v = push(victim.body, dir, dealt);
+      if (hasImpulse(v)) imp = v;
+    }
+    out.push({ to: victim.id, msg: encodeDamageVictim({ amount: dealt, by: byId, weapon, part, dir, health: victim.body.health, killed, impulse: imp }, net) });
     if (attacker && !self) out.push({ to: attacker.id, msg: encodeDamageAttacker({ to: victim.id, amount: dealt, weapon, part, killed, point }, net) });
     if (killed) onDeath(victim, byId, weapon, part === 'head', out);
     return dealt;
@@ -107,11 +121,12 @@ export function createMatch({ map, net = NET, weapons = WEAPONS, health = HEALTH
     p.clock = r.clock;
     for (const why of r.discarded) reject(p, why);
     if (r.limited > 0) reject(p, REJECT.LIMITED, r.limited);
+    const push = createKnockbackBudget(knockCfg); // um disparo = um tiro (os bagos do Spray somam até o máximo)
     for (const h of r.hits) {
       const victim = players.get(h.targetId);
       if (!victim || victim.body.dead) continue; // morreu num acerto anterior deste mesmo disparo
       syncBody(victim);
-      hurt(victim, p, h.damage, { weapon: req.weapon, part: h.part, dir: h.dir, point: h.point }, out);
+      hurt(victim, p, h.damage, { weapon: req.weapon, part: h.part, dir: h.dir, point: h.point, push }, out);
     }
   }
 
@@ -139,7 +154,7 @@ export function createMatch({ map, net = NET, weapons = WEAPONS, health = HEALTH
       const victim = [...players.values()].find((o) => o.body === h.target);
       if (!victim) continue;
       const point = bodyPoint(h.target);
-      hurt(victim, p, h.damage, { weapon: 'discharge', dir: unit({ x: point.x - req.origin.x, y: point.y - req.origin.y, z: point.z - req.origin.z }), point }, out);
+      hurt(victim, p, h.damage, { weapon: 'discharge', dir: unit({ x: point.x - req.origin.x, y: point.y - req.origin.y, z: point.z - req.origin.z }), point, push: createKnockbackBudget(knockCfg) }, out);
     }
   }
 
@@ -195,6 +210,11 @@ export function createMatch({ map, net = NET, weapons = WEAPONS, health = HEALTH
   }
 
   return {
+    /** Empurrão ao levar dano ligado nesta sala (F3-06)? */
+    get knockback() {
+      return knockbackEnabled(knockCfg);
+    },
+
     /** Jogador entrou na sala: vida cheia, ainda sem posição (até o primeiro estado). */
     add(id) {
       const body = initHealth({ id, pos: { x: 0, y: 0, z: 0 }, height: player.HEIGHT, radius: player.RADIUS, headHeight: 0 }, player.MAX_HEALTH);

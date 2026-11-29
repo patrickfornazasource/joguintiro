@@ -33,6 +33,35 @@ export function resolveOnline(search, storage) {
   return { room, name: resolveName(search, storage) };
 }
 
+/**
+ * Empurrão ao levar dano pedido no endereço (F3-06): ?empurrao=1 liga, ?empurrao=0 desliga; sem o
+ * parâmetro (ou outro valor), undefined: a sala usa o padrão do servidor (desligado). Só vale para
+ * quem cria a sala.
+ */
+export function resolveKnockback(search) {
+  const v = new URLSearchParams(search).get('empurrao');
+  if (v === null) return undefined;
+  const s = v.trim().toLowerCase();
+  if (['1', 'sim', 'ligado', 'true'].includes(s)) return true;
+  if (['0', 'nao', 'não', 'desligado', 'false'].includes(s)) return false;
+  return undefined;
+}
+
+/** Texto curto do empurrão da sala para o painel de depuração (F3-06). */
+export function knockbackLabel(empurrao) {
+  if (empurrao === true) return 'ligado nesta sala';
+  if (empurrao === false) return 'desligado nesta sala';
+  return '-';
+}
+
+/** Mensagem de entrada na sala (join): mapa (F3-02) e empurrão ao levar dano (F3-06) só quando pedidos. */
+export function joinMessage({ room, name, map, empurrao }) {
+  const msg = { t: MSG.JOIN, room, name };
+  if (map) msg.map = map;
+  if (typeof empurrao === 'boolean') msg.empurrao = empurrao;
+  return msg;
+}
+
 /** Nome do jogador: ?nome= do endereço (e guarda) ou o último guardado no navegador. */
 export function resolveName(search, storage) {
   let name = sanitizeName(new URLSearchParams(search).get('nome') ?? '');
@@ -240,11 +269,12 @@ export function createRemoteInterpolation(net = NET) {
 }
 
 /**
- * @param {{ room: string, name: string, map?: string, url?: string, onMap?: (mapId: string) => void }} opts
+ * @param {{ room: string, name: string, map?: string, url?: string, onMap?: (mapId: string) => void, empurrao?: boolean }} opts
  *   map: mapa desta aba (o primeiro a entrar escolhe o da sala). onMap: chamado quando a sala usa
- *   outro mapa (o jogo recarrega com o mapa certo).
+ *   outro mapa (o jogo recarrega com o mapa certo). empurrao: empurrão ao levar dano pedido (F3-06;
+ *   só vale se esta aba criar a sala).
  */
-export function createNetClient({ room, name, map, url, onMap } = {}) {
+export function createNetClient({ room, name, map, url, onMap, empurrao } = {}) {
   // F3-05: serverHealth e rejected vêm do snapshot (vida no servidor e pedidos recusados).
   const state = { status: 'conectando', view: createRoomView(), lastError: null, everConnected: false, sent: 0, received: 0, serverHealth: null, rejected: 0, combatSent: 0 };
   /** Mensagens de combate recebidas (damage, death, respawn), lidas pelo main.js a cada passo. */
@@ -279,7 +309,7 @@ export function createNetClient({ room, name, map, url, onMap } = {}) {
       state.status = 'conectado';
       state.everConnected = true;
       state.lastError = null;
-      send(map ? { t: MSG.JOIN, room, name, map } : { t: MSG.JOIN, room, name });
+      send(joinMessage({ room, name, map, empurrao }));
       pingTimer = setInterval(() => {
         pingSentAt = localSeconds();
         send({ t: MSG.PING });

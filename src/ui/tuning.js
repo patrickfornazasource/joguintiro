@@ -6,7 +6,7 @@
 // As regras (faixas, limpeza de valores, JSON) ficam em shared/tuning.js, sem DOM.
 import GUI from 'lil-gui';
 import { MOVE, CHARGE, WEAPONS, TARGETS, HEALTH } from '../../shared/constants.js';
-import { TUNING_GROUPS, CHARGE_TUNING_GROUPS, WEAPON_TUNING_GROUPS, TARGET_TUNING_GROUPS, HEALTH_TUNING_GROUPS, tuningItem, tuningRange, sanitizeMove, changedValues, tuningJsonAll } from '../../shared/tuning.js';
+import { TUNING_GROUPS, CHARGE_TUNING_GROUPS, WEAPON_TUNING_GROUPS, TARGET_TUNING_GROUPS, HEALTH_TUNING_GROUPS, tuningItem, tuningRange, sanitizeMove, changedValues, tuningJsonAll, BOOL, onOffProxy } from '../../shared/tuning.js';
 
 /** Chave do localStorage com os valores salvos (só os diferentes do padrão). */
 export const TUNING_STORAGE_KEY = 'luzNegra.ajuste.move';
@@ -163,28 +163,35 @@ export function createTuningPanel({ cfg, charge = null, weapons = null, targets 
       const item = tuningItem(key);
       const base = set.base;
       const r = tuningRange(key, base);
-      const c = folder.add(set.cfg, key, r.min, r.max, r.step);
-      baseOf.set(c, base);
+      // Chave de ligar e desligar (F3-06): caixa de marcar ligada ao número 0/1 do conjunto.
+      const toggle = item.kind === BOOL;
+      const target = toggle ? onOffProxy(set.cfg, key) : set.cfg;
+      const c = toggle ? folder.add(target, key) : folder.add(set.cfg, key, r.min, r.max, r.step);
+      baseOf.set(c, toggle ? onOffProxy(base, key) : base);
       // Nome, unidade e padrão; ↺ volta ao padrão só este valor.
       c.$name.textContent = '';
       const label = doc.createElement('span');
       label.textContent = `${item.label} (${item.unit}) `;
       const def = doc.createElement('small');
-      def.textContent = `padrão ${fmt(base[key])} `;
+      def.textContent = `padrão ${toggle ? (base[key] >= 0.5 ? 'ligado' : 'desligado') : fmt(base[key])} `;
       def.style.opacity = '0.7';
       const reset = doc.createElement('button');
       reset.textContent = '↺';
-      reset.title = `Voltar ao padrão (${fmt(base[key])})`;
+      reset.title = `Voltar ao padrão (${toggle ? (base[key] >= 0.5 ? 'ligado' : 'desligado') : fmt(base[key])})`;
       Object.assign(reset.style, { cursor: 'pointer', padding: '0 4px', minWidth: '0', width: 'auto', height: 'auto', background: 'transparent', color: 'inherit', border: '1px solid #666', borderRadius: '3px' });
       reset.addEventListener('click', (e) => {
         e.stopPropagation();
-        c.setValue(base[key]);
+        c.setValue(toggle ? base[key] >= 0.5 : base[key]);
       });
       c.$name.append(label, def, reset);
       c.$name.title = key; // nome no código, para quem for aplicar os valores
       // Nomes longos quebram a linha; coluna do nome com largura fixa (barras alinhadas).
       Object.assign(c.$name.style, { whiteSpace: 'normal', lineHeight: '1.25', width: '58%', minWidth: '58%', maxWidth: '58%', flexShrink: '0' });
       c.onChange((v) => {
+        if (toggle) {
+          paint(c); // a caixa só dá ligado ou desligado: nada a corrigir
+          return;
+        }
         // Segurança extra: valor digitado fora da faixa (ou inválido) é corrigido na hora.
         const safe = sanitizeMove({ [key]: v }, base)[key];
         if (safe !== v) c.setValue(safe);

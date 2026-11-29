@@ -11,6 +11,8 @@
 // arma (switchWeapon, selectSlot, cycleWeapon). F2-13: Sniper de Carga (fireSniper).
 // F3-05: weaponInterval (cadência conferida pelo servidor), world.dealDamage = false (sala online:
 // o cliente calcula, o servidor aplica) e o evento 'shot' com targetId, dist e aim (pedido de acerto).
+// F3-06: empurrão ao levar dano (shared/combat/knockback.js), desligado por padrão. No jogo sozinho,
+// ligado, os tiros de raio e a Descarga empurram os alvos de treino; a Lata não (já empurra pela explosão).
 import { WEAPONS, MOVE, PLAYER } from '../constants.js';
 import { spendCharge } from './charge.js';
 import { castRay } from './hitscan.js';
@@ -19,6 +21,7 @@ import { capHorizontalSpeed } from '../physics/player.js';
 import { endWallrun, keepWallrunAfterImpulse } from '../physics/wallrun.js';
 import { endRail } from '../physics/rail.js';
 import { createCan, stepProjectile, canExplosionHits } from './projectiles.js';
+import { createKnockbackBudget, hasImpulse } from './knockback.js';
 
 /**
  * Multiplicador do dano pela velocidade horizontal: 1 até a velocidade de andar, sobe em linha
@@ -79,9 +82,20 @@ export function weaponInterval(weaponId = 'rifle', cfg = WEAPONS) {
  * Aplica o dano no alvo, a não ser que `world.dealDamage === false` (F3-05: na sala online quem
  * decide a vida é o servidor; o cliente só calcula o número). Devolve o dano que valeu.
  */
-function dealDamage(world, target, amount, source) {
+function dealDamage(world, target, amount, source, push = null) {
   if (world?.dealDamage === false) return 0;
-  return applyDamage(target, amount, source);
+  const dealt = applyDamage(target, amount, source);
+  // F3-06: empurrão ao levar dano (só ligado, só em quem tem física e continua vivo, nunca em quem atirou).
+  if (push && dealt > 0 && target !== source && target.vel && !target.dead) {
+    const impulse = push.budget(target, push.dir, dealt);
+    if (hasImpulse(impulse)) applyWeaponImpulse(target, impulse, push.cfg, push.move);
+  }
+  return dealt;
+}
+
+/** Empurrão ao levar dano de um tiro (F3-06): direção do tiro e um contador por tiro (os bagos do Spray somam até o máximo). */
+function knockback(dir, cfg, move) {
+  return { dir, budget: createKnockbackBudget(cfg), cfg, move };
 }
 
 /** Custo de um disparo da arma (pontos de Carga): Rifle = uma rajada (F2-02b), Spray = um disparo, Lata = uma lata. O HUD (F2-04) e o jogador local usam. */
@@ -305,13 +319,14 @@ export function fireSpray(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE) 
   const pellets = [];
   let damage = 0;
   let killed = false;
+  const push = knockback(aim.dir, cfg, move); // um disparo = um tiro: os bagos somam até o máximo
   for (const dir of dirs) {
     const hit = castRay(aim.origin, dir, cfg.SPRAY_RANGE, { ...world, ignore: player });
     let d = 0;
     let kill = false;
     if (hit.kind === 'target') {
       d = sprayPelletDamage(hit.dist, speed, cfg, move) * (hit.part === 'head' ? cfg.SPRAY_HEADSHOT_MULT : 1);
-      kill = dealDamage(world, hit.target, d, player) > 0 && hit.target.health <= 0;
+      kill = dealDamage(world, hit.target, d, player, { ...push, dir }) > 0 && hit.target.health <= 0;
     }
     damage += d;
     killed ||= kill;
@@ -391,7 +406,10 @@ export function fireDischarge(shooter, aim, world = {}, cfg = WEAPONS, move = MO
   const impulse = { x: -aim.dir.x * amount, y: -aim.dir.y * amount, z: -aim.dir.z * amount };
   applyWeaponImpulse(player, impulse, cfg, move);
   const hits = dischargeHits(aim, spent, { ...world, ignore: player }, cfg);
-  for (const h of hits) dealDamage(world, h.target, h.damage, player);
+  for (const h of hits) {
+    const p = bodyPoint(h.target); // empurra de quem disparou para o meio do corpo
+    dealDamage(world, h.target, h.damage, player, knockback({ x: p.x - aim.origin.x, y: p.y - aim.origin.y, z: p.z - aim.origin.z }, cfg, move));
+  }
   const damage = hits.reduce((s, h) => s + h.damage, 0);
   // targets: onde e quanto cada alvo levou (número de dano flutuante do HUD).
   const targets = hits.map((h) => ({ point: bodyPoint(h.target), damage: h.damage }));
@@ -463,7 +481,7 @@ function rifleShot(shooter, aim, world, cfg, move, burstIndex) {
   // Cabeça (F2-05): o dano da velocidade vezes HEADSHOT_MULT.
   const damage = rifleDamage(speed, cfg, move) * (hit.part === 'head' ? cfg.HEADSHOT_MULT : 1);
   // killed: este tiro zerou a vida do alvo (marcador de acerto do HUD, F2-04).
-  const killed = hit.kind === 'target' && dealDamage(world, hit.target, damage, player) > 0 && hit.target.health <= 0;
+  const killed = hit.kind === 'target' && dealDamage(world, hit.target, damage, player, knockback(aim.dir, cfg, move)) > 0 && hit.target.health <= 0;
   applyRecoil(player, aim.dir, cfg.RIFLE_RECOIL, cfg, move);
   const result = { fired: true, hit: hit.kind, part: hit.part, damage, killed, point: hit.point, target: hit.target, speed, burstIndex };
   player.events.push({ type: 'shot', weapon: 'rifle', origin: { ...aim.origin }, dir: { ...aim.dir }, point: hit.point, hit: hit.kind, part: hit.part, dist: hit.dist, targetId: hit.target?.id ?? null, speed, damage, killed, burstIndex });
@@ -575,7 +593,7 @@ export function fireSniper(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE)
     const d = sniperDamage(speed, hit.part, hit.target.health ?? 0, cfg);
     damage = d.damage;
     hitkill = d.hitkill;
-    killed = dealDamage(world, hit.target, damage, player) > 0 && hit.target.health <= 0;
+    killed = dealDamage(world, hit.target, damage, player, knockback(aim.dir, cfg, move)) > 0 && hit.target.health <= 0;
   }
   applyRecoil(player, aim.dir, cfg.SNIPER_RECOIL, cfg, move);
   player.events.push({ type: 'shot', weapon: 'sniper', origin: { ...aim.origin }, dir: { ...aim.dir }, point: hit.point, hit: hit.kind, part: hit.part, dist: hit.dist, targetId: hit.target?.id ?? null, speed, damage, killed, hitkill });
