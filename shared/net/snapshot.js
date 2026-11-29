@@ -6,7 +6,9 @@
 //
 // Formato curto (JSON, chaves de uma letra; binário só na F8-05):
 //   cliente -> servidor  state     { t, s, p, v, a, w, f }
-//   servidor -> cliente  snapshot  { t, st, ps: [{ i, p, v, a, w, f }, ...] }   só os OUTROS da sala
+//   servidor -> cliente  snapshot  { t, st, ps: [{ i, p, v, a, w, f }, ...], hp?, rj? }   só os OUTROS da sala
+//     (F3-05: hp vida do próprio jogador no servidor, rj pedidos dele recusados; a marca DEAD de cada
+//     linha passa a ser a do servidor)
 //     s  número de sequência do envio (inteiro, cresce a cada envio)
 //     p  posição dos pés [x, y, z] em inteiros (NET.POS_SCALE partes por metro: centímetros)
 //     v  velocidade [x, y, z] em inteiros (NET.VEL_SCALE partes por m/s)
@@ -166,9 +168,18 @@ export function encodeEntry(id, state, net = NET) {
   return { i: id, ...encodeBody(state, net) };
 }
 
-/** Monta a mensagem snapshot (servidor -> cliente). entries vem de encodeEntry. */
-export function encodeSnapshot(serverTime, entries) {
-  return { t: 'snapshot', st: Math.round(serverTime), ps: entries };
+/**
+ * Monta a mensagem snapshot (servidor -> cliente). entries vem de encodeEntry.
+ * F3-05: `self` (opcional) leva a vida do próprio jogador no servidor (hp, em NET.HEALTH_SCALE
+ * partes por ponto) e quantos pedidos dele o servidor recusou (rj), para o HUD e o painel F3.
+ */
+export function encodeSnapshot(serverTime, entries, self = null, net = NET) {
+  const msg = { t: 'snapshot', st: Math.round(serverTime), ps: entries };
+  if (self) {
+    msg.hp = Math.max(0, Math.round(self.health * net.HEALTH_SCALE));
+    msg.rj = Math.max(0, Math.round(self.rejected ?? 0));
+  }
+  return msg;
 }
 
 /**
@@ -183,7 +194,10 @@ export function decodeSnapshot(m, net = NET) {
     const body = decodeBody(e, net);
     if (body) players.push({ id: e.i, ...body });
   }
-  return { time: m.st, players };
+  const out = { time: m.st, players };
+  if (isInt(m.hp) && m.hp >= 0) out.health = m.hp / net.HEALTH_SCALE; // F3-05
+  if (isInt(m.rj) && m.rj >= 0) out.rejected = m.rj;
+  return out;
 }
 
 /**

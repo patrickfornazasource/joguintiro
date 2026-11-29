@@ -9,6 +9,8 @@
 // F2-03: Descarga (botão direito) e o teto de 20 m/s para cima em todo impulso de arma
 // (decisão do dono em 28/11, applyWeaponImpulse). F2-07: Lata (fireCan, stepCans). F2-08: troca de
 // arma (switchWeapon, selectSlot, cycleWeapon). F2-13: Sniper de Carga (fireSniper).
+// F3-05: weaponInterval (cadência conferida pelo servidor), world.dealDamage = false (sala online:
+// o cliente calcula, o servidor aplica) e o evento 'shot' com targetId, dist e aim (pedido de acerto).
 import { WEAPONS, MOVE, PLAYER } from '../constants.js';
 import { spendCharge } from './charge.js';
 import { castRay } from './hitscan.js';
@@ -50,6 +52,36 @@ export function weaponSpeedMultMax(weaponId, cfg = WEAPONS) {
 /** Dano do Rifle numa velocidade horizontal (pontos de vida). */
 export function rifleDamage(speed, cfg = WEAPONS, move = MOVE) {
   return cfg.RIFLE_DAMAGE * speedDamageMultiplier(speed, weaponSpeedMultMax('rifle', cfg), cfg, move);
+}
+
+/**
+ * Espera depois de um disparo da arma até o próximo começar (s), lida dos números que já existem:
+ * Rifle = RIFLE_BURST_INTERVAL (do primeiro tiro da rajada), Spray, Lata e Sniper = o intervalo de
+ * cada uma. A arma tem uma espera só para todas (trocar não zera), então o servidor da F3-05 usa a
+ * espera da arma do disparo ANTERIOR, como o cliente.
+ */
+export function weaponInterval(weaponId = 'rifle', cfg = WEAPONS) {
+  switch (weaponId) {
+    case 'rifle':
+      return cfg.RIFLE_BURST_INTERVAL;
+    case 'spray':
+      return cfg.SPRAY_FIRE_INTERVAL;
+    case 'can':
+      return cfg.CAN_FIRE_INTERVAL;
+    case 'sniper':
+      return cfg.SNIPER_FIRE_INTERVAL;
+    default:
+      throw new Error(`Arma desconhecida: ${weaponId}`);
+  }
+}
+
+/**
+ * Aplica o dano no alvo, a não ser que `world.dealDamage === false` (F3-05: na sala online quem
+ * decide a vida é o servidor; o cliente só calcula o número). Devolve o dano que valeu.
+ */
+function dealDamage(world, target, amount, source) {
+  if (world?.dealDamage === false) return 0;
+  return applyDamage(target, amount, source);
 }
 
 /** Custo de um disparo da arma (pontos de Carga): Rifle = uma rajada (F2-02b), Spray = um disparo, Lata = uma lata. O HUD (F2-04) e o jogador local usam. */
@@ -279,12 +311,12 @@ export function fireSpray(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE) 
     let kill = false;
     if (hit.kind === 'target') {
       d = sprayPelletDamage(hit.dist, speed, cfg, move) * (hit.part === 'head' ? cfg.SPRAY_HEADSHOT_MULT : 1);
-      kill = applyDamage(hit.target, d, player) > 0 && hit.target.health <= 0;
+      kill = dealDamage(world, hit.target, d, player) > 0 && hit.target.health <= 0;
     }
     damage += d;
     killed ||= kill;
     pellets.push({ dir, hit: hit.kind, part: hit.part, dist: hit.dist, damage: d, killed: kill, point: hit.point, target: hit.target });
-    player.events.push({ type: 'shot', weapon: 'spray', origin: { ...aim.origin }, dir: { ...dir }, point: hit.point, hit: hit.kind, part: hit.part, damage: d, killed: kill });
+    player.events.push({ type: 'shot', weapon: 'spray', origin: { ...aim.origin }, dir: { ...dir }, aim: { ...aim.dir }, point: hit.point, hit: hit.kind, part: hit.part, dist: hit.dist, targetId: hit.target?.id ?? null, damage: d, killed: kill });
   }
   const r = cfg.SPRAY_RECOIL;
   applyWeaponImpulse(player, { x: -aim.dir.x * r, y: -aim.dir.y * r * cfg.SPRAY_RECOIL_VERTICAL_SCALE, z: -aim.dir.z * r }, cfg, move);
@@ -359,7 +391,7 @@ export function fireDischarge(shooter, aim, world = {}, cfg = WEAPONS, move = MO
   const impulse = { x: -aim.dir.x * amount, y: -aim.dir.y * amount, z: -aim.dir.z * amount };
   applyWeaponImpulse(player, impulse, cfg, move);
   const hits = dischargeHits(aim, spent, { ...world, ignore: player }, cfg);
-  for (const h of hits) applyDamage(h.target, h.damage, player);
+  for (const h of hits) dealDamage(world, h.target, h.damage, player);
   const damage = hits.reduce((s, h) => s + h.damage, 0);
   // targets: onde e quanto cada alvo levou (número de dano flutuante do HUD).
   const targets = hits.map((h) => ({ point: bodyPoint(h.target), damage: h.damage }));
@@ -431,10 +463,10 @@ function rifleShot(shooter, aim, world, cfg, move, burstIndex) {
   // Cabeça (F2-05): o dano da velocidade vezes HEADSHOT_MULT.
   const damage = rifleDamage(speed, cfg, move) * (hit.part === 'head' ? cfg.HEADSHOT_MULT : 1);
   // killed: este tiro zerou a vida do alvo (marcador de acerto do HUD, F2-04).
-  const killed = hit.kind === 'target' && applyDamage(hit.target, damage, player) > 0 && hit.target.health <= 0;
+  const killed = hit.kind === 'target' && dealDamage(world, hit.target, damage, player) > 0 && hit.target.health <= 0;
   applyRecoil(player, aim.dir, cfg.RIFLE_RECOIL, cfg, move);
   const result = { fired: true, hit: hit.kind, part: hit.part, damage, killed, point: hit.point, target: hit.target, speed, burstIndex };
-  player.events.push({ type: 'shot', weapon: 'rifle', origin: { ...aim.origin }, dir: { ...aim.dir }, point: hit.point, hit: hit.kind, part: hit.part, damage, killed, burstIndex });
+  player.events.push({ type: 'shot', weapon: 'rifle', origin: { ...aim.origin }, dir: { ...aim.dir }, point: hit.point, hit: hit.kind, part: hit.part, dist: hit.dist, targetId: hit.target?.id ?? null, damage, killed, burstIndex });
   return result;
 }
 
@@ -481,7 +513,7 @@ export function stepCans(shooter, world = {}, dt, cfg = WEAPONS, move = MOVE) {
     let damage = 0;
     let kills = 0;
     for (const h of hits) {
-      const dealt = applyDamage(h.body, h.damage, player);
+      const dealt = dealDamage(world, h.body, h.damage, player);
       if (!h.self) damage += dealt;
       if (dealt > 0 && h.body.dead) kills++;
       if (h.body.vel && Math.hypot(h.impulse.x, h.impulse.y, h.impulse.z) > 1e-9) {
@@ -543,10 +575,10 @@ export function fireSniper(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE)
     const d = sniperDamage(speed, hit.part, hit.target.health ?? 0, cfg);
     damage = d.damage;
     hitkill = d.hitkill;
-    killed = applyDamage(hit.target, damage, player) > 0 && hit.target.health <= 0;
+    killed = dealDamage(world, hit.target, damage, player) > 0 && hit.target.health <= 0;
   }
   applyRecoil(player, aim.dir, cfg.SNIPER_RECOIL, cfg, move);
-  player.events.push({ type: 'shot', weapon: 'sniper', origin: { ...aim.origin }, dir: { ...aim.dir }, point: hit.point, hit: hit.kind, part: hit.part, damage, killed, hitkill });
+  player.events.push({ type: 'shot', weapon: 'sniper', origin: { ...aim.origin }, dir: { ...aim.dir }, point: hit.point, hit: hit.kind, part: hit.part, dist: hit.dist, targetId: hit.target?.id ?? null, damage, killed, hitkill });
   return { fired: true, hit: hit.kind, part: hit.part, damage, killed, hitkill, point: hit.point, target: hit.target, speed };
 }
 
