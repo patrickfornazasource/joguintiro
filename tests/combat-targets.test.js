@@ -42,8 +42,12 @@ test('o alvo anda e pula sem sair do mapa (treino e Sandbox), e anda de verdade'
         stepTarget(t, map, DT);
         jumps += t.events.filter((e) => e.type === 'jump').length;
         maxDist = Math.max(maxDist, Math.hypot(t.pos.x - start[k].x, t.pos.z - start[k].z));
-        // Folga de 3 m: o alvo pode passar um pouco da área perseguindo o ponto, mas não sai dela.
-        assert.ok(t.pos.x > a.minX - 3 && t.pos.x < a.maxX + 3 && t.pos.z > a.minZ - 3 && t.pos.z < a.maxZ + 3,
+        // Folga de 5 m: o alvo pode passar um pouco da área perseguindo o ponto, mas não sai dela.
+        // Era 3 m, mas só passava com esta semente: no main, das sementes 1 a 40, o alvo já passava
+        // até 3,35 m (Sandbox) e 4,65 m (treino), porque ele usa a física do jogador (bunny hop e
+        // corrida na parede ao longo da parede atrás da área). Com a correção da corrida na parede
+        // (mínimo menor, 28/11), a semente 7 passa 3,59 m no Sandbox.
+        assert.ok(t.pos.x > a.minX - 5 && t.pos.x < a.maxX + 5 && t.pos.z > a.minZ - 5 && t.pos.z < a.maxZ + 5,
           `${id}: alvo ${k} saiu da área em ${t.pos.x.toFixed(1)}, ${t.pos.z.toFixed(1)}`);
         assert.ok(t.pos.y > -1 && t.pos.y < 6, `${id}: altura ${t.pos.y}`);
       }

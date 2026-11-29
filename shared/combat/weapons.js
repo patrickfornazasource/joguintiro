@@ -14,7 +14,7 @@ import { spendCharge } from './charge.js';
 import { castRay } from './hitscan.js';
 import { applyDamage } from './health.js';
 import { capHorizontalSpeed } from '../physics/player.js';
-import { endWallrun } from '../physics/wallrun.js';
+import { endWallrun, keepWallrunAfterImpulse } from '../physics/wallrun.js';
 import { endRail } from '../physics/rail.js';
 import { createCan, stepProjectile, canExplosionHits } from './projectiles.js';
 
@@ -159,11 +159,13 @@ export function aimDir(yaw, pitch) {
  * coice de qualquer arma. Na horizontal respeita MOVE.MAX_SPEED. Na vertical, para cima, respeita
  * o teto WEAPONS.WEAPON_UP_SPEED_MAX: o resultado não passa do teto e, se já estava acima (ex.:
  * plataforma de salto), o impulso não soma mais para cima (mas também não freia). Para baixo, soma
- * livre. Um impulso para cima tira o jogador do chão (como a plataforma de salto).
+ * livre. Um impulso para cima tira o jogador do chão (como a plataforma de salto). Correndo na
+ * parede, o impulso não deixa a velocidade ao longo dela abaixo do mínimo da corrida (keepWallrunAfterImpulse).
  * @param {object} player jogador da física (vel, onGround...), alterado no lugar
  * @param {{x: number, y: number, z: number}} impulse (m/s)
  */
 export function applyWeaponImpulse(player, impulse, cfg = WEAPONS, move = MOVE) {
+  const before = { x: player.vel.x, z: player.vel.z };
   player.vel.x += impulse.x;
   player.vel.z += impulse.z;
   if (impulse.y > 0) {
@@ -177,6 +179,9 @@ export function applyWeaponImpulse(player, impulse, cfg = WEAPONS, move = MOVE) 
     player.vel.y += impulse.y;
   }
   capHorizontalSpeed(player, move);
+  // Correndo na parede, o coice de tiro não derruba (a Descarga e a explosão da Lata encerram a
+  // corrida antes de chamar esta função).
+  keepWallrunAfterImpulse(player, before, move);
 }
 
 /**
