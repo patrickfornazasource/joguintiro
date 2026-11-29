@@ -37,10 +37,22 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
+/**
+ * Texto de quem abre o servidor de salas no navegador sem o jogo montado (sem a pasta dist/).
+ * No modo de desenvolvimento (npm run dev) o jogo fica no Vite, na porta 5173; este servidor só
+ * cuida das salas.
+ */
+export const DIST_MISSING_MESSAGE = [
+  'Este endereço é o servidor de salas do LUZ NEGRA, e o jogo montado (pasta dist/) não está aqui.',
+  '',
+  'Para jogar no modo de desenvolvimento (npm run dev), abra: http://localhost:5173',
+  'Para jogar por este endereço, rode "npm run build" e depois "npm start".',
+].join('\n');
+
 function serveStatic(req, res) {
   if (!fs.existsSync(DIST)) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Pasta dist/ não encontrada. Rode "npm run build" primeiro.');
+    res.end(DIST_MISSING_MESSAGE);
     return;
   }
 

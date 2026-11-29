@@ -2,7 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
-import { startServer } from '../server/app.js';
+import { startServer, DIST_MISSING_MESSAGE } from '../server/app.js';
 import { NET } from '../shared/constants.js';
 import { MSG, ERR } from '../shared/net/protocol.js';
 
@@ -166,4 +166,10 @@ test('servidor de verdade tira da sala quem fica sem notícia (tempo encurtado n
 
 test('/health continua respondendo ok', async () => {
   assert.deepEqual(await getJson('/health'), { ok: true });
+});
+
+test('sem o jogo montado, o servidor de salas manda abrir o Vite na porta 5173 (modo dev)', () => {
+  assert.match(DIST_MISSING_MESSAGE, /http:\/\/localhost:5173/);
+  assert.match(DIST_MISSING_MESSAGE, /npm run dev/);
+  assert.match(DIST_MISSING_MESSAGE, /npm run build/);
 });
