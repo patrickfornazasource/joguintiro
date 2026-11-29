@@ -23,6 +23,9 @@
 // ?fantasma=1, o jogador falso rápido). Usa ?teste=1.
 // --conferir-uv: falha se nenhum bloco de Tinta UV aceso (F4-02) estiver aparecendo na hora da foto (ex.:
 // ?mapa=treino&spawn=11&fantasma=1, o jogador falso rápido na frente da escada de Tinta UV). Usa ?teste=1.
+// --conferir-aviso-uv: acende todos os blocos de Tinta UV presos no último segundo, na parte fraca do
+// piscar (F4-04), e falha se nenhum bloco aparecer fraco na hora da foto (ex.: ?mapa=treino&spawn=11).
+// Usa ?teste=1.
 // 1. Faz o build. 2. Sobe o vite preview numa porta livre.
 // 3. Abre a página em 1280x720 e espera window.__READY === true (até 10 s).
 // 4. Salva a imagem em artifacts/ e encerra tudo.
@@ -33,7 +36,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, preview, createServer } from 'vite';
 import { chromium, firefox } from 'playwright';
-import { HEALTH } from '../shared/constants.js';
+import { HEALTH, UV } from '../shared/constants.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const READY_TIMEOUT_MS = 10_000;
@@ -45,7 +48,7 @@ const RESPAWN_SETTLE_MS = 700; // depois do tempo de renascer, margem para o jog
 const RESPAWN_SLOW_EXTRA_MS = 5000; // máquina lenta (CI com poucos quadros por segundo): espera a mais até renascer
 
 function parseArgs(argv) {
-  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], hold: [], texts: [], fireAll: false, deaths: 0, noWebgl: false, browser: 'chromium', dev: false, block: '', aura: false, uv: false };
+  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], hold: [], texts: [], fireAll: false, deaths: 0, noWebgl: false, browser: 'chromium', dev: false, block: '', aura: false, uv: false, uvWarn: false };
   for (let i = 0; i < argv.length; i++) {
     const [key, inline] = argv[i].split(/=(.*)/s);
     const value = () => (inline !== undefined ? inline : argv[++i]);
@@ -58,6 +61,7 @@ function parseArgs(argv) {
     else if (key === '--atirar-todas') opts.fireAll = true;
     else if (key === '--conferir-aura') opts.aura = true;
     else if (key === '--conferir-uv') opts.uv = true;
+    else if (key === '--conferir-aviso-uv') opts.uvWarn = true;
     else if (key === '--sem-webgl') opts.noWebgl = true;
     else if (key === '--modo-dev') opts.dev = true;
     else if (key === '--bloquear-arquivo') opts.block = value() ?? '';
@@ -72,7 +76,7 @@ function parseArgs(argv) {
     else throw new Error(`Opção desconhecida: ${argv[i]}`);
   }
   if (opts.urlParams && !opts.urlParams.startsWith('?')) opts.urlParams = `?${opts.urlParams}`;
-  if ((opts.deaths || opts.aura || opts.uv) && !/[?&]teste=1/.test(opts.urlParams)) opts.urlParams = opts.urlParams ? `${opts.urlParams}&teste=1` : '?teste=1';
+  if ((opts.deaths || opts.aura || opts.uv || opts.uvWarn) && !/[?&]teste=1/.test(opts.urlParams)) opts.urlParams = opts.urlParams ? `${opts.urlParams}&teste=1` : '?teste=1';
   // Só um nome de arquivo vai para artifacts/; um caminho é usado como está.
   opts.out = path.basename(opts.out) === opts.out
     ? path.join(ROOT, 'artifacts', opts.out)
@@ -269,6 +273,22 @@ async function playAndShoot(page, opts, errors) {
     if (n === null) errors.push('window.__teste.uvLit não existe (o jogo não abriu com ?teste=1)');
     else if (n < 1) errors.push('nenhum bloco de Tinta UV aceso apareceu na tela');
     else console.log(`Blocos de Tinta UV acesos na tela: ${n}`);
+  }
+  if (opts.uvWarn) {
+    // Meio da primeira parte fraca do piscar: 1/4 de piscada depois do começo do aviso.
+    const hold = UV.UV_WARN_TIME - 0.25 / UV.UV_WARN_BLINK_RATE;
+    const ok = await page.evaluate((t) => {
+      if (!window.__teste?.uvHold) return false;
+      window.__teste.uvHold(t);
+      return true;
+    }, hold);
+    if (!ok) errors.push('window.__teste.uvHold não existe (o jogo não abriu com ?teste=1)');
+    else {
+      await page.waitForTimeout(CLICK_SETTLE_MS);
+      const n = await page.evaluate(() => window.__teste.uvDim());
+      if (!(n >= 1)) errors.push('nenhum bloco de Tinta UV apareceu na parte fraca do piscar');
+      else console.log(`Blocos de Tinta UV piscando (parte fraca) na tela: ${n}`);
+    }
   }
   fs.mkdirSync(path.dirname(opts.out), { recursive: true });
   await page.screenshot({ path: opts.out });

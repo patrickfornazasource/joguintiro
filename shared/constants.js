@@ -564,6 +564,23 @@ export const UV = Object.freeze({
    * diz "alguns segundos").
    */
   UV_ACTIVE_TIME: 4,
+  /**
+   * Aviso antes de apagar (F4-04, GDD seção 11): nos últimos UV_WARN_TIME segundos acesos o bloco
+   * pisca, para ninguém ser pego com o chão sumindo debaixo do pé (s). Número do GDD. Precisa ser
+   * menor que UV_ACTIVE_TIME (senão o bloco piscaria com a aura ainda encostando).
+   */
+  UV_WARN_TIME: 1,
+  /**
+   * Ritmo do piscar no aviso (piscadas por segundo; cada piscada é meio tempo fraco e meio tempo
+   * forte). Sugestão provisória da ficha F4-04. 0 = não pisca (base para a opção de reduzir
+   * piscadas da F9-06).
+   */
+  UV_WARN_BLINK_RATE: 6,
+  /**
+   * Brilho do bloco na parte fraca do piscar, em fração do brilho aceso normal (0 a 1). Maior que 0:
+   * o bloco nunca some de todo durante o aviso, só fica fraco (sugestão provisória da ficha F4-04).
+   */
+  UV_WARN_MIN_LEVEL: 0.35,
 });
 
 /**
