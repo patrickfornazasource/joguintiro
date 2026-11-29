@@ -521,6 +521,20 @@ export const NET = Object.freeze({
    * placar mostra este valor. Limite só contra números absurdos.
    */
   PING_REPORT_MAX: 9999,
+  /** Duração padrão do teste de carga, npm run loadtest (min, ROADMAP F3-09). */
+  LOADTEST_TIME: 10,
+  /** Duração do teste de carga curto que roda no npm test e no CI (s, F3-09). Sugestão da ficha. Provisório. */
+  LOADTEST_SHORT_TIME: 5,
+  /** Intervalo entre as medidas parciais do teste de carga (s, F3-09). */
+  LOADTEST_REPORT_INTERVAL: 10,
+  /** A cada quantos disparos um jogador falso manda um pedido de acerto inválido de propósito (disparos, F3-09). */
+  LOADTEST_INVALID_SHOT_EVERY: 10,
+  /** Espera máxima para todos os jogadores falsos entrarem na sala (s, F3-09). */
+  LOADTEST_CONNECT_TIMEOUT: 10,
+  /** Sala usada pelo teste de carga (F3-09). */
+  LOADTEST_ROOM: 'carga-teste',
+  /** Mapa usado pelo teste de carga: o treino tem áreas de andar para os jogadores falsos (F3-09). */
+  LOADTEST_MAP: 'treino',
 });
 
 /** Placar (Tab) e feed de abates (F3-07). Sugestão da ficha. Provisório. */
