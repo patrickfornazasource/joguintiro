@@ -483,6 +483,27 @@ export const NET = Object.freeze({
   CLOCK_RESYNC: 1,
   /** Altura do nome flutuante acima do topo da cabeça do jogador remoto (m, F3-04). Sugestão da ficha. Provisório. */
   NAME_TAG_HEIGHT: 0.4,
+  /** Folga na cadência dos tiros conferida pelo servidor, por causa da rede (s, F3-05). Sugestão da ficha. Provisório. */
+  FIRE_INTERVAL_SLACK: 0.05,
+  /**
+   * Folga na distância do acerto e da origem do tiro conferidas pelo servidor (m, F3-05): o alvo foi
+   * visto 100 ms no passado. Sugestão da ficha. Provisório. O servidor soma a velocidade do alvo
+   * vezes (INTERP_DELAY + 1 / TICK_RATE), decisão provisória D3.
+   */
+  HIT_DISTANCE_SLACK: 3,
+  /** Folga entre a velocidade informada no tiro e a do último estado de quem atirou (m/s, F3-05). Sugestão da ficha. Provisório. */
+  SPEED_SLACK: 2,
+  /**
+   * Folga na altura do acerto para o servidor aceitar a cabeça (m, F3-05). A ficha pede "cabeça só
+   * se possível" sem número: sugestão do executor. Provisório.
+   */
+  HEAD_HEIGHT_SLACK: 0.3,
+  /**
+   * Quanto o relógio de jogo do cliente pode passar o do servidor (s, F3-05, decisão provisória D2).
+   * A cadência é medida na hora do cliente; isto impede "acelerar o relógio" para atirar mais rápido.
+   * Sugestão do executor. Provisório.
+   */
+  CLIENT_CLOCK_SLACK: 0.25,
 });
 
 /**
