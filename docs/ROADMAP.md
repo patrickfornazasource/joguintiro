@@ -103,7 +103,7 @@ Objetivo: correr, pular, deslizar e correr na parede precisa ser gostoso **antes
 - [x] **[F3-08](tarefas/F3-08.md)** Link de convite. `?sala=abc123` coloca todos na mesma sala.
 - [x] **[F3-09](tarefas/F3-09.md)** Teste de carga. Script que conecta 8 clientes falsos e mede uso de CPU e banda do servidor.
   Pronto quando: 8 jogadores simulados por 10 minutos sem erro e com banda < 50 KB/s por jogador.
-- [ ] **[F3-10](tarefas/F3-10.md)** Hospedagem de teste. Servidor publicado num serviço na nuvem para jogar com amigos de verdade. A conta e a publicação são do dono; o executor prepara a configuração e o passo a passo.
+- [~] **[F3-10](tarefas/F3-10.md)** Hospedagem de teste (bot/F3-10: configuração e passo a passo prontos; falta o dono publicar). Servidor publicado num serviço na nuvem para jogar com amigos de verdade. A conta e a publicação são do dono; o executor prepara a configuração e o passo a passo.
 
 **Marco F3 🧑 Teste humano #3:** primeira partida real com 2 a 4 amigos.
 

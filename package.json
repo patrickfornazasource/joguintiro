@@ -2,6 +2,9 @@
   "name": "luz-negra",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "22.x"
+  },
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n servidor,cliente -c magenta,cyan \"npm:server\" \"npm:client\"",

@@ -1,0 +1,17 @@
+# F3-10: hospedagem de teste do LUZ NEGRA no Render (plano gratuito).
+# Passo a passo para o dono em docs/HOSPEDAGEM.md. Nenhum dado privado neste arquivo.
+# Um único serviço Node.js entrega o jogo (pasta dist/) e as salas (/ws) no mesmo endereço.
+# O Render dá a porta pela variável PORT e o endereço seguro (https e wss) sozinho.
+services:
+  - type: web
+    name: luz-negra
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    # Publica só quando o dono pedir (botão Manual Deploy). Publicar a cada mudança: só se o dono quiser.
+    autoDeployTrigger: off
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

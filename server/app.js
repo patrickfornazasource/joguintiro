@@ -10,6 +10,15 @@ import { MSG, PROTOCOL_VERSION } from '../shared/net/protocol.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
 
+/**
+ * F3-10: porta do servidor. Serviços na nuvem (ex.: Render) dizem a porta pela variável PORT;
+ * sem ela (ou com valor inválido) fica a porta padrão do jogo.
+ */
+export function resolvePort(env = {}) {
+  const port = Number(env.PORT);
+  return Number.isInteger(port) && port > 0 && port < 65536 ? port : NET.DEFAULT_PORT;
+}
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -49,7 +58,7 @@ export const DIST_MISSING_MESSAGE = [
   'Para jogar por este endereço, rode "npm run build" e depois "npm start".',
 ].join('\n');
 
-function serveStatic(req, res) {
+function serveStatic(req, res, DIST) {
   if (!fs.existsSync(DIST)) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end(DIST_MISSING_MESSAGE);
@@ -89,7 +98,7 @@ function serveStatic(req, res) {
  * Cria o servidor HTTP + WebSocket com as salas, sem começar a escutar.
  * Rotas: GET /health, GET /salas (lista de salas e jogadores, para conferir), /ws, arquivos de dist/.
  */
-export function createGameServer({ net = NET, rooms = createRoomManager({ net }) } = {}) {
+export function createGameServer({ net = NET, rooms = createRoomManager({ net }), dist = DIST } = {}) {
   const server = http.createServer((req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname;
     if (req.method === 'GET' && pathname === '/health') {
@@ -105,7 +114,7 @@ export function createGameServer({ net = NET, rooms = createRoomManager({ net })
       res.end('Method not allowed');
       return;
     }
-    serveStatic(req, res);
+    serveStatic(req, res, dist);
   });
 
   /** id do jogador -> conexão, para fechar quem ficou sem notícia. */
@@ -162,11 +171,12 @@ export function createGameServer({ net = NET, rooms = createRoomManager({ net })
 }
 
 /**
- * Cria e começa a escutar. port 0 escolhe uma porta livre (usado nos testes).
+ * Cria e começa a escutar. port 0 escolhe uma porta livre (usado nos testes). Sem host, escuta em
+ * todos os endereços de rede (preciso na nuvem). dist: pasta do jogo montado (padrão dist/).
  * Devolve { port, rooms, close() }.
  */
-export function startServer({ port = NET.DEFAULT_PORT, host, net, rooms } = {}) {
-  const game = createGameServer({ net, rooms });
+export function startServer({ port = NET.DEFAULT_PORT, host, net, rooms, dist } = {}) {
+  const game = createGameServer({ net, rooms, dist });
   return new Promise((resolve, reject) => {
     game.server.once('error', reject);
     game.server.listen(port, host, () => {
