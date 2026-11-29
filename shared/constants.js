@@ -449,6 +449,26 @@ export const NET = Object.freeze({
   MAX_MESSAGE_BYTES: 4096,
   /** Porta do servidor quando a variável de ambiente PORT não é dada. */
   DEFAULT_PORT: 8787,
+  /** Envio do estado do próprio jogador pelo cliente (vezes por segundo, ROADMAP F3-02). */
+  CLIENT_SEND_RATE: 20,
+  /** Teto de banda da Fase 3 por jogador, somando o que envia e o que recebe (KB/s, ROADMAP F3-09). */
+  BANDWIDTH_BUDGET: 50,
+  /** Folga além dos limites do mapa antes de o servidor ignorar um estado (m). */
+  POS_TOLERANCE: 5,
+  /** Espaço acima da caixa mais alta do mapa que ainda conta como dentro do mapa (m). Pulos e plataformas de salto. */
+  MAP_HEADROOM: 20,
+  /** Folga na velocidade: aceita até este fator vezes MOVE.MAX_SPEED (e MOVE.MAX_FALL_SPEED na vertical). */
+  SPEED_TOLERANCE: 1.1,
+  /** Precisão da posição enviada (partes por metro): 100 = centímetros. */
+  POS_SCALE: 100,
+  /** Precisão da velocidade enviada (partes por m/s): 10 = décimos de m/s. */
+  VEL_SCALE: 10,
+  /** Precisão da mira enviada (partes por radiano): 1000 = milésimos de radiano. */
+  ANGLE_SCALE: 1000,
+  /** Tamanho máximo do código do mapa pedido na entrada da sala (caracteres). */
+  MAP_ID_MAX_LEN: 16,
+  /** Quantos snapshots recebidos o cliente guarda (para o movimento suave da F3-03). */
+  SNAPSHOT_BUFFER: 32,
 });
 
 /** Cena de demonstração da Fase 0 (sai quando o mapa real chegar). */

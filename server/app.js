@@ -103,7 +103,13 @@ export function createGameServer({ net = NET, rooms = createRoomManager({ net })
     for (const id of rooms.sweep()) sockets.get(id)?.terminate();
   }, (net.TIMEOUT * 1000) / 4);
   sweepTimer.unref();
-  server.on('close', () => clearInterval(sweepTimer));
+  // F3-02: estado dos outros jogadores para cada um, NET.TICK_RATE vezes por segundo.
+  const tickTimer = setInterval(() => rooms.tick(Date.now()), 1000 / net.TICK_RATE);
+  tickTimer.unref();
+  server.on('close', () => {
+    clearInterval(sweepTimer);
+    clearInterval(tickTimer);
+  });
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: net.MAX_MESSAGE_BYTES });
 

@@ -5,6 +5,7 @@ import { createRoomManager } from '../server/rooms.js';
 import { NET } from '../shared/constants.js';
 import { MSG, ERR, sanitizeRoomCode, sanitizeName, parseClientMessage, createRoomView, applyServerMessage } from '../shared/net/protocol.js';
 import { resolveOnline, NAME_STORAGE_KEY } from '../src/net/client.js';
+import { DEFAULT_MAP_ID } from '../shared/maps/index.js';
 
 /** Cliente falso: guarda tudo o que o servidor mandou. */
 function fakeClient(rooms) {
@@ -22,7 +23,7 @@ test('entrar: recebe welcome com o próprio id e a lista; os outros recebem play
   const a = fakeClient(rooms);
   const b = fakeClient(rooms);
   rooms.handle(a.id, { t: MSG.JOIN, name: 'Ana' });
-  assert.deepEqual(a.last(), { t: MSG.WELCOME, id: a.id, room: NET.DEFAULT_ROOM, players: [{ id: a.id, name: 'Ana' }] });
+  assert.deepEqual(a.last(), { t: MSG.WELCOME, id: a.id, room: NET.DEFAULT_ROOM, players: [{ id: a.id, name: 'Ana' }], map: DEFAULT_MAP_ID });
 
   rooms.handle(b.id, { t: MSG.JOIN, name: 'Beto' });
   assert.deepEqual(b.last().players.map((p) => p.name), ['Ana', 'Beto']);
