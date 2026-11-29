@@ -91,17 +91,19 @@ Objetivo: correr, pular, deslizar e correr na parede precisa ser gostoso **antes
 
 ## F3: Multiplayer básico
 
-- [ ] **F3-01 Servidor de salas.** Conexão WebSocket, entrar, sair, lista de jogadores.
-- [ ] **F3-02 Sincronização de posição.** Cliente envia estado 20x/s; servidor repassa a todos.
-- [ ] **F3-03 Interpolação.** Outros jogadores desenhados 100 ms no passado, suavemente.
-- [ ] **F3-04 Modelo do jogador remoto.** Corpo, cabeça, cor, nome flutuante.
-- [ ] **F3-05 Tiros e dano pela rede.** Servidor valida limites (dano máximo, cadência, distância) e decide mortes.
-- [ ] **F3-06 Empurrão ao levar dano.**
-- [ ] **F3-07 Placar (Tab) e feed de abates.**
-- [ ] **F3-08 Link de convite.** `?sala=abc123` coloca todos na mesma sala.
-- [ ] **F3-09 Teste de carga.** Script que conecta 8 clientes falsos e mede uso de CPU e banda do servidor.
+**Fichas detalhadas:** [`tarefas/`](tarefas/README.md) (dependências, ordem e paralelismo).
+
+- [ ] **[F3-01](tarefas/F3-01.md)** Servidor de salas. Conexão WebSocket, entrar, sair, lista de jogadores.
+- [ ] **[F3-02](tarefas/F3-02.md)** Sincronização de posição. Cliente envia estado 20x/s; servidor repassa a todos.
+- [ ] **[F3-03](tarefas/F3-03.md)** Interpolação. Outros jogadores desenhados 100 ms no passado, suavemente.
+- [ ] **[F3-04](tarefas/F3-04.md)** Modelo do jogador remoto. Corpo, cabeça, cor, nome flutuante.
+- [ ] **[F3-05](tarefas/F3-05.md)** Tiros e dano pela rede. Servidor valida limites (dano máximo, cadência, distância) e decide mortes.
+- [ ] **[F3-06](tarefas/F3-06.md)** Empurrão ao levar dano. Desligado por padrão até o dono decidir (GDD, seção 11).
+- [ ] **[F3-07](tarefas/F3-07.md)** Placar (Tab) e feed de abates.
+- [ ] **[F3-08](tarefas/F3-08.md)** Link de convite. `?sala=abc123` coloca todos na mesma sala.
+- [ ] **[F3-09](tarefas/F3-09.md)** Teste de carga. Script que conecta 8 clientes falsos e mede uso de CPU e banda do servidor.
   Pronto quando: 8 jogadores simulados por 10 minutos sem erro e com banda < 50 KB/s por jogador.
-- [ ] **F3-10 Hospedagem de teste.** Servidor publicado num serviço na nuvem para jogar com amigos de verdade.
+- [ ] **[F3-10](tarefas/F3-10.md)** Hospedagem de teste. Servidor publicado num serviço na nuvem para jogar com amigos de verdade. A conta e a publicação são do dono; o executor prepara a configuração e o passo a passo.
 
 **Marco F3 🧑 Teste humano #3:** primeira partida real com 2 a 4 amigos.
 
