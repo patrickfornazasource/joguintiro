@@ -37,14 +37,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Instalar Chromium do Playwright
-        run: npx playwright install --with-deps chromium
+      - name: Instalar Chromium e Firefox do Playwright
+        run: npx playwright install --with-deps chromium firefox
       - run: npm run shot
       - run: npm run shot -- --url-params "?mapa=treino" --atirar-todas --out armas.png
       - name: Morrer várias vezes sem acumular nada (bug do FPS ao morrer)
         run: npm run shot -- --url-params "?mapa=treino" --morrer 5 --out mortes.png
       - name: Sem placa de vídeo aparece o aviso, e não tela preta
         run: npm run shot -- --sem-webgl --out sem-webgl.png
+      - name: Modo dev no Firefox (cada arquivo carregado separado, como no npm run dev)
+        run: npm run shot -- --navegador firefox --modo-dev --sem-clique --out firefox-dev.png
+      - name: Modo dev no Chromium
+        run: npm run shot -- --modo-dev --sem-clique --out chromium-dev.png
       - name: Publicar captura
         if: always()
         uses: actions/upload-artifact@v4

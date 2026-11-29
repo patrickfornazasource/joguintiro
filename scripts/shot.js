@@ -5,6 +5,9 @@
 // cada morte (objetos na cena, geometrias, texturas, efeitos, elementos da página), se um programa de
 // desenho novo aparece no meio do jogo, se o jogador não renasce ou se o jogo para de desenhar.
 // Usa ?teste=1 (o jogo expõe window.__teste só com ele).
+// --navegador firefox: usa o Firefox do Playwright ("npx playwright install firefox") em vez do Chromium.
+// --modo-dev: abre o jogo pelo Vite de desenvolvimento (como no npm run dev), com cada arquivo carregado
+// separado, em vez do jogo montado pelo build. Pega arquivo que não carrega só no modo dev.
 // --sem-webgl: abre o navegador sem placa de vídeo (WebGL) e confere que aparece o aviso na tela
 // ("O navegador não deixou o jogo usar a placa de vídeo"), e não uma tela preta.
 // Sempre: falha se o jogo não ficar pronto (window.__READY) ou se o desenho do jogo sair todo preto.
@@ -19,8 +22,8 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, preview } from 'vite';
-import { chromium } from 'playwright';
+import { build, preview, createServer } from 'vite';
+import { chromium, firefox } from 'playwright';
 import { HEALTH } from '../shared/constants.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -32,7 +35,7 @@ const RESPAWN_SETTLE_MS = 700; // depois do tempo de renascer, margem para o jog
 const RESPAWN_SLOW_EXTRA_MS = 5000; // máquina lenta (CI com poucos quadros por segundo): espera a mais até renascer
 
 function parseArgs(argv) {
-  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], fireAll: false, deaths: 0, noWebgl: false };
+  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], fireAll: false, deaths: 0, noWebgl: false, browser: 'chromium', dev: false };
   for (let i = 0; i < argv.length; i++) {
     const [key, inline] = argv[i].split(/=(.*)/s);
     const value = () => (inline !== undefined ? inline : argv[++i]);
@@ -42,6 +45,11 @@ function parseArgs(argv) {
     else if (key === '--tecla') opts.keys.push(value());
     else if (key === '--atirar-todas') opts.fireAll = true;
     else if (key === '--sem-webgl') opts.noWebgl = true;
+    else if (key === '--modo-dev') opts.dev = true;
+    else if (key === '--navegador') {
+      opts.browser = value();
+      if (!['chromium', 'firefox'].includes(opts.browser)) throw new Error('--navegador precisa ser chromium ou firefox');
+    }
     else if (key === '--morrer') {
       opts.deaths = Number(value());
       if (!Number.isInteger(opts.deaths) || opts.deaths < 2) throw new Error('--morrer precisa de um número inteiro a partir de 2');
@@ -69,7 +77,12 @@ function freePort() {
   });
 }
 
-async function launchBrowser(args = []) {
+async function launchBrowser(args = [], engine = 'chromium') {
+  if (engine === 'firefox') {
+    // Sem placa de vídeo no Firefox: desliga o WebGL pelas preferências.
+    const firefoxUserPrefs = args.length ? { 'webgl.disabled': true } : {};
+    return firefox.launch({ headless: true, firefoxUserPrefs });
+  }
   // Primeiro o Chromium do Playwright; se não estiver instalado, Chrome ou Edge do computador.
   const attempts = [{}, { channel: 'chrome' }, { channel: 'msedge' }];
   const failures = [];
@@ -217,19 +230,25 @@ async function main() {
   let browser;
 
   try {
-    console.log('Fazendo o build...');
-    await build({ root: ROOT, logLevel: 'warn' });
-
     const port = await freePort();
-    server = await preview({
-      root: ROOT,
-      logLevel: 'warn',
-      preview: { host: '127.0.0.1', port, strictPort: true, open: false },
-    });
+    if (opts.dev) {
+      // Como no npm run dev: o Vite entrega cada arquivo de src/ e shared/ separado.
+      server = await createServer({ root: ROOT, logLevel: 'warn', server: { host: '127.0.0.1', port, strictPort: true, open: false, hmr: false } });
+      await server.listen();
+    } else {
+      console.log('Fazendo o build...');
+      await build({ root: ROOT, logLevel: 'warn' });
+      server = await preview({
+        root: ROOT,
+        logLevel: 'warn',
+        preview: { host: '127.0.0.1', port, strictPort: true, open: false },
+      });
+    }
     const url = `http://127.0.0.1:${port}/${opts.urlParams}`;
     console.log(`Abrindo ${url}`);
 
-    browser = await launchBrowser(opts.noWebgl ? ['--disable-webgl', '--disable-3d-apis'] : []);
+    browser = await launchBrowser(opts.noWebgl ? ['--disable-webgl', '--disable-3d-apis'] : [], opts.browser);
+    console.log(`Navegador: ${opts.browser}${opts.dev ? ' (modo dev)' : ''}`);
     const page = await browser.newPage({ viewport: VIEWPORT });
     page.on('console', (msg) => {
       // Sem placa de vídeo o erro do WebGL é o esperado; o que importa é o aviso na tela.
