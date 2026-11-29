@@ -96,3 +96,19 @@ export function refillCharge(state, cfg = CHARGE) {
   state.wallJumpBonuses = 0;
   state.sinceSlideBonus = Infinity;
 }
+
+/**
+ * Menor tempo possível para juntar `amount` pontos de Carga partindo de zero (s), F3-05. O servidor
+ * não acompanha a Carga de ninguém até a F8; com isto ele recusa uma Descarga que chegou cedo
+ * demais depois da anterior. Conta com o maior ganho possível: parado + velocidade máxima
+ * (MOVE.MAX_SPEED) + corrida na parede, e desconta os bônus de um voo (pulos na parede no máximo e
+ * um deslize longo). Só lê os números de CHARGE e MOVE: nenhum número novo.
+ * @param {number} amount Carga a juntar (pontos)
+ */
+export function minRechargeTime(amount, cfg = CHARGE, move = MOVE) {
+  const rate = cfg.CHARGE_IDLE_RATE + Math.max(0, move.MAX_SPEED - move.WALK_SPEED) * cfg.CHARGE_PER_SPEED + cfg.CHARGE_WALLRUN_RATE;
+  const bonus = cfg.CHARGE_WALLJUMP_BONUS * cfg.CHARGE_WALLJUMP_BONUS_MAX + cfg.CHARGE_LONG_SLIDE_BONUS;
+  const need = Math.max(0, amount - bonus);
+  if (!(rate > 0)) return need > 0 ? Infinity : 0;
+  return need / rate;
+}
