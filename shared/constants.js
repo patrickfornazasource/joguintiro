@@ -516,6 +516,19 @@ export const NET = Object.freeze({
   CLIENT_CLOCK_SLACK: 0.25,
   /** Precisão da vida e do dano enviados pelo servidor (partes por ponto de vida): 10 = décimos (F3-05). */
   HEALTH_SCALE: 10,
+  /**
+   * Maior atraso de rede que o cliente informa ao servidor para o placar (ms, F3-07). Acima disso o
+   * placar mostra este valor. Limite só contra números absurdos.
+   */
+  PING_REPORT_MAX: 9999,
+});
+
+/** Placar (Tab) e feed de abates (F3-07). Sugestão da ficha. Provisório. */
+export const SCOREBOARD = Object.freeze({
+  /** Linhas do feed de abates na tela ao mesmo tempo (linhas). */
+  KILL_FEED_MAX: 5,
+  /** Tempo de cada linha do feed de abates na tela (s). */
+  KILL_FEED_TIME: 5,
 });
 
 /**

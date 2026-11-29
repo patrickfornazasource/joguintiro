@@ -10,12 +10,15 @@
 // F3-05: manda um pedido por disparo (hit, can, discharge) e quando cai do mapa (fell), com a hora
 // de jogo desde que entrou na sala (soma dos passos fixos); recebe damage, death e respawn numa fila
 // que o main.js lê a cada passo, e a vida do servidor no snapshot.
+// F3-07: guarda o placar do servidor (welcome e scores) em state.scores e manda no ping o atraso de
+// rede medido aqui, para o placar mostrar o mesmo atraso em todas as abas.
 import { NET } from '../../shared/constants.js';
 import { MSG, ERR, createRoomView, applyServerMessage, sanitizeName, encodeHit, encodeCan, encodeDischarge, encodeFell, decodeCombatMessage } from '../../shared/net/protocol.js';
 import { playerBox } from '../../shared/combat/playerBox.js';
 import { validateRoomCode } from '../../shared/net/roomCode.js';
 import { encodeState, decodeSnapshot, createSendClock } from '../../shared/net/snapshot.js';
 import { createStateBuffer, pushState, sampleState, createServerClock } from '../../shared/net/interpolation.js';
+import { decodeScoreRows, cleanPing } from '../../shared/net/scoreboard.js';
 
 export const NAME_STORAGE_KEY = 'luzNegra.nome';
 
@@ -60,6 +63,25 @@ export function joinMessage({ room, name, map, empurrao }) {
   if (map) msg.map = map;
   if (typeof empurrao === 'boolean') msg.empurrao = empurrao;
   return msg;
+}
+
+/**
+ * Mensagem de ping (F3-07): leva o atraso de rede medido (ms) quando já houve uma resposta.
+ * @param {number} rtt tempo de ida e volta medido (s); 0 = ainda não medido
+ */
+export function pingMessage(rtt) {
+  const ms = rtt > 0 ? cleanPing(rtt * 1000) : null;
+  return ms === null ? { t: MSG.PING } : { t: MSG.PING, ms };
+}
+
+/**
+ * Placar guardado pelo cliente depois de uma mensagem do servidor (F3-07): o do welcome ou o de
+ * scores. Mensagem com placar com defeito ou sem placar: o anterior continua.
+ */
+export function nextScores(scores, msg) {
+  if (!msg || (msg.t !== MSG.WELCOME && msg.t !== MSG.SCORES)) return scores;
+  const rows = decodeScoreRows(msg.t === MSG.WELCOME ? msg.scores : msg.s);
+  return rows ?? (msg.t === MSG.WELCOME ? null : scores);
 }
 
 /** Nome do jogador: ?nome= do endereço (e guarda) ou o último guardado no navegador. */
@@ -276,7 +298,7 @@ export function createRemoteInterpolation(net = NET) {
  */
 export function createNetClient({ room, name, map, url, onMap, empurrao } = {}) {
   // F3-05: serverHealth e rejected vêm do snapshot (vida no servidor e pedidos recusados).
-  const state = { status: 'conectando', view: createRoomView(), lastError: null, everConnected: false, sent: 0, received: 0, serverHealth: null, rejected: 0, combatSent: 0 };
+  const state = { status: 'conectando', view: createRoomView(), lastError: null, everConnected: false, sent: 0, received: 0, serverHealth: null, rejected: 0, combatSent: 0, scores: null };
   /** Mensagens de combate recebidas (damage, death, respawn), lidas pelo main.js a cada passo. */
   let combatInbox = [];
   /** Hora de jogo desde que entrou na sala (s): soma dos passos fixos (ct dos pedidos). */
@@ -312,7 +334,7 @@ export function createNetClient({ room, name, map, url, onMap, empurrao } = {}) 
       send(joinMessage({ room, name, map, empurrao }));
       pingTimer = setInterval(() => {
         pingSentAt = localSeconds();
-        send({ t: MSG.PING });
+        send(pingMessage(remote.clock.rtt));
       }, NET.PING_INTERVAL * 1000);
     });
     ws.addEventListener('message', (ev) => {
@@ -343,6 +365,8 @@ export function createNetClient({ room, name, map, url, onMap, empurrao } = {}) 
         return;
       }
       if (msg && msg.t === MSG.WELCOME) gameTime = 0;
+      state.scores = nextScores(state.scores, msg); // F3-07
+      if (msg && msg.t === MSG.SCORES) return;
       if (msg && msg.t === MSG.PONG && pingSentAt !== null) {
         remote.clock.onPong(pingSentAt, localSeconds());
         pingSentAt = null;
@@ -361,6 +385,7 @@ export function createNetClient({ room, name, map, url, onMap, empurrao } = {}) 
       pingSentAt = null;
       combatInbox = [];
       state.serverHealth = null;
+      state.scores = null;
       retry();
     });
     ws.addEventListener('error', () => {}); // o 'close' trata

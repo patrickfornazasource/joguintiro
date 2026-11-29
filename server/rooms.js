@@ -4,6 +4,9 @@
 // Tiros e dano (F3-05): cada sala tem uma partida (server/match.js) que confere os pedidos de
 // combate e decide vida, mortes e renascimento. rooms.js só repassa as mensagens e anda o relógio
 // dela no tick(). A marca de morto no snapshot é a do servidor, não a que o cliente mandou.
+// Placar (F3-07): cada sala tem um placar (shared/net/scoreboard.js) que conta as mortes que a
+// partida decidiu. O placar inteiro vai no welcome e para a sala quando um abate ou morte muda; o
+// atraso de rede (que cada cliente manda no ping) vai junto, no máximo uma vez a cada NET.PING_INTERVAL.
 //
 // Código puro, sem rede: cada cliente é registrado com uma função send(msg) que recebe
 // objetos já prontos. O server/app.js liga isso ao WebSocket; os testes ligam a listas.
@@ -14,6 +17,7 @@ import { isNewer, mapBounds, validateState, encodeEntry, encodeSnapshot } from '
 import { getMap } from '../shared/maps/index.js';
 import { pickColorIndex } from '../shared/net/colors.js';
 import { createMatch } from './match.js';
+import { createScoreboard, encodeScoreRows, encodeScores } from '../shared/net/scoreboard.js';
 
 /** Pedidos de combate que vão para a partida da sala (F3-05). */
 const COMBAT = new Set([MSG.HIT, MSG.CAN, MSG.DISCHARGE, MSG.FELL]);
@@ -31,8 +35,9 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
   /** código -> Map(id -> cliente), na ordem de entrada */
   const rooms = new Map();
   /**
-   * código -> { map, bounds, match }: o mapa da sala é o do primeiro jogador que entra (decisão
-   * provisória da F3-02; a escolha de mapa de verdade é a F7-05). match: a partida (F3-05).
+   * código -> { map, bounds, match, scores, pingDirty, pingSentAt }: o mapa da sala é o do primeiro
+   * jogador que entra (decisão provisória da F3-02; a escolha de mapa de verdade é a F7-05). match: a
+   * partida (F3-05). scores: o placar (F3-07); pingDirty: algum atraso de rede mudou desde o último envio.
    */
   const roomInfo = new Map();
   let nextId = 1;
@@ -47,10 +52,21 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
 
   /** Entrega as mensagens da partida (F3-05): { to: id } para um jogador, { to: null } para a sala. */
   function deliver(room, out) {
+    const info = roomInfo.get(room);
+    let scored = false;
     for (const { to, msg } of out) {
       if (to === null) broadcast(room, msg);
       else rooms.get(room)?.get(to)?.send(msg);
+      // F3-07: o placar conta as mortes que a partida decidiu (D7: queda e própria Lata sem abate).
+      if (msg.t === MSG.DEATH && info?.scores.onDeath(msg)) scored = true;
     }
+    if (scored) sendScores(room, info);
+  }
+
+  /** Placar inteiro para a sala (F3-07). */
+  function sendScores(room, info) {
+    info.pingDirty = false;
+    broadcast(room, encodeScores(info.scores.rows()));
   }
 
   /** Nome único dentro da sala: "Ana", "Ana (2)"... Sem nome: "Jogador N". */
@@ -74,6 +90,7 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
     const members = rooms.get(room);
     members?.delete(client.id);
     roomInfo.get(room)?.match.remove(client.id);
+    roomInfo.get(room)?.scores.remove(client.id); // F3-07: some do placar (os outros tiram pelo playerLeft)
     client.room = null;
     client.lastSeq = null;
     client.entry = null;
@@ -89,7 +106,7 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
   /** Boas-vindas: lista completa, mapa e empurrão ao levar dano da sala (F3-06). */
   function welcome(client, room) {
     const info = roomInfo.get(room);
-    return { t: MSG.WELCOME, id: client.id, room, players: [...rooms.get(room).values()].map(publicPlayer), map: info.map, empurrao: info.match.knockback };
+    return { t: MSG.WELCOME, id: client.id, room, players: [...rooms.get(room).values()].map(publicPlayer), map: info.map, empurrao: info.match.knockback, scores: encodeScoreRows(info.scores.rows()) };
   }
 
   function join(client, msg) {
@@ -117,9 +134,10 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
       // F3-06: quem cria a sala decide o empurrão ao levar dano (?empurrao=1 no endereço). Sem pedido,
       // vale o padrão de shared/constants.js (desligado). Quem entra depois não muda.
       const knockback = typeof msg.empurrao === 'boolean' ? msg.empurrao : undefined;
-      roomInfo.set(room, { map: map.id, bounds: mapBounds(map, net), match: createMatch({ map, net, move, knockback }) });
+      roomInfo.set(room, { map: map.id, bounds: mapBounds(map, net), match: createMatch({ map, net, move, knockback }), scores: createScoreboard(net), pingDirty: false, pingSentAt: -Infinity });
     }
     roomInfo.get(room).match.add(client.id);
+    roomInfo.get(room).scores.add(client.id); // F3-07: começa com zero (os outros põem pelo playerJoined)
     client.send(welcome(client, room));
     broadcast(room, { t: MSG.PLAYER_JOINED, player: publicPlayer(client) }, client.id);
   }
@@ -144,6 +162,11 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
       if (!msg) return false;
       if (msg.t === MSG.PING) {
         client.send({ t: MSG.PONG });
+        // F3-07: atraso de rede medido pelo cliente, para o placar (vai para a sala no tick()).
+        if (client.room && msg.ms !== undefined) {
+          const info = roomInfo.get(client.room);
+          if (info.scores.setPing(client.id, msg.ms)) info.pingDirty = true;
+        }
         return true;
       }
       if (msg.t === MSG.JOIN) {
@@ -198,8 +221,14 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
       let sent = 0;
       for (const [room, members] of rooms) {
         // F3-05: o relógio da partida (latas em voo, regeneração, renascimento) anda junto.
-        const match = roomInfo.get(room).match;
+        const info = roomInfo.get(room);
+        const match = info.match;
         deliver(room, match.advance(now / 1000));
+        // F3-07: atraso de rede novo no placar, no máximo uma vez a cada NET.PING_INTERVAL.
+        if (info.pingDirty && now - info.pingSentAt >= net.PING_INTERVAL * 1000) {
+          info.pingSentAt = now;
+          sendScores(room, info);
+        }
         if (members.size < 2) continue;
         const entries = [...members.values()].filter((c) => c.state);
         // Marca de morto do servidor em cada linha (o cliente não decide quem está morto).
@@ -228,6 +257,11 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
           players: [...members.values()].map((c) => ({ id: c.id, health: Math.round(match.healthOf(c.id) ?? 0), dead: match.isDead(c.id), rejected: match.rejectedOf(c.id) })),
         };
       });
+    },
+
+    /** Placar da sala (F3-07): linhas na ordem, ou [] sem sala. */
+    scores(room) {
+      return roomInfo.get(room)?.scores.rows() ?? [];
     },
 
     /** Mapa da sala (id) ou null. */

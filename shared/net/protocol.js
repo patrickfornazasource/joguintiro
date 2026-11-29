@@ -11,7 +11,8 @@
 //   servidor -> cliente  left          { t, room }                   saiu
 //   servidor -> outros   playerLeft    { t, id }                     alguém saiu, caiu ou sumiu
 //   servidor -> cliente  error         { t, code, room? }            pedido recusado (ex.: sala cheia)
-//   cliente -> servidor  ping / servidor -> cliente  pong            "continuo aqui" (desde a F0-02)
+//   cliente -> servidor  ping { t, ms? } / servidor -> cliente  pong  "continuo aqui" (desde a F0-02);
+//                                      ms: atraso de rede medido pelo cliente, para o placar (F3-07)
 //   cliente -> servidor  state         { t, s, p, v, a, w, f }       estado do próprio jogador (F3-02)
 //   servidor -> cliente  snapshot      { t, st, ps }                 estado dos outros da sala (F3-02)
 //   F3-05 (tiros e dano pela rede; posições em NET.POS_SCALE, ângulos em NET.ANGLE_SCALE,
@@ -24,6 +25,8 @@
 //                                   { t, r: 'a', to, a, w, p, k, pt }            seu acerto valeu
 //   servidor -> sala     death      { t, id, by, w, hs }           alguém morreu
 //   servidor -> sala     respawn    { t, id, p, y }                alguém renasceu
+//   F3-07 (placar): welcome também traz scores: [[id, abates, mortes, atraso ms ou null], ...]
+//   servidor -> sala     scores     { t, s }                       placar inteiro, quando muda
 //   Arma em w: posição em COMBAT_WEAPONS (0 Rifle, 1 Spray, 2 Lata, 3 Sniper, 4 Descarga); null = queda.
 // O formato de state e snapshot está em shared/net/snapshot.js.
 import { NET, WEAPONS } from '../constants.js';
@@ -52,6 +55,7 @@ export const MSG = Object.freeze({
   DAMAGE: 'damage',
   DEATH: 'death',
   RESPAWN: 'respawn',
+  SCORES: 'scores',
 });
 
 /** Armas nas mensagens de combate (F3-05): as 4 vagas (WEAPON_SLOTS) e a Descarga. Ordem, não balanceamento. */
@@ -107,8 +111,12 @@ export function sanitizeName(raw, net = NET) {
 export function parseClientMessage(msg, net = NET) {
   if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return null;
   switch (msg.t) {
-    case MSG.PING:
-      return { t: MSG.PING };
+    case MSG.PING: {
+      // F3-07: atraso de rede medido pelo cliente (ms, inteiro). Valor estranho: só o ping vale.
+      const ping = { t: MSG.PING };
+      if (Number.isSafeInteger(msg.ms) && msg.ms >= 0) ping.ms = Math.min(msg.ms, net.PING_REPORT_MAX);
+      return ping;
+    }
     case MSG.LEAVE:
       return { t: MSG.LEAVE };
     case MSG.JOIN: {
