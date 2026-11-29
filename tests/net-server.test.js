@@ -114,7 +114,7 @@ test('dois jogadores entram, um sai, outro cai: todos veem a lista certa', async
   assert.ok(!(await getJson('/salas')).rooms.some((r) => r.room === 'teste1'));
 });
 
-test(`sala cheia: o jogador ${NET.MAX_PLAYERS_PER_ROOM + 1} recebe room_full`, async () => {
+test(`sala cheia: o jogador ${NET.MAX_PLAYERS_PER_ROOM + 1} recebe "sala cheia"`, async () => {
   const clients = Array.from({ length: NET.MAX_PLAYERS_PER_ROOM + 1 }, () => connect());
   await Promise.all(clients.map((c) => c.opened));
   for (const c of clients.slice(0, -1)) {
