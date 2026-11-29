@@ -469,6 +469,18 @@ export const NET = Object.freeze({
   MAP_ID_MAX_LEN: 16,
   /** Quantos snapshots recebidos o cliente guarda (para o movimento suave da F3-03). */
   SNAPSHOT_BUFFER: 32,
+  /** Atraso do desenho dos outros jogadores: desenhados este tempo no passado, entre dois estados (s, ROADMAP F3-03). */
+  INTERP_DELAY: 0.1,
+  /** Tempo máximo andando pela última velocidade quando faltam estados novos; depois para (s, F3-03). */
+  EXTRAPOLATE_MAX: 0.25,
+  /** Distância entre dois estados seguidos que conta como teleporte: o desenho pula sem deslizar (m, F3-03). */
+  SNAP_DISTANCE: 8,
+  /** Estados mais velhos que isto (antes do mais novo) saem da fila de cada jogador (s, F3-03). */
+  INTERP_BUFFER_TIME: 1,
+  /** Parte do caminho que a estimativa do relógio do servidor anda a cada amostra (0 a 1, F3-03). Menor = mais suave. */
+  CLOCK_SMOOTHING: 0.1,
+  /** Diferença no relógio do servidor que troca a estimativa de uma vez em vez de suavizar (s, F3-03). */
+  CLOCK_RESYNC: 1,
 });
 
 /** Cena de demonstração da Fase 0 (sai quando o mapa real chegar). */

@@ -4,12 +4,15 @@
 // Manda ping a cada NET.PING_INTERVAL para o servidor saber que continua aqui. Se o servidor
 // cair, o jogo segue sozinho e tenta de novo a cada NET.RECONNECT_DELAY.
 // F3-02: manda o estado do próprio jogador NET.CLIENT_SEND_RATE vezes por segundo (chamado no
-// laço de passo fixo, ver step()) e guarda os snapshots com os outros jogadores (para a F3-03).
+// laço de passo fixo, ver step()) e guarda os snapshots com os outros jogadores.
+// F3-03: cada snapshot vai para a fila de cada outro jogador (shared/net/interpolation.js) e
+// acerta o relógio do servidor; others() devolve os outros NET.INTERP_DELAY no passado, lisos.
 // Tiros pela rede chegam nas próximas tarefas.
 import { NET } from '../../shared/constants.js';
 import { MSG, ERR, createRoomView, applyServerMessage, sanitizeName } from '../../shared/net/protocol.js';
 import { validateRoomCode } from '../../shared/net/roomCode.js';
 import { encodeState, decodeSnapshot, createSendClock } from '../../shared/net/snapshot.js';
+import { createStateBuffer, pushState, sampleState, createServerClock } from '../../shared/net/interpolation.js';
 
 export const NAME_STORAGE_KEY = 'luzNegra.nome';
 
@@ -84,6 +87,51 @@ export function createSnapshotBuffer(size = NET.SNAPSHOT_BUFFER) {
 }
 
 /**
+ * Movimento suave dos outros jogadores (F3-03): uma fila de estados por jogador e o relógio do
+ * servidor. Sem navegador: as horas locais (s) vêm de fora, para os testes controlarem.
+ */
+export function createRemoteInterpolation(net = NET) {
+  const clock = createServerClock(net);
+  /** id -> fila de estados */
+  const buffers = new Map();
+  /** ids do último snapshot (quem não veio saiu da sala ou ainda não mandou estado) */
+  let present = [];
+  return {
+    clock,
+    /** Snapshot já lido (decodeSnapshot) chegou na hora local `local` (s). */
+    onSnapshot(snap, local) {
+      if (!snap) return;
+      const time = snap.time / 1000; // ms -> s
+      clock.onSnapshot(time, local);
+      present = snap.players.map((p) => p.id);
+      for (const p of snap.players) {
+        let buffer = buffers.get(p.id);
+        if (!buffer) buffers.set(p.id, (buffer = createStateBuffer()));
+        const { id, ...state } = p;
+        pushState(buffer, time, state, net);
+      }
+      for (const id of buffers.keys()) if (!present.includes(id)) buffers.delete(id);
+    },
+    /** Outros jogadores na hora de desenho (servidor agora menos NET.INTERP_DELAY). */
+    sample(local) {
+      const time = clock.renderTime(local);
+      if (time === null) return [];
+      const out = [];
+      for (const id of present) {
+        const s = sampleState(buffers.get(id), time, net);
+        if (s) out.push({ id, ...s });
+      }
+      return out;
+    },
+    clear() {
+      buffers.clear();
+      present = [];
+      clock.reset();
+    },
+  };
+}
+
+/**
  * @param {{ room: string, name: string, map?: string, url?: string, onMap?: (mapId: string) => void }} opts
  *   map: mapa desta aba (o primeiro a entrar escolhe o da sala). onMap: chamado quando a sala usa
  *   outro mapa (o jogo recarrega com o mapa certo).
@@ -92,6 +140,9 @@ export function createNetClient({ room, name, map, url, onMap } = {}) {
   const state = { status: 'conectando', view: createRoomView(), lastError: null, everConnected: false, sent: 0, received: 0 };
   const snapshots = createSnapshotBuffer();
   const sendClock = createSendClock(NET.CLIENT_SEND_RATE);
+  const remote = createRemoteInterpolation(NET);
+  const localSeconds = () => performance.now() / 1000;
+  let pingSentAt = null; // hora local do último ping sem resposta (s)
   let seq = 0;
   let ws = null;
   let stopped = false;
@@ -116,7 +167,10 @@ export function createNetClient({ room, name, map, url, onMap } = {}) {
       state.everConnected = true;
       state.lastError = null;
       send(map ? { t: MSG.JOIN, room, name, map } : { t: MSG.JOIN, room, name });
-      pingTimer = setInterval(() => send({ t: MSG.PING }), NET.PING_INTERVAL * 1000);
+      pingTimer = setInterval(() => {
+        pingSentAt = localSeconds();
+        send({ t: MSG.PING });
+      }, NET.PING_INTERVAL * 1000);
     });
     ws.addEventListener('message', (ev) => {
       let msg;
@@ -127,8 +181,16 @@ export function createNetClient({ room, name, map, url, onMap } = {}) {
       }
       if (msg && msg.t === MSG.ERROR) state.lastError = msg.code;
       if (msg && msg.t === MSG.SNAPSHOT) {
-        if (snapshots.push(decodeSnapshot(msg), performance.now())) state.received++;
+        const snap = decodeSnapshot(msg);
+        if (snapshots.push(snap, performance.now())) {
+          state.received++;
+          remote.onSnapshot(snap, localSeconds());
+        }
         return;
+      }
+      if (msg && msg.t === MSG.PONG && pingSentAt !== null) {
+        remote.clock.onPong(pingSentAt, localSeconds());
+        pingSentAt = null;
       }
       state.view = applyServerMessage(state.view, msg);
       if (msg && msg.t === MSG.WELCOME && map && state.view.map && state.view.map !== map) onMap?.(state.view.map);
@@ -139,6 +201,8 @@ export function createNetClient({ room, name, map, url, onMap } = {}) {
       state.lastError = null;
       state.view = createRoomView();
       snapshots.clear();
+      remote.clear();
+      pingSentAt = null;
       retry();
     });
     ws.addEventListener('error', () => {}); // o 'close' trata
@@ -171,10 +235,15 @@ export function createNetClient({ room, name, map, url, onMap } = {}) {
       state.sent++;
       return true;
     },
-    /** Outros jogadores no último snapshot (lista vazia sem snapshot). */
+    /**
+     * Outros jogadores para desenhar agora (F3-03): NET.INTERP_DELAY no passado, misturando os
+     * estados recebidos (lista vazia sem snapshot).
+     */
     others() {
-      return snapshots.latest?.players ?? [];
+      return remote.sample(localSeconds());
     },
+    /** Relógio do servidor (F3-03), para o painel de depuração. */
+    clock: remote.clock,
     /** Textos curtos para o painel de depuração. */
     describe() {
       const v = state.view;

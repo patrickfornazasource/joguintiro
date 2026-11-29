@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PHYSICS, PLAYER, DEMO, VIEW, MOVE, CHARGE, WEAPONS, TARGETS, HEALTH } from '../shared/constants.js';
+import { PHYSICS, PLAYER, DEMO, VIEW, MOVE, CHARGE, WEAPONS, TARGETS, HEALTH, NET } from '../shared/constants.js';
 import { rifleDamage, WEAPON_NAMES } from '../shared/combat/weapons.js';
 import { createTracers } from './world/tracers.js';
 import { applyDamage } from '../shared/combat/health.js';
@@ -305,7 +305,7 @@ const loop = createLoop({
     targetMeshes.update(frameDt);
     projectileMeshes.sync(me.projectiles);
     projectileMeshes.update(frameDt);
-    remotePlayers?.sync(netClient.others()); // F3-02: caixa na última posição de cada outro jogador
+    remotePlayers?.sync(netClient.others()); // F3-03: caixa de cada outro jogador 100 ms no passado, lisa (F3-02: caixa)
     if (circuit) {
       circuit.update(me.player.pos, now / 1000);
       timerDisplay.show(circuit);
@@ -334,6 +334,8 @@ const loop = createLoop({
       const snap = netClient.snapshots.latest;
       debug.set('rede (F3-02)', `${netClient.state.sent} estados enviados, ${netClient.state.received} snapshots recebidos`);
       debug.set('outros jogadores', snap ? `${snap.players.length}, último há ${Math.round(now - snap.receivedAt)} ms` : '-');
+      const clock = netClient.clock;
+      debug.set('relógio (F3-03)', clock.synced ? `ping ${Math.round(clock.rtt * 1000)} ms, desenho ${Math.round(NET.INTERP_DELAY * 1000)} ms atrás` : '-');
     }
     debug.set('posição', p.pos);
     debug.set('velocidade (m/s)', Math.hypot(p.vel.x, p.vel.z));
