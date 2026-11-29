@@ -356,6 +356,16 @@ export const WEAPONS = Object.freeze({
   SNIPER_RANGE: 300,
   /** Sniper: coice, empurrão para trás só na horizontal (m/s). Sugestão da ficha. Provisório. */
   SNIPER_RECOIL: 3,
+  /**
+   * Empurrão ao levar dano (F3-06): 1 = ligado, 0 = desligado. Desligado por padrão (GDD, decisão de
+   * 28/11: o dono decide depois de testar). Liga no painel F4 (jogo sozinho) ou com ?empurrao=1 no
+   * endereço de quem cria a sala (sala online). Não vale para a Lata, que já empurra pela explosão.
+   */
+  DAMAGE_KNOCKBACK_ENABLED: 0,
+  /** Empurrão ao levar dano: força por ponto de dano (m/s por ponto), na direção do tiro. Sugestão da ficha. Provisório. */
+  DAMAGE_KNOCKBACK_PER_POINT: 0.08,
+  /** Empurrão ao levar dano: máximo de um tiro (m/s; um disparo do Spray conta como um tiro). Sugestão da ficha. Provisório. */
+  DAMAGE_KNOCKBACK_MAX: 8,
 });
 
 /** Alvos de treino (F2-05): bonecos offline que andam e pulam. Valores provisórios (sugestões da ficha). */

@@ -2,8 +2,9 @@
 //
 // Mensagens (JSON curto, o campo "t" é o tipo):
 //   servidor -> cliente  hello         { t, v, id }                  ao conectar
-//   cliente -> servidor  join          { t, room?, name?, map? }     entrar numa sala (map: F3-02)
-//   servidor -> cliente  welcome       { t, id, room, players, map } entrou; lista completa e mapa da sala
+//   cliente -> servidor  join          { t, room?, name?, map?, empurrao? }  entrar numa sala (map: F3-02;
+//                                      empurrao: F3-06, empurrão ao levar dano, só quem cria a sala decide)
+//   servidor -> cliente  welcome       { t, id, room, players, map, empurrao } entrou; lista, mapa e empurrão da sala
 //   servidor -> outros   playerJoined  { t, player: { id, name, color } }  alguém entrou
 //     (players do welcome também trazem color: posição em PLAYER_COLORS, F3-04)
 //   cliente -> servidor  leave         { t }                         sair da sala
@@ -131,6 +132,8 @@ export function parseClientMessage(msg, net = NET) {
       };
       const map = sanitizeMapId(msg.map, net); // F3-02: só vai junto quando o cliente pediu um mapa
       if (map) join.map = map;
+      // F3-06: empurrão ao levar dano pedido por quem entra (vale só para quem cria a sala). Outro tipo: ignorado.
+      if (typeof msg.empurrao === 'boolean') join.empurrao = msg.empurrao;
       return join;
     }
     case MSG.STATE: {
@@ -346,7 +349,7 @@ function rosterEntry(p) {
 
 /** Estado da sala visto pelo cliente. */
 export function createRoomView() {
-  return { room: null, selfId: null, map: null, players: [] };
+  return { room: null, selfId: null, map: null, empurrao: null, players: [] };
 }
 
 /**
@@ -358,7 +361,7 @@ export function applyServerMessage(view, msg) {
   switch (msg.t) {
     case MSG.WELCOME:
       if (!Array.isArray(msg.players)) return view;
-      return { room: msg.room, selfId: msg.id, map: typeof msg.map === 'string' ? msg.map : null, players: msg.players.map(rosterEntry) };
+      return { room: msg.room, selfId: msg.id, map: typeof msg.map === 'string' ? msg.map : null, empurrao: typeof msg.empurrao === 'boolean' ? msg.empurrao : null, players: msg.players.map(rosterEntry) };
     case MSG.PLAYER_JOINED:
       if (!view.room || !msg.player || view.players.some((p) => p.id === msg.player.id)) return view;
       return { ...view, players: [...view.players, rosterEntry(msg.player)] };

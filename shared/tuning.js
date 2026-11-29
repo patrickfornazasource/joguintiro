@@ -9,6 +9,8 @@ import { MOVE, CHARGE, WEAPONS, TARGETS, HEALTH, TUNING } from './constants.js';
 const NUM = 'número';
 const INT = 'inteiro';
 const FRAC = 'fração';
+/** Chave de ligar e desligar (F3-06): 0 = desligado, 1 = ligado. O painel mostra uma caixa de marcar. */
+export const BOOL = 'ligado/desligado';
 
 /**
  * Grupos do painel, na ordem em que aparecem. Cada item: [chave em MOVE, nome, unidade, tipo].
@@ -212,6 +214,14 @@ export const WEAPON_TUNING_GROUPS = Object.freeze([
       ['WEAPON_SWITCH_TIME', 'Troca de arma: tempo sem atirar', 's', NUM],
     ],
   },
+  {
+    name: 'Empurrão ao levar dano',
+    items: [
+      ['DAMAGE_KNOCKBACK_ENABLED', 'Empurrão ao levar dano (no jogo sozinho empurra os alvos de treino)', 'marcado = ligado', BOOL],
+      ['DAMAGE_KNOCKBACK_PER_POINT', 'Empurrão ao levar dano: força por ponto de dano', 'm/s por ponto', NUM],
+      ['DAMAGE_KNOCKBACK_MAX', 'Empurrão ao levar dano: força máxima de um tiro', 'm/s', NUM],
+    ],
+  },
 ]);
 
 /** Grupo dos alvos de treino (F2-05). Toda chave de TARGETS aparece aqui (um teste confere). */
@@ -273,7 +283,7 @@ export function tuningItem(key) {
 
 /** Passo do controle: inteiros de 1 em 1; os outros com 3 algarismos de precisão. */
 function stepFor(value, kind) {
-  if (kind === INT) return 1;
+  if (kind === INT || kind === BOOL) return 1;
   return 10 ** (Math.floor(Math.log10(Math.abs(value))) - 2);
 }
 
@@ -292,6 +302,10 @@ export function tuningRange(key, base = MOVE) {
     max = Math.round(max);
   }
   if (kind === FRAC) max = Math.min(max, 1);
+  if (kind === BOOL) {
+    min = 0;
+    max = 1;
+  }
   return { min, max, step: stepFor(def, kind), base: def };
 }
 
@@ -314,10 +328,26 @@ export function sanitizeMove(values, base = MOVE) {
     const raw = values?.[key];
     let v = typeof raw === 'number' && Number.isFinite(raw) ? raw : base[key];
     v = Math.min(max, Math.max(min, v));
-    if (BY_KEY.get(key)?.kind === INT) v = Math.round(v);
+    const kind = BY_KEY.get(key)?.kind;
+    if (kind === INT || kind === BOOL) v = Math.round(v);
     out[key] = v;
   }
   return out;
+}
+
+/**
+ * Ponte da caixa de marcar do painel (F3-06): lê e grava `obj[key]` (0 ou 1) como verdadeiro ou
+ * falso. Marcar grava 1; desmarcar grava 0.
+ */
+export function onOffProxy(obj, key) {
+  return {
+    get [key]() {
+      return obj[key] >= 0.5;
+    },
+    set [key](on) {
+      obj[key] = on ? 1 : 0;
+    },
+  };
 }
 
 /** Valores diferentes do padrão: { CHAVE: valor }. */

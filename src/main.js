@@ -22,7 +22,7 @@ import { createSigns, createFloorMarks } from './world/signs.js';
 import { createCircuitTimer, createTimerDisplay } from './ui/timer.js';
 import { isTuningEnabled, loadTuning, createTuningPanel } from './ui/tuning.js';
 import { createSounds } from './audio/sounds.js';
-import { createNetClient, resolveOnline, resolveName, roomStatus, remoteTargets, scrubRemoteHits, applyServerCombat } from './net/client.js';
+import { createNetClient, resolveOnline, resolveName, resolveKnockback, knockbackLabel, roomStatus, remoteTargets, scrubRemoteHits, applyServerCombat } from './net/client.js';
 import { generateRoomCode, roomUrl, inviteUrl } from '../shared/net/roomCode.js';
 import { playerState } from '../shared/net/snapshot.js';
 import { createRemotePlayers, ghostPlayers } from './world/remotePlayers.js';
@@ -106,7 +106,8 @@ let netClient = null;
 let remotePlayers = null; // F3-02/F3-04: bonecos dos outros jogadores (criados ao entrar na primeira sala)
 function joinRoom(room) {
   netClient?.close();
-  netClient = createNetClient({ room, name: resolveName(window.location.search, storage), map: map.id, onMap: switchToRoomMap });
+  // F3-06: ?empurrao=1 no endereço de quem cria a sala liga o empurrão ao levar dano para a sala toda.
+  netClient = createNetClient({ room, name: resolveName(window.location.search, storage), map: map.id, onMap: switchToRoomMap, empurrao: resolveKnockback(window.location.search) });
   remotePlayers ??= createRemotePlayers(scene);
   if (import.meta.env.DEV) window.__net = netClient;
 }
@@ -372,6 +373,7 @@ const loop = createLoop({
       const st = netClient.state;
       debug.set('vida no servidor (F3-05)', st.serverHealth === null ? '-' : `${Math.ceil(st.serverHealth)} de ${PLAYER.MAX_HEALTH}`);
       debug.set('pedidos de combate (F3-05)', `${st.combatSent} enviados, ${st.rejected} recusados pelo servidor`);
+      debug.set('empurrão ao levar dano (F3-06)', knockbackLabel(st.view.empurrao));
       debug.set('último dano recebido', lastDamageTaken ? `${lastDamageTaken.amount.toFixed(1)} de ${lastDamageTaken.by ?? 'queda'} (${lastDamageTaken.weapon ?? 'queda'})` : '-');
     }
     debug.set('posição', p.pos);

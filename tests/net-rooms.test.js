@@ -23,7 +23,7 @@ test('entrar: recebe welcome com o próprio id e a lista; os outros recebem play
   const a = fakeClient(rooms);
   const b = fakeClient(rooms);
   rooms.handle(a.id, { t: MSG.JOIN, name: 'Ana' });
-  assert.deepEqual(a.last(), { t: MSG.WELCOME, id: a.id, room: NET.DEFAULT_ROOM, players: [{ id: a.id, name: 'Ana', color: 0 }], map: DEFAULT_MAP_ID });
+  assert.deepEqual(a.last(), { t: MSG.WELCOME, id: a.id, room: NET.DEFAULT_ROOM, players: [{ id: a.id, name: 'Ana', color: 0 }], map: DEFAULT_MAP_ID, empurrao: false });
 
   rooms.handle(b.id, { t: MSG.JOIN, name: 'Beto' });
   assert.deepEqual(b.last().players.map((p) => p.name), ['Ana', 'Beto']);
