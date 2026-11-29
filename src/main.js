@@ -27,6 +27,9 @@ import { generateRoomCode, roomUrl, inviteUrl } from '../shared/net/roomCode.js'
 import { playerState } from '../shared/net/snapshot.js';
 import { createRemotePlayers, ghostPlayers } from './world/remotePlayers.js';
 import { watchStartupErrors } from './ui/startupError.js';
+import { createScoreboardPanel, exampleScoreboard } from './ui/scoreboard.js';
+import { createKillFeed } from './ui/killFeed.js';
+import { scoreboardView } from '../shared/net/scoreboard.js';
 
 // Erro antes do primeiro quadro (ex.: o navegador não deixa usar a placa de vídeo): mostra um aviso
 // na tela em vez de deixar tudo preto.
@@ -168,6 +171,27 @@ const startScreen = createStartScreen({
 const hud = createHud();
 const combatHud = createCombatHud(); // F2-04: Carga em tiros, vida, dano do próximo tiro, marcador de acerto
 const damageNumbers = createDamageNumberLayer(); // número de dano flutuante perto do alvo atingido
+// F3-07: placar (segurar Tab) e feed de abates. Com ?fantasma=1 (sem sala), um placar e um feed de
+// exemplo para a captura de tela; o feed de exemplo fica parado na tela.
+const scoreboardPanel = createScoreboardPanel();
+const killFeed = createKillFeed();
+const example = ghosts ? exampleScoreboard(ghosts.roster) : null;
+if (example) for (const d of example.deaths) killFeed.add(d, example.roster);
+function updateScoreboard() {
+  if (!input.isDown('scoreboard')) {
+    scoreboardPanel.hide();
+    return;
+  }
+  if (netClient) {
+    const v = netClient.state.view;
+    const rows = scoreboardView(v.players, netClient.state.scores, v.selfId);
+    scoreboardPanel.show(rows, { title: `PLACAR, sala ${netClient.room}`, note: netClient.inRoom ? '' : 'sem conexão com o servidor' });
+  } else if (example) {
+    scoreboardPanel.show(scoreboardView(example.roster, example.scores, example.selfId), { title: 'PLACAR (EXEMPLO)', note: 'exemplo para a captura de tela, sem servidor' });
+  } else {
+    scoreboardPanel.show([], { note: 'jogo sozinho: o placar conta na sala online (botão Criar sala)' });
+  }
+}
 // Ponto do mundo para pixels da tela (null atrás da câmera), sem criar objetos a cada quadro.
 const projected = new THREE.Vector3();
 const screenPoint = { x: 0, y: 0 };
@@ -284,7 +308,10 @@ const loop = createLoop({
       // Pedidos de tiro, Lata, Descarga e queda para o servidor; os acertos daqui só acendem o HUD
       // quando o servidor confirmar (as confirmações entram no lugar deles).
       netClient.sendCombat(events);
-      const server = applyServerCombat(netClient.drainCombat(), me, netClient.selfId);
+      const combatMsgs = netClient.drainCombat();
+      const server = applyServerCombat(combatMsgs, me, netClient.selfId);
+      // F3-07: cada morte da sala vai para o feed de abates, com os nomes e cores da lista da sala.
+      for (const c of combatMsgs) if (c.type === 'death') killFeed.add(c, netClient.state.view.players);
       if (server.lastDamage) lastDamageTaken = server.lastDamage;
       serverHits = server.hits;
       events = scrubRemoteHits(events);
@@ -333,6 +360,8 @@ const loop = createLoop({
     combatHud.update({ charge: me.charge.value, speed: me.speed, health: me.player.health, weaponId: me.weapon?.id, switching: (me.weapon?.switchTimer ?? 0) > 1e-9, dt: frameDt, weaponsCfg: me.weaponsCfg, move: me.move, dead: me.dead, respawnIn: me.respawnIn });
     camera.updateMatrixWorld();
     damageNumbers.update(frameDt, projectToScreen); // depois da câmera deste quadro
+    if (!example) killFeed.update(frameDt); // F3-07: as linhas velhas do feed somem
+    updateScoreboard(); // F3-07: placar enquanto Tab está apertado
     tracers.update(frameDt);
     targetMeshes.update(frameDt);
     projectileMeshes.sync(me.projectiles);

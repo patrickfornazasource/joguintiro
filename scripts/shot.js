@@ -16,6 +16,9 @@
 // Por padrão, clica no jogo antes da foto (como uma pessoa: a tela "Clique para jogar" some).
 // Com --sem-clique, fotografa a tela inicial. --tecla aperta uma tecla antes da foto (pode repetir),
 // ex.: --tecla F4 abre o painel de ajuste (com ?ajuste=1).
+// --segurar TECLA: segura a tecla apertada durante a foto (pode repetir), ex.: --segurar Tab mostra o
+// placar (F3-07; com ?fantasma=1, um placar de exemplo sem servidor).
+// --conferir-texto TEXTO: falha se este texto não estiver visível na tela na hora da foto (pode repetir).
 // 1. Faz o build. 2. Sobe o vite preview numa porta livre.
 // 3. Abre a página em 1280x720 e espera window.__READY === true (até 10 s).
 // 4. Salva a imagem em artifacts/ e encerra tudo.
@@ -38,7 +41,7 @@ const RESPAWN_SETTLE_MS = 700; // depois do tempo de renascer, margem para o jog
 const RESPAWN_SLOW_EXTRA_MS = 5000; // máquina lenta (CI com poucos quadros por segundo): espera a mais até renascer
 
 function parseArgs(argv) {
-  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], fireAll: false, deaths: 0, noWebgl: false, browser: 'chromium', dev: false, block: '' };
+  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], hold: [], texts: [], fireAll: false, deaths: 0, noWebgl: false, browser: 'chromium', dev: false, block: '' };
   for (let i = 0; i < argv.length; i++) {
     const [key, inline] = argv[i].split(/=(.*)/s);
     const value = () => (inline !== undefined ? inline : argv[++i]);
@@ -46,6 +49,8 @@ function parseArgs(argv) {
     else if (key === '--out') opts.out = value() ?? opts.out;
     else if (key === '--sem-clique') opts.click = false;
     else if (key === '--tecla') opts.keys.push(value());
+    else if (key === '--segurar') opts.hold.push(value());
+    else if (key === '--conferir-texto') opts.texts.push(value());
     else if (key === '--atirar-todas') opts.fireAll = true;
     else if (key === '--sem-webgl') opts.noWebgl = true;
     else if (key === '--modo-dev') opts.dev = true;
@@ -242,9 +247,15 @@ async function playAndShoot(page, opts, errors) {
     if (before !== null && !(after > before)) errors.push('o jogo parou de desenhar depois dos tiros');
   }
   if (opts.deaths) errors.push(...(await dieRepeatedly(page, opts.deaths)));
+  for (const k of opts.hold) await page.keyboard.down(k);
+  if (opts.hold.length) await page.waitForTimeout(CLICK_SETTLE_MS);
+  for (const t of opts.texts) {
+    if (!(await page.getByText(t, { exact: false }).first().isVisible().catch(() => false))) errors.push(`o texto "${t}" não apareceu na tela`);
+  }
   fs.mkdirSync(path.dirname(opts.out), { recursive: true });
   await page.screenshot({ path: opts.out });
   console.log(`Captura salva em ${path.relative(ROOT, opts.out)}`);
+  for (const k of opts.hold) await page.keyboard.up(k);
 }
 
 async function main() {
