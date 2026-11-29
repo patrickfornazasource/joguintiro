@@ -32,16 +32,27 @@ export function randomPoint(area, rng) {
 }
 
 /**
- * Quantos alvos criar: ?alvos=N no endereço (de 0 a TARGET_MAX_COUNT); sem ele, TARGET_TRAINING_COUNT
- * nos mapas cuja área de alvos tem `byDefault` (o treino) e nenhum nos outros (o Sandbox).
- * Mapa sem área de alvos: nenhum.
+ * Áreas de alvos do mapa: `map.targetAreas` (várias: chão e plataformas em alturas diferentes) ou
+ * `map.targetArea` (uma só). Cada área: { minX, maxX, minZ, maxZ, y?, jump?, byDefault? }.
+ * `jump: false` = o alvo dessa área não pula (plataformas pequenas e altas).
+ */
+export function targetAreas(map) {
+  if (Array.isArray(map.targetAreas)) return map.targetAreas;
+  return map.targetArea ? [map.targetArea] : [];
+}
+
+/**
+ * Quantos alvos criar: ?alvos=N no endereço (de 0 a TARGET_MAX_COUNT); sem ele, nos mapas com uma
+ * área de alvos `byDefault` (o treino), TARGET_TRAINING_COUNT ou um por área (o que for maior), e
+ * nenhum nos outros (o Sandbox). Mapa sem área de alvos: nenhum.
  */
 export function resolveTargetCount(search, map, cfg = TARGETS) {
-  if (!map.targetArea) return 0;
+  const areas = targetAreas(map);
+  if (!areas.length) return 0;
   const raw = new URLSearchParams(search).get('alvos');
   const n = raw === null || raw.trim() === '' ? NaN : Number(raw);
   if (Number.isFinite(n)) return Math.max(0, Math.min(cfg.TARGET_MAX_COUNT, Math.floor(n)));
-  return map.targetArea.byDefault ? cfg.TARGET_TRAINING_COUNT : 0;
+  return areas.some((a) => a.byDefault) ? Math.max(cfg.TARGET_TRAINING_COUNT, areas.length) : 0;
 }
 
 /**
@@ -65,10 +76,14 @@ export function createTarget({ area, seed = 1, cfg = TARGETS, move = MOVE }) {
   return t;
 }
 
-/** Os alvos de um mapa (semente `seed`, `seed + 1`, ...). Sem área de alvos: nenhum. */
+/**
+ * Os alvos de um mapa (semente `seed`, `seed + 1`, ...), repartidos pelas áreas em rodízio
+ * (alvo 0 na área 0, alvo 1 na área 1, ...). Sem área de alvos: nenhum.
+ */
 export function createTargets(map, count, { seed = 1, cfg = TARGETS, move = MOVE } = {}) {
-  if (!map.targetArea) return [];
-  return Array.from({ length: count }, (_, i) => createTarget({ area: map.targetArea, seed: seed + i, cfg, move }));
+  const areas = targetAreas(map);
+  if (!areas.length) return [];
+  return Array.from({ length: count }, (_, i) => createTarget({ area: areas[i % areas.length], seed: seed + i, cfg, move }));
 }
 
 /**
@@ -115,7 +130,7 @@ export function stepTarget(t, map, dt, cfg = TARGETS, move = MOVE) {
   if (b.bhop > 0) {
     b.bhop = Math.max(0, b.bhop - dt);
     jump = true;
-  } else if (t.onGround) {
+  } else if (t.onGround && b.area.jump !== false) {
     if (b.rng() < cfg.TARGET_BHOP_CHANCE * dt) {
       b.bhop = cfg.TARGET_BHOP_TIME;
       jump = true;
@@ -129,6 +144,8 @@ export function stepTarget(t, map, dt, cfg = TARGETS, move = MOVE) {
   const yaw = Math.atan2(-(b.goal.x - t.pos.x), -(b.goal.z - t.pos.z));
   stepPlayer(t, { ...emptyInput(), moveZ: 1, yaw, jump, jumpPressed }, map, dt, move);
   t.yaw = yaw;
-  // Caiu do mapa (fosso): volta na área, sem contar como morte.
-  if (t.pos.y < (b.area.y ?? 0) - PLAYER.RESPAWN_FALL_DEPTH) respawnTarget(t, cfg, move);
+  // Caiu do mapa (fosso), ou caiu da plataforma e ficou no chão abaixo dela (não consegue subir de
+  // volta): volta na área, sem contar como morte.
+  const floorY = b.area.y ?? 0;
+  if (t.pos.y < floorY - PLAYER.RESPAWN_FALL_DEPTH || (t.onGround && t.pos.y < floorY - move.STEP_HEIGHT)) respawnTarget(t, cfg, move);
 }

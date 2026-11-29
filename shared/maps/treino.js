@@ -112,6 +112,46 @@ function towerStation() {
   return out;
 }
 
+// ---- Área dos alvos (F2-05, pedido do dono no teste da F2): campo de tiro em movimento ----
+// No corredor oeste, depois do corrimão da estação 9. Duas paredes de corrida (uma de cada lado),
+// uma faixa de chão liso no meio para deslizar mirando, e alvos no chão e em plataformas de
+// alturas diferentes, perto e longe das paredes. Quem desce o corrimão cai no começo da faixa.
+export const TREINO_RANGE = Object.freeze({
+  // Paredes de corrida: 20 m de comprimento (a ~12 m/s dá a corrida inteira, 1,5 s) e 6 m de altura.
+  walls: [
+    { x: -92, minZ: 0, maxZ: 20, height: 6, face: -91.75, side: 'east' }, // oeste: corre na face leste
+    { x: -62, minZ: 6, maxZ: 26, height: 6, face: -62.25, side: 'west' }, // leste: corre na face oeste
+  ],
+  // Faixa de deslize: chão liso e livre, de z = -12 (fim do corrimão) até z = 36.
+  slideLane: { minX: -81, maxX: -77, minZ: -12, maxZ: 36 }, // inclui a linha do corrimão (x = -79,4)
+  // Plataformas dos alvos elevados (blocos sólidos com o topo em `top`).
+  platforms: [
+    { minX: -90, maxX: -84, minZ: 24, maxZ: 30, top: 1.5 }, // baixa, no fim da parede oeste
+    { minX: -69, maxX: -63, minZ: -5, maxZ: 1, top: 3 }, // média, no começo da parede leste
+    { minX: -91, maxX: -85, minZ: -9, maxZ: -3, top: 4 }, // alta, antes da parede oeste
+    { minX: -69, maxX: -63, minZ: 29, maxZ: 35, top: 5 }, // mais alta e mais longe, depois da parede leste
+  ],
+});
+
+/** Áreas de alvos: duas no chão (junto da faixa, entre as paredes) e uma no meio de cada plataforma. */
+function rangeTargetAreas() {
+  const r = TREINO_RANGE;
+  const ground = [
+    { minX: -86, maxX: -79, minZ: 0, maxZ: 20, y: 0, byDefault: true }, // chão perto da parede oeste
+    { minX: -77, maxX: -68, minZ: 8, maxZ: 24, y: 0 }, // chão perto da parede leste
+  ];
+  // Nas plataformas o alvo fica longe da beira (2 m) e não pula: assim quase não cai.
+  const raised = r.platforms.map((pl) => ({ minX: pl.minX + 2, maxX: pl.maxX - 2, minZ: pl.minZ + 2, maxZ: pl.maxZ - 2, y: pl.top, jump: false }));
+  return [...ground, ...raised];
+}
+
+function rangeBoxes() {
+  const r = TREINO_RANGE;
+  const out = r.walls.map((w) => box(w.x, w.height / 2, (w.minZ + w.maxZ) / 2, 0.5, w.height, w.maxZ - w.minZ, T.WALLRUN));
+  for (const pl of r.platforms) out.push(box((pl.minX + pl.maxX) / 2, pl.top / 2, (pl.minZ + pl.maxZ) / 2, pl.maxX - pl.minX, pl.top, pl.maxZ - pl.minZ));
+  return out;
+}
+
 export const treino = Object.freeze({
   id: 'treino',
   name: 'Treino (10 estações)',
@@ -148,6 +188,9 @@ export const treino = Object.freeze({
     ...stairsZ(-77, -45, 1, 12, 0.25, 3),
     box(-77, 1.5, -36, 4, 3, 6), // patamar (z de -39 a -33)
     rail({ x: -79.4, y: 3.2, z: -38.5 }, { x: -79.4, y: 0.3, z: -14 }),
+
+    // Área dos alvos: paredes de corrida e plataformas dos alvos elevados
+    ...rangeBoxes(),
   ],
   // Um ponto de nascimento por estação (1 a 10), no começo de cada uma.
   spawns: [
@@ -162,9 +205,9 @@ export const treino = Object.freeze({
     { x: -77, y: 0, z: -58, yaw: NORTH }, // 9
     { x: -92, y: 0, z: 62, yaw: EAST }, // 10 (circuito completo: começa na faixa de largada)
   ],
-  // Área dos alvos de treino (F2-05): chão livre do corredor oeste, depois do corrimão da estação 9
-  // (vistos de quem desce o corrimão ou de quem nasce na estação 9). Aqui os alvos aparecem sem ?alvos=N.
-  targetArea: { minX: -95, maxX: -60, minZ: -10, maxZ: 35, y: 0, byDefault: true },
+  // Áreas dos alvos de treino (F2-05): no corredor oeste, depois do corrimão da estação 9, junto das
+  // paredes de corrida e em plataformas (TREINO_RANGE). Aqui os alvos aparecem sem ?alvos=N.
+  targetAreas: rangeTargetAreas(),
   // Placas: nome da estação e teclas (desenhadas em src/world/signs.js).
   signs: [
     { x: -86, y: 2.6, z: 77, yaw: EAST, title: '1 · Bunny hop', lines: ['Segure W + Espaço: os pulos emendam', 'sozinhos e a velocidade não cai.'] },
@@ -192,5 +235,7 @@ export const treino = Object.freeze({
   // Marcas visuais no chão (sem colisão): a faixa na entrada do túnel do deslize.
   marks: [
     { minX: 19, maxX: 22, minZ: 55, maxZ: 100, color: '#00e5ff' },
+    // faixa de deslize da área dos alvos
+    { minX: TREINO_RANGE.slideLane.minX, maxX: TREINO_RANGE.slideLane.maxX, minZ: TREINO_RANGE.slideLane.minZ, maxZ: TREINO_RANGE.slideLane.maxZ, color: '#00e5ff' },
   ],
 });

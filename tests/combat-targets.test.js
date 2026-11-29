@@ -7,7 +7,7 @@ import { createPlayer } from '../shared/physics/player.js';
 import { createCharge } from '../shared/combat/charge.js';
 import { castRay } from '../shared/combat/hitscan.js';
 import { createWeapon, fireRifle, rifleDamage } from '../shared/combat/weapons.js';
-import { createTarget, createTargets, stepTarget, applyDamage, resolveTargetCount } from '../shared/combat/targets.js';
+import { createTarget, createTargets, stepTarget, applyDamage, resolveTargetCount, targetAreas } from '../shared/combat/targets.js';
 import { getMap } from '../shared/maps/index.js';
 import { TARGET_TUNING_GROUPS, WEAPON_TUNING_GROUPS, tuningItem } from '../shared/tuning.js';
 
@@ -32,7 +32,6 @@ const HEAD_Y = PLAYER.HEIGHT - TARGETS.TARGET_HEAD_HEIGHT / 2; // meio da cabeç
 test('o alvo anda e pula sem sair do mapa (treino e Sandbox), e anda de verdade', () => {
   for (const id of ['treino', 'sandbox']) {
     const map = getMap(id);
-    const a = map.targetArea;
     const targets = createTargets(map, 6, { seed: 7 });
     const start = targets.map((t) => ({ ...t.pos }));
     let jumps = 0;
@@ -40,6 +39,7 @@ test('o alvo anda e pula sem sair do mapa (treino e Sandbox), e anda de verdade'
     for (let i = 0; i < 30 / DT; i++) {
       for (const [k, t] of targets.entries()) {
         stepTarget(t, map, DT);
+        const a = t.brain.area; // cada alvo fica na sua área (o treino tem várias: chão e plataformas)
         jumps += t.events.filter((e) => e.type === 'jump').length;
         maxDist = Math.max(maxDist, Math.hypot(t.pos.x - start[k].x, t.pos.z - start[k].z));
         // Folga de 5 m: o alvo pode passar um pouco da área perseguindo o ponto, mas não sai dela.
@@ -49,7 +49,8 @@ test('o alvo anda e pula sem sair do mapa (treino e Sandbox), e anda de verdade'
         // (mínimo menor, 28/11), a semente 7 passa 3,59 m no Sandbox.
         assert.ok(t.pos.x > a.minX - 5 && t.pos.x < a.maxX + 5 && t.pos.z > a.minZ - 5 && t.pos.z < a.maxZ + 5,
           `${id}: alvo ${k} saiu da área em ${t.pos.x.toFixed(1)}, ${t.pos.z.toFixed(1)}`);
-        assert.ok(t.pos.y > -1 && t.pos.y < 6, `${id}: altura ${t.pos.y}`);
+        const floorY = a.y ?? 0;
+        assert.ok(t.pos.y > floorY - 1 && t.pos.y < floorY + 6, `${id}: altura ${t.pos.y}`);
       }
     }
     assert.ok(jumps >= 6, `${id}: pulos em 30 s: ${jumps}`);
@@ -60,7 +61,7 @@ test('o alvo anda e pula sem sair do mapa (treino e Sandbox), e anda de verdade'
 test('a mesma semente dá o mesmo caminho; outra semente, outro caminho', () => {
   const map = getMap('treino');
   const run = (seed) => {
-    const t = createTarget({ area: map.targetArea, seed });
+    const t = createTarget({ area: targetAreas(map)[0], seed });
     const path = [];
     for (let i = 0; i < 10 / DT; i++) {
       stepTarget(t, map, DT);
@@ -159,13 +160,15 @@ test('?alvos=N: padrão nenhum no Sandbox e alguns no treino; N vale nos dois, a
   const sandbox = getMap('sandbox');
   const treino = getMap('treino');
   assert.equal(resolveTargetCount('', sandbox), 0);
-  assert.equal(resolveTargetCount('?mapa=treino', treino), TARGETS.TARGET_TRAINING_COUNT);
+  // No treino: um alvo por área (chão e plataformas), ou TARGET_TRAINING_COUNT se for maior.
+  const trainingDefault = Math.max(TARGETS.TARGET_TRAINING_COUNT, targetAreas(treino).length);
+  assert.equal(resolveTargetCount('?mapa=treino', treino), trainingDefault);
   assert.ok(TARGETS.TARGET_TRAINING_COUNT > 0);
   assert.equal(resolveTargetCount('?alvos=3', sandbox), 3);
   assert.equal(resolveTargetCount('?mapa=treino&alvos=0', treino), 0);
   assert.equal(resolveTargetCount('?alvos=999', treino), TARGETS.TARGET_MAX_COUNT);
   assert.equal(resolveTargetCount('?alvos=-2', treino), 0);
-  assert.equal(resolveTargetCount('?alvos=abc', treino), TARGETS.TARGET_TRAINING_COUNT);
+  assert.equal(resolveTargetCount('?alvos=abc', treino), trainingDefault);
   assert.equal(createTargets(treino, 4).length, 4);
   assert.equal(createTargets({ boxes: [] }, 4).length, 0, 'mapa sem área de alvos');
 });
