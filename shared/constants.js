@@ -546,6 +546,21 @@ export const SCOREBOARD = Object.freeze({
 });
 
 /**
+ * Aura de luz negra e Tinta UV (Fase 4, GDD seção 3, Pilar 3). O GDD não dá estes números:
+ * sugestões da ficha F4-01, provisórias até o dono decidir. A regra fica em shared/uv/aura.js.
+ */
+export const UV = Object.freeze({
+  /** Velocidade horizontal limite: abaixo dela, sem aura (m/s). Sugestão: onde o velocímetro muda de cor (F1-18). */
+  UV_AURA_MIN_SPEED: 15,
+  /** Raio da aura bem na velocidade limite (m). A aura aparece de uma vez com este raio. */
+  UV_AURA_RADIUS_MIN: 2,
+  /** Velocidade horizontal em que o raio chega ao teto (m/s). Sugestão: igual a WEAPONS.DAMAGE_SPEED_FULL. */
+  UV_AURA_FULL_SPEED: 30,
+  /** Teto do raio da aura (m). */
+  UV_AURA_RADIUS_MAX: 6,
+});
+
+/**
  * Cores dadas aos jogadores da sala (F3-04), na ordem em que são entregues. As 4 primeiras são as
  * fluorescentes da ESTETICA.md (Rosa, Verde, Laranja, Ciano); as 4 seguintes (Amarelo, Roxo claro,
  * Vermelho, Branco) são a sugestão provisória da ficha F3-04 para chegar a 8. O dono pode trocar.
@@ -578,6 +593,8 @@ export const REMOTE_VIEW = Object.freeze({
   GHOST_DISTANCE: 6,
   /** Captura de teste: distância entre os dois jogadores falsos, de lado (m). */
   GHOST_SPACING: 2,
+  /** Captura de teste: velocidade de lado do primeiro jogador falso, só para mostrar a aura (m/s, F4-01). Não move o boneco. */
+  GHOST_SPEED: 25,
 });
 
 /** Cena de demonstração da Fase 0 (sai quando o mapa real chegar). */

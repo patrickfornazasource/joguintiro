@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PHYSICS, PLAYER, DEMO, VIEW, MOVE, CHARGE, WEAPONS, TARGETS, HEALTH, NET } from '../shared/constants.js';
+import { PHYSICS, PLAYER, DEMO, VIEW, MOVE, CHARGE, WEAPONS, TARGETS, HEALTH, NET, UV } from '../shared/constants.js';
 import { rifleDamage, WEAPON_NAMES } from '../shared/combat/weapons.js';
 import { createTracers } from './world/tracers.js';
 import { applyDamage } from '../shared/combat/health.js';
@@ -7,6 +7,7 @@ import { createTargets, stepTarget, resolveTargetCount } from '../shared/combat/
 import { createTargetMeshes } from './world/targets.js';
 import { createProjectileMeshes } from './world/projectiles.js';
 import { createViewmodel } from './world/viewmodel.js';
+import { createAuraLayer } from './world/aura.js';
 import { createLoop } from './core/loop.js';
 import { attachInput, ACTIONS } from './core/input.js';
 import { createDebugPanel, createRateCounter } from './ui/debug.js';
@@ -216,6 +217,9 @@ const tracers = createTracers(scene);
 const targetMeshes = createTargetMeshes(scene, targets);
 const projectileMeshes = createProjectileMeshes(scene); // Lata (F2-07)
 const viewmodel = createViewmodel(); // arma na tela (F2-10)
+// F4-01: aura de luz negra (a do jogador, com luz roxa, e a de cada outro jogador da sala).
+const auras = createAuraLayer(scene);
+auras.prepare(true); // aparece só no preparo abaixo, para o desenho dela ficar pronto ao abrir
 // Monta agora todos os programas de desenho (paredes, alvos, traço, lata, explosão, armas na tela).
 // Sem isso, o navegador montava um programa novo no meio do jogo (no primeiro tiro, na primeira
 // explosão ou ao renascer num canto do mapa ainda não visto) e o quadro travava.
@@ -231,6 +235,7 @@ scene.traverse((o) => {
 });
 renderer.render(scene, camera);
 for (const o of culled) o.frustumCulled = true;
+auras.prepare(false);
 tracers.warmup(renderer, camera);
 projectileMeshes.warmup(renderer, camera);
 viewmodel.warmup(renderer);
@@ -259,6 +264,8 @@ if (new URLSearchParams(window.location.search).get('teste') === '1') {
         frames: window.__FRAMES ?? 0,
       };
     },
+    /** Quantas auras de luz negra estão aparecendo (F4-01, npm run shot -- --conferir-aura). */
+    auras: () => auras.visibleCount,
   };
 }
 let lastFrame = performance.now();
@@ -351,6 +358,10 @@ const loop = createLoop({
     const eye = me.eye(alpha, frameDt);
     camera.position.set(eye.x, eye.y, eye.z);
     camera.rotation.set(me.pitch, me.yaw, me.roll);
+    // F4-01: aura de luz negra do jogador (onde a câmera está) e dos outros (100 ms no passado, como os bonecos).
+    const myAura = auras.updateSelf(me.player, eye);
+    const others = netClient ? netClient.others() : ghosts?.players ?? null;
+    if (others) auras.syncOthers(others);
     // Campo de visão abre com a velocidade (F1-18).
     if (Math.abs(camera.fov - me.fov) > 1e-3) {
       camera.fov = me.fov;
@@ -367,7 +378,7 @@ const loop = createLoop({
     projectileMeshes.sync(me.projectiles);
     projectileMeshes.update(frameDt);
     // F3-02/F3-03/F3-04: boneco de cada outro jogador 100 ms no passado, liso, com nome e cor da lista da sala.
-    if (netClient) remotePlayers?.sync(netClient.others(), netClient.state.view.players);
+    if (netClient) remotePlayers?.sync(others, netClient.state.view.players);
     else if (ghosts) remotePlayers?.sync(ghosts.players, ghosts.roster);
     if (circuit) {
       circuit.update(me.player.pos, now / 1000);
@@ -407,6 +418,7 @@ const loop = createLoop({
     }
     debug.set('posição', p.pos);
     debug.set('velocidade (m/s)', Math.hypot(p.vel.x, p.vel.z));
+    debug.set('aura de luz negra (F4-01)', myAura.radius > 0 ? `raio ${myAura.radius.toFixed(1)} m` : `sem aura (abaixo de ${UV.UV_AURA_MIN_SPEED} m/s)`);
     debug.set('queda (m/s)', p.vel.y);
     debug.set('no chão', p.onGround ? 'sim' : 'não');
     const SIDES = { left: 'esquerda', right: 'direita', front: 'frente', back: 'trás' };
