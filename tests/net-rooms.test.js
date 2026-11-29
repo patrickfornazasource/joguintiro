@@ -5,7 +5,8 @@ import { createRoomManager } from '../server/rooms.js';
 import { NET } from '../shared/constants.js';
 import { MSG, ERR, sanitizeRoomCode, sanitizeName, parseClientMessage, createRoomView, applyServerMessage } from '../shared/net/protocol.js';
 import { resolveOnline, NAME_STORAGE_KEY } from '../src/net/client.js';
-import { DEFAULT_MAP_ID } from '../shared/maps/index.js';
+import { DEFAULT_MAP_ID, getMap } from '../shared/maps/index.js';
+import { joinSpawnMessage, applyServerCombat } from '../src/net/client.js';
 
 /** Cliente falso: guarda tudo o que o servidor mandou. */
 function fakeClient(rooms) {
@@ -23,7 +24,10 @@ test('entrar: recebe welcome com o próprio id e a lista; os outros recebem play
   const a = fakeClient(rooms);
   const b = fakeClient(rooms);
   rooms.handle(a.id, { t: MSG.JOIN, name: 'Ana' });
-  assert.deepEqual(a.last(), { t: MSG.WELCOME, id: a.id, room: NET.DEFAULT_ROOM, players: [{ id: a.id, name: 'Ana', color: 0 }], map: DEFAULT_MAP_ID, empurrao: false, scores: [[a.id, 0, 0, null]] });
+  // O ponto de entrada (spawn) é conferido no teste próprio, mais abaixo.
+  const { spawn, ...welcome } = a.last();
+  assert.deepEqual(welcome, { t: MSG.WELCOME, id: a.id, room: NET.DEFAULT_ROOM, players: [{ id: a.id, name: 'Ana', color: 0 }], map: DEFAULT_MAP_ID, empurrao: false, scores: [[a.id, 0, 0, null]] });
+  assert.ok(getMap(DEFAULT_MAP_ID).spawns.some((s) => s.x === spawn.x && s.y === spawn.y && s.z === spawn.z), 'começa num ponto de nascimento do mapa');
 
   rooms.handle(b.id, { t: MSG.JOIN, name: 'Beto' });
   assert.deepEqual(b.last().players.map((p) => p.name), ['Ana', 'Beto']);
@@ -263,4 +267,53 @@ test('cliente: a lista acompanha welcome, player_joined, player_left e left', ()
   assert.equal(v.selfId, 'p1');
   v = applyServerMessage(v, { t: MSG.LEFT, room: 'r' });
   assert.deepEqual(v, createRoomView());
+});
+
+test('entrar na sala: cada jogador começa num ponto de nascimento diferente, longe dos outros', () => {
+  const rooms = createRoomManager();
+  const spawns = getMap(DEFAULT_MAP_ID).spawns;
+  const players = Array.from({ length: Math.min(spawns.length, 4) }, () => fakeClient(rooms));
+  const key = (s) => `${s.x},${s.y},${s.z}`;
+  const got = players.map((p) => {
+    rooms.handle(p.id, { t: MSG.JOIN, name: 'X' });
+    const w = p.of(MSG.WELCOME).at(-1);
+    assert.ok(w.spawn, 'o welcome traz o ponto de entrada');
+    assert.ok(spawns.some((s) => key(s) === key(w.spawn)), 'é um ponto de nascimento do mapa');
+    return key(w.spawn);
+  });
+  // Antes todos entravam no mesmo lugar, um dentro do outro (achado do Testador de Fase na F3).
+  assert.equal(new Set(got).size, got.length, `pontos repetidos: ${got.join(' | ')}`);
+});
+
+test('entrar na sala: o ponto escolhido é o mais longe de quem já está jogando', () => {
+  const rooms = createRoomManager();
+  const spawns = getMap(DEFAULT_MAP_ID).spawns;
+  const a = fakeClient(rooms);
+  const b = fakeClient(rooms);
+  rooms.handle(a.id, { t: MSG.JOIN });
+  const sa = a.of(MSG.WELCOME).at(-1).spawn;
+  rooms.handle(b.id, { t: MSG.JOIN });
+  const sb = b.of(MSG.WELCOME).at(-1).spawn;
+  const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
+  const farthest = Math.max(...spawns.map((s) => dist(s, sa)));
+  assert.ok(Math.abs(dist(sb, sa) - farthest) < 1e-9, 'o segundo nasce no ponto mais longe do primeiro');
+});
+
+test('repetir o pedido de entrar na mesma sala não muda o ponto (sem spawn no reenvio)', () => {
+  const rooms = createRoomManager();
+  const a = fakeClient(rooms);
+  rooms.handle(a.id, { t: MSG.JOIN });
+  rooms.handle(a.id, { t: MSG.JOIN });
+  assert.equal(a.of(MSG.WELCOME).at(-1).spawn, undefined);
+});
+
+test('cliente: o ponto do welcome coloca o jogador lá (como um renascimento do servidor)', () => {
+  const msg = { t: MSG.WELCOME, id: 'p7', spawn: { x: 3, y: 1, z: -4, yaw: 1.5 } };
+  const c = joinSpawnMessage(msg);
+  assert.deepEqual(c, { type: 'respawn', id: 'p7', pos: { x: 3, y: 1, z: -4 }, yaw: 1.5 });
+  const calls = [];
+  applyServerCombat([c], { serverRespawn: (pos, yaw) => calls.push({ pos, yaw }) }, 'p7');
+  assert.deepEqual(calls, [{ pos: { x: 3, y: 1, z: -4 }, yaw: 1.5 }]);
+  assert.equal(joinSpawnMessage({ t: MSG.WELCOME, id: 'p7' }), null, 'sem spawn (reenvio): nada muda');
+  assert.equal(joinSpawnMessage({ t: MSG.WELCOME, id: 'p7', spawn: { x: NaN, y: 0, z: 0 } }), null);
 });

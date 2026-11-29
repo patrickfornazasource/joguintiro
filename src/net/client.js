@@ -207,6 +207,16 @@ export function applyServerCombat(messages, me, selfId) {
   return { hits, lastDamage };
 }
 
+/**
+ * Ponto de entrada mandado pelo servidor no welcome, no formato de renascimento do próprio jogador
+ * (applyServerCombat coloca o jogador lá). Sem ponto válido (servidor antigo ou reenvio): null.
+ */
+export function joinSpawnMessage(msg) {
+  const s = msg?.spawn;
+  if (!s || typeof msg.id !== 'string' || ![s.x, s.y, s.z].every(Number.isFinite)) return null;
+  return { type: 'respawn', id: msg.id, pos: { x: s.x, y: s.y, z: s.z }, yaw: Number.isFinite(s.yaw) ? s.yaw : 0 };
+}
+
 /** Outros jogadores vivos como alvos do tiro: a caixa da F3-04 (mesma do desenho e do servidor) e o id. */
 export function remoteTargets(others) {
   return (others ?? []).filter((o) => o && !o.dead && o.pos).map((o) => ({ ...playerBox(o), id: o.id }));
@@ -373,7 +383,12 @@ export function createNetClient({ room, name, map, url, onMap, empurrao } = {}) 
         if (c) combatInbox.push(c);
         return;
       }
-      if (msg && msg.t === MSG.WELCOME) gameTime = 0;
+      if (msg && msg.t === MSG.WELCOME) {
+        gameTime = 0;
+        // Ponto de entrada escolhido pelo servidor (longe dos outros): vai para a fila como um renascimento.
+        const spawn = joinSpawnMessage(msg);
+        if (spawn) combatInbox.push(spawn);
+      }
       state.scores = nextScores(state.scores, msg); // F3-07
       if (msg && msg.t === MSG.SCORES) return;
       if (msg && msg.t === MSG.PONG && pingSentAt !== null) {

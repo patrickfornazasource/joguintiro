@@ -84,6 +84,7 @@ Para conferir se o servidor está vivo, abra o endereço do jogo com `/health` n
 
 1. Abra o endereço uns minutos antes e espere a tela inicial aparecer.
 2. Clique em **Criar sala** e mande o convite para 1 a 3 amigos.
+   - Dica: cada um pode pôr o próprio nome no fim do link, assim: `&nome=SeuNome`. O nome aparece no placar e fica guardado no navegador para a próxima vez.
 3. Joguem uns **5 minutos**: corram, atirem uns nos outros, morram e voltem.
 4. Aperte **Tab** para ver o placar.
 5. Depois responda ao Gerente:
