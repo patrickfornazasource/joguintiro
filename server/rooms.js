@@ -103,10 +103,15 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
     return room;
   }
 
-  /** Boas-vindas: lista completa, mapa e empurrão ao levar dano da sala (F3-06). */
-  function welcome(client, room) {
+  /**
+   * Boas-vindas: lista completa, mapa e empurrão ao levar dano da sala (F3-06). Ao entrar, também o
+   * ponto onde o jogador começa (spawn), escolhido longe dos outros.
+   */
+  function welcome(client, room, spawn = null) {
     const info = roomInfo.get(room);
-    return { t: MSG.WELCOME, id: client.id, room, players: [...rooms.get(room).values()].map(publicPlayer), map: info.map, empurrao: info.match.knockback, scores: encodeScoreRows(info.scores.rows()) };
+    const msg = { t: MSG.WELCOME, id: client.id, room, players: [...rooms.get(room).values()].map(publicPlayer), map: info.map, empurrao: info.match.knockback, scores: encodeScoreRows(info.scores.rows()) };
+    if (spawn) msg.spawn = spawn;
+    return msg;
   }
 
   function join(client, msg) {
@@ -136,9 +141,9 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
       const knockback = typeof msg.empurrao === 'boolean' ? msg.empurrao : undefined;
       roomInfo.set(room, { map: map.id, bounds: mapBounds(map, net), match: createMatch({ map, net, move, knockback }), scores: createScoreboard(net), pingDirty: false, pingSentAt: -Infinity });
     }
-    roomInfo.get(room).match.add(client.id);
+    const spawn = roomInfo.get(room).match.add(client.id);
     roomInfo.get(room).scores.add(client.id); // F3-07: começa com zero (os outros põem pelo playerJoined)
-    client.send(welcome(client, room));
+    client.send(welcome(client, room, spawn));
     broadcast(room, { t: MSG.PLAYER_JOINED, player: publicPlayer(client) }, client.id);
   }
 

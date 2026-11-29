@@ -194,9 +194,19 @@ export function createMatch({ map, net = NET, weapons = WEAPONS, health = HEALTH
     }
   }
 
+  /**
+   * Onde os outros estão, para escolher ponto de nascimento: os vivos com posição e quem acabou de
+   * entrar e ainda não mandou estado (fica no ponto que o servidor escolheu para ele ao entrar).
+   */
+  function occupiedSpots(exceptId) {
+    const out = liveBodies(exceptId);
+    for (const p of players.values()) if (p.id !== exceptId && !p.state && p.joinSpawn) out.push({ pos: p.joinSpawn, dead: false });
+    return out;
+  }
+
   /** Renasce no ponto mais longe dos inimigos vivos, com vida cheia (a Carga cheia é no cliente). */
   function respawn(p, out) {
-    const spawn = chooseSpawn(map.spawns, liveBodies(p.id), rng);
+    const spawn = chooseSpawn(map.spawns, occupiedSpots(p.id), rng);
     initHealth(p.body, player.MAX_HEALTH);
     p.deathTimer = null;
     p.fire = null;
@@ -215,10 +225,18 @@ export function createMatch({ map, net = NET, weapons = WEAPONS, health = HEALTH
       return knockbackEnabled(knockCfg);
     },
 
-    /** Jogador entrou na sala: vida cheia, ainda sem posição (até o primeiro estado). */
+    /**
+     * Jogador entrou na sala: vida cheia, ainda sem posição (até o primeiro estado). Devolve o ponto
+     * onde ele começa, o mais longe dos outros (mesma regra do renascimento, F2-09), para ninguém
+     * nascer dentro de outro jogador.
+     * @returns {{ x: number, y: number, z: number, yaw: number }}
+     */
     add(id) {
       const body = initHealth({ id, pos: { x: 0, y: 0, z: 0 }, height: player.HEIGHT, radius: player.RADIUS, headHeight: 0 }, player.MAX_HEALTH);
-      players.set(id, { id, state: null, body, fire: null, clock: null, lastDischarge: null, projectiles: [], deathTimer: null, ignoreDead: false, rejected: {} });
+      const spot = chooseSpawn(map.spawns, occupiedSpots(id), rng);
+      const joinSpawn = { x: spot.x, y: spot.y, z: spot.z, yaw: spot.yaw ?? 0 };
+      players.set(id, { id, state: null, body, fire: null, clock: null, lastDischarge: null, projectiles: [], deathTimer: null, ignoreDead: false, rejected: {}, joinSpawn });
+      return { ...joinSpawn };
     },
 
     /** Saiu da sala: as latas dele somem junto. */
