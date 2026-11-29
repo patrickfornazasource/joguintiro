@@ -1,6 +1,6 @@
 // Outros jogadores da sala (F3-02 posição, F3-04 modelo): um boneco simples por jogador remoto.
 //
-// Corpo e cabeça têm exatamente as medidas da caixa de acerto (shared/combat/hitbox.js), a mesma
+// Corpo e cabeça têm exatamente as medidas da caixa de acerto (shared/combat/playerBox.js), a mesma
 // que o tiro usa: o que você vê é o que o tiro acerta. Como a caixa de acerto não gira (lados
 // alinhados ao mapa), o corpo e a cabeça também não giram; quem mostra para onde o jogador olha é a
 // marca de mira escura que sai da cabeça, acompanhando a mira horizontal e a vertical.
@@ -9,7 +9,7 @@
 // escondido atrás de paredes). O movimento suave entre snapshots é a F3-03; o visual final, a F5-08.
 import * as THREE from 'three';
 import { NET, REMOTE_VIEW } from '../../shared/constants.js';
-import { playerHitbox } from '../../shared/combat/hitbox.js';
+import { playerHitbox } from '../../shared/combat/playerBox.js';
 import { colorOf } from '../../shared/net/colors.js';
 
 /** Caixa de 1 m usada por todas as peças (cada peça só muda a escala). */

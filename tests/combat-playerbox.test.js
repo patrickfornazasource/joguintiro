@@ -1,8 +1,8 @@
-// F3-04: corpo e cabeça do jogador (shared/combat/hitbox.js) têm as medidas que o tiro acerta.
+// F3-04: corpo e cabeça do jogador (shared/combat/playerBox.js) têm as medidas que o tiro acerta.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PLAYER, TARGETS } from '../shared/constants.js';
-import { playerHitbox } from '../shared/combat/hitbox.js';
+import { playerHitbox } from '../shared/combat/playerBox.js';
 import { castRay, targetBox, hitPart } from '../shared/combat/hitscan.js';
 
 const EPS = 1e-9;
