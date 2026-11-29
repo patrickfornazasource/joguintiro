@@ -3,9 +3,11 @@
 // Sem Three.js e sem DOM: testável no Node (a câmera é atualizada em main.js).
 import { PLAYER, VIEW, MOVE, CHARGE, WEAPONS, HEALTH } from '../../shared/constants.js';
 import { createCharge, updateCharge, refillCharge } from '../../shared/combat/charge.js';
-import { initHealth, stepHealth, chooseSpawn } from '../../shared/combat/health.js';
+import { initHealth, stepHealth, chooseSpawn, applyDamage } from '../../shared/combat/health.js';
 import { createRng } from '../../shared/combat/targets.js';
-import { createWeapon, stepWeapon, fireWeapon, fireDischarge, stepBurst, burstActive, cancelBurst, aimDir, weaponCost, stepCans, selectSlot, cycleWeapon, switching } from '../../shared/combat/weapons.js';
+import { createWeapon, stepWeapon, fireWeapon, fireDischarge, stepBurst, burstActive, cancelBurst, aimDir, weaponCost, stepCans, selectSlot, cycleWeapon, switching, applyWeaponImpulse } from '../../shared/combat/weapons.js';
+import { endWallrun } from '../../shared/physics/wallrun.js';
+import { endRail } from '../../shared/physics/rail.js';
 import { createPlayer, stepPlayer, emptyInput } from '../../shared/physics/player.js';
 import { createStepSmoother } from '../core/stepSmoothing.js';
 import { rightOf } from '../../shared/physics/move.js';
@@ -193,6 +195,12 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
   let moveX = 0; // tecla de lado do último passo (para a inclinação ao andar de lado)
   let airPeak = null; // ponto mais alto desde que saiu do chão (para o afundamento ao pousar)
   let dip = { time: 0, depth: 0 }; // afundamento da câmera ao pousar de alto
+  // Sala online (F3-05): quem decide a vida, as mortes e o renascimento é o servidor. O cliente
+  // calcula o tiro (contra os outros jogadores, remoteTargets) sem tirar vida de ninguém.
+  let online = false;
+  let remoteTargets = [];
+  /** Alvos do tiro e da Lata: os outros jogadores na sala online, os alvos de treino no jogo sozinho. */
+  const world = () => (online ? { map, targets: remoteTargets, dealDamage: false } : { map, targets });
 
   /** Ponto de nascimento mais perto de (x, z) no plano. */
   function nearestSpawn(x, z) {
@@ -242,6 +250,16 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
     deathTimer = healthCfg.RESPAWN_DELAY;
     cancelBurst(weapon);
     shooter.projectiles = [];
+  }
+
+  /**
+   * Sala online: caiu do mapa (ou saiu dele). Fica morto e põe o evento 'fell' para o servidor
+   * saber; o renascimento vem do servidor (serverRespawn).
+   */
+  function fellOnline() {
+    applyDamage(player, player.health, null);
+    player.events.push({ type: 'fell' });
+    onDeath();
   }
 
   return {
@@ -329,10 +347,51 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
       const eye = player.crouching ? PLAYER.CROUCH_EYE_HEIGHT : PLAYER.EYE_HEIGHT;
       return { origin: { x: player.pos.x, y: player.pos.y + eye, z: player.pos.z }, dir: aimDir(yaw, pitch) };
     },
-    /** Volta ao ponto de nascimento (estação) mais perto de onde está agora (tecla R). Morto: nada. */
+    /**
+     * Volta ao ponto de nascimento (estação) mais perto de onde está agora (tecla R). Morto: nada.
+     * Na sala online também nada (decisão provisória D6: seria fuga e cura grátis).
+     */
     respawnNearest() {
-      if (player.dead) return;
+      if (player.dead || online) return;
       respawn(nearestSpawn(player.pos.x, player.pos.z));
+    },
+    /** Está na sala online (F3-05)? */
+    get online() {
+      return online;
+    },
+    /**
+     * Liga ou desliga as regras da sala online (F3-05). Desligar (conexão caiu) volta às regras do
+     * jogo sozinho: morto, renasce sozinho depois de RESPAWN_DELAY (ninguém fica morto para sempre).
+     */
+    setOnline(value) {
+      online = !!value;
+      if (!online) remoteTargets = [];
+    },
+    /** Outros jogadores que o tiro pode acertar agora (caixas de playerHitbox com o id). */
+    setRemoteTargets(list) {
+      remoteTargets = online ? list : [];
+    },
+    /** Vida mandada pelo servidor (dano e regeneração). Morto, ou 0, não muda nada: a morte vem em serverDeath. */
+    setHealth(hp) {
+      if (!online || player.dead || !(hp > 0)) return;
+      player.health = Math.min(player.maxHealth ?? PLAYER.MAX_HEALTH, hp);
+    },
+    /** O servidor decidiu que o jogador morreu: fica morto (a tela de morte já existente) até serverRespawn. */
+    serverDeath() {
+      if (player.dead) return;
+      applyDamage(player, player.health, null);
+      onDeath();
+    },
+    /** O servidor escolheu onde renascer: vida e Carga cheias, rajada e latas cortadas. */
+    serverRespawn(pos, yaw = 0) {
+      respawn({ x: pos.x, y: pos.y, z: pos.z, yaw });
+    },
+    /** Empurrão da explosão de uma Lata de outro jogador (D4), mandado pelo servidor. */
+    applyServerImpulse(impulse) {
+      if (player.dead || !impulse) return;
+      if (player.wallrun) endWallrun(player);
+      if (player.rail) endRail(player, 'explosion');
+      applyWeaponImpulse(player, impulse, weaponsCfg, move);
     },
     sensitivity,
 
@@ -354,8 +413,9 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
           onDeath();
           return;
         }
-        deathTimer -= dt;
-        if (deathTimer <= 1e-9) respawn(chooseSpawn(map.spawns, targets, spawnRng));
+        deathTimer = Math.max(0, deathTimer - dt);
+        // Online o renascimento vem do servidor (o relógio aqui só mostra quanto falta).
+        if (!online && deathTimer <= 1e-9) respawn(chooseSpawn(map.spawns, targets, spawnRng));
         return;
       }
       const input = buildInput(keys, yaw, pitch);
@@ -375,24 +435,24 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
       const slot = [1, 2, 3, 4].find((n) => keys.pressed(`weapon${n}`));
       if (slot) selectSlot(weapon, slot, weaponsCfg);
       else cycleWeapon(weapon, keys.wheelDir?.() ?? 0, weaponsCfg);
-      stepHealth(player, dt, healthCfg); // a vida volta depois de HEALTH_REGEN_DELAY s sem dano
-      for (const x of stepCans(shooter, { map, targets }, dt, weaponsCfg, move)) lastExplosion = x;
+      if (!online) stepHealth(player, dt, healthCfg); // a vida volta depois de HEALTH_REGEN_DELAY s sem dano (online: no servidor)
+      for (const x of stepCans(shooter, world(), dt, weaponsCfg, move)) lastExplosion = x;
       // A própria Lata pode matar (metade do dano em quem atira): morto, não atira mais.
       if (player.dead) {
         onDeath();
         return;
       }
-      for (const s of stepBurst(shooter, this.aim(), { map, targets }, weaponsCfg, move)) lastShot = s;
+      for (const s of stepBurst(shooter, this.aim(), world(), weaponsCfg, move)) lastShot = s;
       const wantsFire = keys.isDown('fire');
       // A Sniper (F2-13) atira como as outras: o tiro sai na hora ao clicar, sem tempo de carga.
       if (wantsFire && !switching(weapon) && weapon.cooldown <= 1e-9 && !burstActive(weapon) && (keys.pressed('fire') || charge.value + 1e-9 >= weaponCost(weapon.id, weaponsCfg))) {
-        const shot = fireWeapon(shooter, this.aim(), { map, targets }, weaponsCfg, move);
+        const shot = fireWeapon(shooter, this.aim(), world(), weaponsCfg, move);
         // A Lata não é tiro de raio (sem dano na hora): o resultado dela vai para lastExplosion.
         if (shot.fired && !shot.projectile) lastShot = shot;
       }
       // Descarga (F2-03): um disparo por clique do botão direito. Abaixo do mínimo, só o aviso (dryFire).
       if (keys.pressed('altFire')) {
-        const d = fireDischarge({ player, charge, weapon }, this.aim(), { map, targets }, weaponsCfg, move);
+        const d = fireDischarge({ player, charge, weapon }, this.aim(), world(), weaponsCfg, move);
         if (d.fired) lastDischarge = d;
       }
       // Afundamento ao pousar de alto (> 3 m): mede a queda desde o ponto mais alto no ar.
@@ -406,12 +466,17 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
         airPeak = null;
         lastGround = { x: player.pos.x, z: player.pos.z };
       }
-      if (player.pos.y < -PLAYER.RESPAWN_FALL_DEPTH) respawn();
+      // Online (F3-05), cair ou sair do mapa é morte avisada ao servidor; sozinho, volta para a estação.
+      if (player.pos.y < -PLAYER.RESPAWN_FALL_DEPTH) {
+        if (online) fellOnline();
+        else respawn();
+      }
       // Rede de segurança (F1-20): com números extremos no painel de ajuste, um pulo pode passar
       // por cima das paredes externas. Quem sai do mapa volta para a estação onde estava.
       else if (area && (player.pos.x < area.minX || player.pos.x > area.maxX || player.pos.z < area.minZ || player.pos.z > area.maxZ)) {
         outOfMap++;
-        respawn();
+        if (online) fellOnline();
+        else respawn();
       }
     },
 

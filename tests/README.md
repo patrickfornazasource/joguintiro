@@ -38,3 +38,4 @@ npm test
 - `net-hits-server.test.js` (F3-05): marca de morto e vida do próprio jogador no snapshot vindas do servidor, e integração com dois clientes de verdade (um acerta o outro, a morte chega aos dois, ele renasce).
 - `net-combat-protocol.test.js` (F3-05): ida e volta das mensagens de combate (hit, can, discharge, fell, damage, death, respawn) e pedidos malformados ignorados.
 - `combat-online.test.js` (F3-05): no modo online o cliente calcula o tiro sem tirar vida (nem a própria na Lata) e o empurrão continua igual; o evento do tiro traz o id do alvo.
+- `net-hits-client.test.js` (F3-05): o jogo na sala online: o tiro acerta os outros jogadores e vira pedido que o servidor aceita, o cliente não tira vida nem regenera sozinho, a morte e o renascimento vêm do servidor, cair do mapa avisa o servidor, a tecla R fica desligada e o HUD só acende com a confirmação do servidor.
