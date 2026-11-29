@@ -13,6 +13,7 @@ import { createStepSmoother } from '../core/stepSmoothing.js';
 import { rightOf } from '../../shared/physics/move.js';
 import { CAMERA, HUD } from '../config/camera.js';
 import { isSolid } from '../../shared/physics/collide.js';
+import { BOX_TYPES } from '../../shared/maps/format.js';
 
 /** Chave do localStorage para o campo de visão escolhido. */
 export const FOV_STORAGE_KEY = 'luzNegra.fov';
@@ -139,10 +140,11 @@ export function buildInput(keys, yaw, pitch) {
 
 /**
  * Retângulo (no plano) que cobre todas as caixas sólidas do mapa, paredes externas inclusive.
- * Quem passa dele saiu do mapa. Mapa sem caixas: sem limite.
+ * Quem passa dele saiu do mapa. Mapa sem caixas: sem limite. A Tinta UV fica de fora (acende e
+ * apaga, F4-02): o limite do mapa não muda no meio do jogo.
  */
 export function mapArea(map) {
-  const solid = (map?.boxes ?? []).filter(isSolid);
+  const solid = (map?.boxes ?? []).filter((b) => b.type !== BOX_TYPES.UV && isSolid(b));
   if (!solid.length) return null;
   return {
     minX: Math.min(...solid.map((b) => b.min.x)),

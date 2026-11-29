@@ -6,8 +6,9 @@
 //
 // Tinta UV (F4-07): um bloco de Tinta UV é uma caixa `type: 'uv'` (crie com
 // `box(..., BOX_TYPES.UV)`). O arquivo do mapa guarda só o lugar e o tamanho do bloco. Se ele está
-// aceso ou apagado é estado do jogo (F4-02 e F4-03), no campo `active`, que por isso não pode vir
-// no arquivo do mapa. O jogo começa com todos apagados (`withUvOff`). Nenhum ponto de nascimento
+// aceso ou apagado é estado do jogo (F4-02 e F4-03, shared/uv/paint.js), no campo `active`, que por
+// isso não pode vir no arquivo do mapa. Sem esse campo o bloco conta como apagado (a colisão só
+// trata a Tinta UV como sólida com `active: true`). Nenhum ponto de nascimento
 // pode ficar dentro ou logo em cima de um bloco de Tinta UV: quem nasce não pode depender de bloco
 // apagado. `uvBoxes(map)` lista os blocos de Tinta UV de um mapa.
 import { PHYSICS, PLAYER, MOVE } from '../constants.js';
@@ -109,17 +110,6 @@ function onTop(s, b) {
 /** Blocos de Tinta UV do mapa (caixas `type: 'uv'`), na ordem do arquivo. */
 export function uvBoxes(map) {
   return (map?.boxes ?? []).filter((b) => b && b.type === BOX_TYPES.UV);
-}
-
-/**
- * Cópia do mapa para jogar, com todos os blocos de Tinta UV apagados (`active: false`): sem
- * colisão e invisíveis. O arquivo do mapa não muda. Quem acende os blocos é a F4-02.
- */
-export function withUvOff(map) {
-  return {
-    ...map,
-    boxes: map.boxes.map((b) => (b && b.type === BOX_TYPES.UV ? { ...b, active: false } : b)),
-  };
 }
 
 /**

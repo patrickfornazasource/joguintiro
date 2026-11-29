@@ -157,7 +157,7 @@ function rangeBoxes() {
 // No canto sudeste, indo para -z: escada de Tinta UV (a "rampa": degraus de 0,25 m) até uma
 // plataforma de Tinta UV (topo a 2 m), depois uma parede de Tinta UV à esquerda sobre um vão e uma
 // plataforma de chegada comum (sólida). Os blocos de Tinta UV ficam apagados (invisíveis e sem
-// colisão) até a F4-02 acendê-los com a aura; com ?ver-uv=1 aparecem como contorno roxo.
+// colisão) até a aura acendê-los (F4-02, shared/uv/paint.js); com ?ver-uv=1 aparecem como contorno roxo.
 export const TREINO_UV = Object.freeze({
   x: 90, // centro da estação
   stairs: { z0: -64, count: 8, rise: 0.25, width: 3 }, // de z = -64 até -68, sobe até 2 m
@@ -251,7 +251,7 @@ export const treino = Object.freeze({
     { x: 8, y: 2.6, z: -77, yaw: WEST, title: '8 · Plataformas de salto', lines: ['Pise na plataforma verde.', 'Uma lança na outra até o outro lado.'] },
     { x: -77, y: 2.6, z: -51, yaw: NORTH, title: '9 · Escada com corrimão', lines: ['Suba a escada segurando W e, no alto,', 'puxe D (direita): você desce o corrimão.'] },
     { x: -86, y: 2.6, z: 62, yaw: EAST, title: '10 · Circuito completo', lines: ['Saia da faixa verde: o tempo começa.', 'Dê a volta toda até a faixa vermelha.'] },
-    { x: 94.5, y: 2.6, z: -62, yaw: SOUTH, title: '11 · Tinta UV', lines: ['Blocos que só aparecem e seguram', 'com a aura de luz negra (em breve).'] },
+    { x: 94.5, y: 2.6, z: -62, yaw: SOUTH, title: '11 · Tinta UV', lines: ['Corra rápido perto dos blocos: a aura', 'de luz negra acende e eles seguram.'] },
   ],
   // Cronômetro do circuito: sair da faixa de largada começa; entrar na de chegada termina, mas só
   // depois de passar, na ordem, pelos corredores leste (estações 4 a 6), sul (7 e 8) e oeste (9).

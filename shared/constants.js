@@ -558,6 +558,12 @@ export const UV = Object.freeze({
   UV_AURA_FULL_SPEED: 30,
   /** Teto do raio da aura (m). */
   UV_AURA_RADIUS_MAX: 6,
+  /**
+   * Quanto tempo um bloco de Tinta UV fica aceso (sólido e visível) depois que a última aura sai
+   * dele (s). Enquanto alguma aura encosta no bloco, o tempo recomeça (F4-02, provisório: o GDD
+   * diz "alguns segundos").
+   */
+  UV_ACTIVE_TIME: 4,
 });
 
 /**

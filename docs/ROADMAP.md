@@ -112,7 +112,7 @@ Objetivo: correr, pular, deslizar e correr na parede precisa ser gostoso **antes
 ## F4: Mapa reativo (Tinta UV)
 
 - [x] **[F4-01](tarefas/F4-01.md) Aura de luz negra.** Raio que cresce com a velocidade acima do limite.
-- [ ] **F4-02 Superfícies de Tinta UV.** Inativas: invisíveis e sem colisão. Na aura: ficam sólidas por N segundos, para todos.
+- [x] **F4-02 Superfícies de Tinta UV.** Inativas: invisíveis e sem colisão. Na aura: ficam sólidas por N segundos, para todos.
 - [ ] **F4-03 Sincronização da Tinta UV pelo servidor.** O servidor é dono do estado (ativa/inativa) para não haver divergência.
 - [ ] **F4-04 Aviso antes de apagar.** Pisca 1 s antes.
 - [ ] **F4-05 Rastro de pichação.** Jogadores rápidos deixam rastro colorido que some com o tempo.
