@@ -85,7 +85,7 @@ export function createGameServer({ net = NET, rooms = createRoomManager({ net })
       return;
     }
     if (req.method === 'GET' && pathname === '/salas') {
-      sendJson(res, 200, { rooms: rooms.list() });
+      sendJson(res, 200, { rooms: rooms.list(), combate: rooms.combat() });
       return;
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') {

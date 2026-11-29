@@ -257,6 +257,14 @@ export function createMatch({ map, net = NET, weapons = WEAPONS, health = HEALTH
       return out;
     },
 
+    /**
+     * Último estado do jogador para o snapshot: o que ele mandou, ou o ponto de renascimento
+     * escolhido pelo servidor até chegar o estado novo. null antes do primeiro estado.
+     */
+    stateOf(id) {
+      return players.get(id)?.state ?? null;
+    },
+
     /** Morto no servidor? (a marca DEAD do snapshot vem daqui) */
     isDead(id) {
       return players.get(id)?.body.dead === true;
