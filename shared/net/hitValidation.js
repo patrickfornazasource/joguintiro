@@ -13,7 +13,7 @@
 import { NET, MOVE, WEAPONS, PLAYER, CHARGE } from '../constants.js';
 import { rifleDamage, sprayPelletDamage, sniperDamage, weaponInterval, aimDir } from '../combat/weapons.js';
 import { castRay } from '../combat/hitscan.js';
-import { playerHitbox } from '../combat/hitbox.js';
+import { playerHitbox } from '../combat/playerBox.js';
 import { minRechargeTime } from '../combat/charge.js';
 
 /** Motivos de recusa (contados por jogador no servidor, painel F3). */
