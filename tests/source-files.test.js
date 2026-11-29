@@ -1,6 +1,6 @@
 // Arquivos do jogo que o navegador carrega um por um no modo de desenvolvimento (npm run dev):
 // 1. todo import aponta para um arquivo que existe, com as mesmas maiúsculas e minúsculas;
-// 2. nenhum nome de arquivo cai nas listas de bloqueadores de anúncio e rastreadores (uBlock
+// 2. nenhum nome de arquivo, pasta, rota ou evento cai nas listas de bloqueadores de anúncio e rastreadores (uBlock
 //    Origin, AdBlock, Brave etc.). Um arquivo bloqueado não carrega e o jogo fica com a tela preta
 //    (aconteceu com shared/combat/hitbox.js, bloqueado pela regra "/hitbox.js" da lista EasyPrivacy).
 import { test } from 'node:test';
@@ -45,11 +45,50 @@ function existsExact(relPath) {
 }
 
 /**
- * Regras de caminho das listas públicas de bloqueio (EasyPrivacy e EasyList) que pegam nomes que
- * um jogo usaria. Copiadas das listas; a última linha pega palavras que elas bloqueiam em muitas formas.
+ * LISTA DE TERMOS PROIBIDOS EM NOMES (consulte antes de criar arquivo, pasta, rota ou evento).
+ * Bloqueadores de anúncio (uBlock Origin, AdBlock, Brave, listas EasyList e EasyPrivacy) barram
+ * endereços com esses termos. Se o termo aparece no nome, troque o nome.
+ * - LONG_TERMS: barrados em qualquer parte do nome ("myTracker.js", "ad-banner/").
+ * - SHORT_TERMS: curtos demais para procurar dentro de palavras ("load" tem "ad"), então só
+ *   contam como palavra inteira do nome ("ad.js", "ads/", "gtm-loader.js", "showAd.js").
+ * - BLOCKED_NAMES: nomes exatos copiados das listas.
  */
+export const LONG_TERMS = [
+  'advert', 'banner', 'track', 'analytic', 'pixel', 'beacon', 'sponsor', 'popup', 'stats',
+  'telemetry', 'metrics', 'promo', 'affiliate', 'widget', 'hitbox', 'pagead', 'adserv', 'counter',
+];
+export const SHORT_TERMS = ['ad', 'ads', 'gtm'];
 const BLOCKED_NAMES = ['hitbox.js', 'beacon.js', 'cnt.js', 'tracker.js', 'tracking.js', 'analytics.js', 'pixel.js', 'stats.js', 'counter.js'];
-const BLOCKED_WORDS = /(hitbox|beacon|analytic|track(?!s)|pixel|stats?\b|counter|adserv|advert|banner)/i;
+
+/** Palavras de um nome: separa por camelCase, hífen, sublinhado, ponto e números. */
+function words(name) {
+  return name.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/).filter(Boolean);
+}
+
+/** Termo proibido que aparece no nome (arquivo, pasta, rota ou evento), ou null. */
+export function blockedTerm(name) {
+  const low = name.toLowerCase();
+  if (BLOCKED_NAMES.includes(low)) return low;
+  const long = LONG_TERMS.find((t) => low.includes(t));
+  if (long) return long;
+  return SHORT_TERMS.find((t) => words(name).includes(t)) ?? null;
+}
+
+/** Arquivos e pastas que o jogo ou o servidor servem: src/, shared/, server/, public/ e index.html. */
+function servedPaths() {
+  const out = ['index.html'];
+  const walk = (dir) => {
+    if (!fs.existsSync(path.join(ROOT, dir))) return;
+    out.push(dir);
+    for (const f of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+      const rel = `${dir}/${f.name}`;
+      if (f.isDirectory()) walk(rel);
+      else out.push(rel);
+    }
+  };
+  for (const d of ['src', 'shared', 'server', 'public']) walk(d);
+  return out;
+}
 
 test('os imports de src/ e shared/ apontam para arquivos que existem, com as mesmas maiúsculas', () => {
   const missing = [];
@@ -68,17 +107,31 @@ test('o leitor de imports acha as três formas', () => {
   assert.deepEqual(relativeImports(code), ['./a.js', '../b.js', './c.js', './d.js']);
 });
 
-test('nenhum arquivo do jogo tem nome que bloqueador de anúncio bloqueia', () => {
-  const bad = sourceFiles().filter((f) => {
-    const name = path.posix.basename(f);
-    return BLOCKED_NAMES.includes(name.toLowerCase()) || BLOCKED_WORDS.test(name);
-  });
-  assert.deepEqual(bad, [], 'troque o nome: no modo dev o navegador com bloqueador não carrega o arquivo e a tela fica preta');
+test('nenhum arquivo ou pasta do jogo e do servidor tem termo que bloqueador de anúncio barra', () => {
+  const bad = [];
+  for (const rel of servedPaths()) {
+    for (const part of rel.split('/')) {
+      const t = blockedTerm(part);
+      if (t) bad.push(`${rel} (termo "${t}")`);
+    }
+  }
+  assert.deepEqual([...new Set(bad)], [], 'troque o nome: com bloqueador o navegador não carrega o arquivo e a tela fica preta');
 });
 
-test('a conferência de nomes pega o caso que deu tela preta', () => {
-  assert.ok(BLOCKED_NAMES.includes('hitbox.js'));
-  assert.ok(BLOCKED_WORDS.test('hitbox.js'));
-  assert.ok(!BLOCKED_WORDS.test('playerBox.js'));
-  assert.ok(!BLOCKED_WORDS.test('tracers.js'), 'o traço dos tiros pode continuar com esse nome');
+test('nenhuma rota do servidor nem evento de rede tem termo que bloqueador de anúncio barra', async () => {
+  const app = fs.readFileSync(path.join(ROOT, 'server/app.js'), 'utf8');
+  const routes = [...app.matchAll(/pathname\s*[!=]==\s*'([^']+)'/g)].map((m) => m[1]);
+  assert.ok(routes.includes('/salas') && routes.includes('/ws'), 'o leitor de rotas achou as rotas');
+  const { MSG } = await import('../shared/net/protocol.js');
+  const names = [...routes.flatMap((r) => r.split('/').filter(Boolean)), ...Object.values(MSG)];
+  assert.deepEqual(names.filter((n) => blockedTerm(n)), []);
+});
+
+test('a conferência de nomes pega o caso que deu tela preta e não pega nomes normais', () => {
+  for (const bad of ['hitbox.js', 'hitBox.js', 'adTracker.js', 'ads', 'ad.js', 'showAd.js', 'gtm-loader.js', 'banner.css', 'popupMenu.js', 'stats.js', 'telemetry', 'pagead2.js', 'widgets', 'promoCodes.js']) {
+    assert.ok(blockedTerm(bad), `devia barrar ${bad}`);
+  }
+  for (const ok of ['playerBox.js', 'tracers.js', 'loop.js', 'headless.js', 'damageNumbers.js', 'loader.js', 'startScreen.js', 'salas', 'ws']) {
+    assert.equal(blockedTerm(ok), null, `não devia barrar ${ok}`);
+  }
 });

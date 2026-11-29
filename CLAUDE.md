@@ -18,4 +18,5 @@ Projeto: **LUZ NEGRA**, movement shooter multiplayer no navegador (Three.js + No
 - Números de balanceamento só em `shared/constants.js`.
 - Física e regras em `shared/` precisam ser código puro (sem Three.js, sem DOM) para rodar também no servidor.
 - Sempre rode `npm test` e `npm run build` antes de abrir PR. Nunca desative testes.
+- Nunca nomeie arquivos, pastas, rotas do servidor ou eventos de rede com termos que bloqueadores de anúncio barram (por exemplo ad, ads, banner, track, analytics, pixel, beacon, stats, popup, widget, hitbox). Com bloqueador ligado o navegador não carrega o arquivo e a tela fica preta. A lista completa fica em `tests/source-files.test.js`, e o teste falha se um nome bater.
 - Mecânicas de gênero (corrida na parede, slam, bunny hop) são permitidas. Não copiar nomes, personagens, arte, sons ou mapas de jogos existentes.

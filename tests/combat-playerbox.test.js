@@ -2,14 +2,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PLAYER, TARGETS } from '../shared/constants.js';
-import { playerHitbox } from '../shared/combat/playerBox.js';
+import { playerBox } from '../shared/combat/playerBox.js';
 import { castRay, targetBox, hitPart } from '../shared/combat/hitscan.js';
 
 const EPS = 1e-9;
 const near = (a, b, msg) => assert.ok(Math.abs(a - b) < EPS, `${msg}: ${a} != ${b}`);
 
 test('em pé: altura, raio e cabeça vêm de PLAYER e da cabeça dos alvos (F2-05)', () => {
-  const h = playerHitbox({ pos: { x: 2, y: 1, z: -3 }, low: false });
+  const h = playerBox({ pos: { x: 2, y: 1, z: -3 }, low: false });
   assert.equal(h.height, PLAYER.HEIGHT);
   assert.equal(h.radius, PLAYER.RADIUS);
   assert.equal(h.headHeight, TARGETS.TARGET_HEAD_HEIGHT);
@@ -22,8 +22,8 @@ test('em pé: altura, raio e cabeça vêm de PLAYER e da cabeça dos alvos (F2-0
 });
 
 test('agachado ou deslizando: mais baixo (PLAYER.CROUCH_HEIGHT), cabeça do mesmo tamanho', () => {
-  const up = playerHitbox({ pos: { x: 0, y: 0, z: 0 }, low: false });
-  const low = playerHitbox({ pos: { x: 0, y: 0, z: 0 }, low: true });
+  const up = playerBox({ pos: { x: 0, y: 0, z: 0 }, low: false });
+  const low = playerBox({ pos: { x: 0, y: 0, z: 0 }, low: true });
   assert.equal(low.height, PLAYER.CROUCH_HEIGHT);
   assert.ok(low.height < up.height);
   near(low.head.max.y, PLAYER.CROUCH_HEIGHT, 'topo agachado');
@@ -32,7 +32,7 @@ test('agachado ou deslizando: mais baixo (PLAYER.CROUCH_HEIGHT), cabeça do mesm
 
 test('a caixa inteira é exatamente a caixa que o tiro usa (targetBox)', () => {
   for (const low of [false, true]) {
-    const h = playerHitbox({ pos: { x: -4, y: 2.5, z: 7 }, low });
+    const h = playerBox({ pos: { x: -4, y: 2.5, z: 7 }, low });
     const shot = targetBox(h);
     assert.deepEqual({ min: h.body.min, max: h.head.max }, shot);
     assert.deepEqual(h.head.min.x, shot.min.x);
@@ -42,7 +42,7 @@ test('a caixa inteira é exatamente a caixa que o tiro usa (targetBox)', () => {
 
 test('o tiro acerta cabeça e corpo exatamente nas partes desenhadas', () => {
   for (const low of [false, true]) {
-    const h = playerHitbox({ pos: { x: 0, y: 0, z: -10 }, low });
+    const h = playerBox({ pos: { x: 0, y: 0, z: -10 }, low });
     const dir = { x: 0, y: 0, z: -1 };
     const shoot = (y) => castRay({ x: 0, y, z: 0 }, dir, 100, { targets: [h] });
     // Logo acima e logo abaixo da linha do pescoço.
@@ -63,9 +63,9 @@ test('o tiro acerta cabeça e corpo exatamente nas partes desenhadas', () => {
 test('medidas mudam junto com as constantes (nenhum número próprio)', () => {
   const player = { ...PLAYER, HEIGHT: 2, CROUCH_HEIGHT: 1.2, RADIUS: 0.5 };
   const targets = { ...TARGETS, TARGET_HEAD_HEIGHT: 0.5 };
-  const h = playerHitbox({ pos: { x: 0, y: 0, z: 0 }, low: false }, { player, targets });
+  const h = playerBox({ pos: { x: 0, y: 0, z: 0 }, low: false }, { player, targets });
   assert.equal(h.height, 2);
   assert.equal(h.radius, 0.5);
   near(h.head.min.y, 1.5, 'base da cabeça');
-  near(playerHitbox({ pos: { x: 0, y: 0, z: 0 }, low: true }, { player, targets }).head.max.y, 1.2, 'agachado');
+  near(playerBox({ pos: { x: 0, y: 0, z: 0 }, low: true }, { player, targets }).head.max.y, 1.2, 'agachado');
 });

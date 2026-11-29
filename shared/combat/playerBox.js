@@ -20,7 +20,7 @@ import { targetBox } from './hitscan.js';
  *   `pos`, `radius`, `height` e `headHeight` têm o formato que castRay e hitPart esperam de um alvo;
  *   `body` é a parte de baixo (até a base da cabeça) e `head` a parte de cima, sem sobrepor.
  */
-export function playerHitbox(state, { player = PLAYER, targets = TARGETS } = {}) {
+export function playerBox(state, { player = PLAYER, targets = TARGETS } = {}) {
   const height = state.low ? player.CROUCH_HEIGHT : player.HEIGHT;
   const headHeight = Math.min(targets.TARGET_HEAD_HEIGHT, height);
   const shape = { pos: { x: state.pos.x, y: state.pos.y, z: state.pos.z }, radius: player.RADIUS, height, headHeight };

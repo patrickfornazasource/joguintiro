@@ -9,7 +9,7 @@
 // escondido atrás de paredes). O movimento suave entre snapshots é a F3-03; o visual final, a F5-08.
 import * as THREE from 'three';
 import { NET, REMOTE_VIEW } from '../../shared/constants.js';
-import { playerHitbox } from '../../shared/combat/playerBox.js';
+import { playerBox } from '../../shared/combat/playerBox.js';
 import { colorOf } from '../../shared/net/colors.js';
 
 /** Caixa de 1 m usada por todas as peças (cada peça só muda a escala). */
@@ -96,7 +96,7 @@ function createAvatar() {
       if (p.dead) return;
       const color = colorOf(colorIndex);
       if (color !== shownColor) fillMat.color.set(color);
-      const box = playerHitbox(p);
+      const box = playerBox(p);
       root.position.set(p.pos.x, p.pos.y, p.pos.z);
       placeBox(body, box.body, p.pos);
       placeBox(head, box.head, p.pos);
