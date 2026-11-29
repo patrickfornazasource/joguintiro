@@ -62,7 +62,7 @@ Regra de detalhamento: só as fases **atual e seguinte** ficam detalhadas em fic
 | [F2-09](F2-09.md) | Morte e renascimento | F2-02, F2-05 | M |
 | [F2-10](F2-10.md) | Arma na tela (viewmodel) | F2-08 | M |
 | [F2-11](F2-11.md) | Sons sintetizados | F2-02 | P |
-| [F2-12](F2-12.md) | Dash de coice definitivo (**adiada por decisão do dono, 28/11**) | F1-15, F2-01, F2-06, F2-07 | M |
+| [F2-12](F2-12.md) | Dash de coice definitivo (**descartada pelo dono, 29/11**) | | |
 | [F2-13](F2-13.md) | Sniper de Carga | F2-01, F2-02 | M |
 
 **Armas (decisão do dono em 28/11):** são 4 armas, todas com a mesma Carga, trocadas com as teclas 1 a 4 ou a roda do mouse:
@@ -75,10 +75,10 @@ Regra de detalhamento: só as fases **atual e seguinte** ficam detalhadas em fic
 - Os números provisórios das fichas valem como ponto de partida. O dono quer uma versão jogável com a arma o quanto antes.
 - Dano que cresce com a velocidade, ritmo de morte e tiro quase infinito a 45 m/s: ok por enquanto, ajustes depois.
 - "Fazenda" de Carga limitada: no máximo 3 bônus de pulo na parede por voo e 3 s entre bônus de deslize longo. Deslize longo a partir de 0,5 s.
-- Dano em si mesmo: a Lata e o dash da Lata dão metade do dano em quem atira; a Descarga e o coice do próprio disparo não dão dano.
+- Dano em si mesmo: a Lata dá metade do dano em quem atira; a Descarga e o coice do próprio disparo não dão dano.
 - Teto de 20 m/s para a velocidade para cima vinda de armas (Descarga, Lata e coice com parte vertical). Entra com a F2-03.
 - Pode atirar durante a corrida na parede e no corrimão; a Descarga cancela os dois.
-- O dash fica como está (não gasta Carga, 2 cargas). A F2-12 está adiada até o dono pedir.
+- O dash fica como está (não gasta Carga, 2 cargas). A F2-12 foi descartada pelo dono em 29/11.
 - Nuvem de tinta do dash do Spray: só visual.
 - Acerto na cabeça: 1,5 vezes o dano (provisório). Corpos e alvos têm uma parte de cabeça (F2-05).
 - A vida regenera depois de 10 s sem levar dano, a +10 por segundo (provisório, F2-09). Sem proteção ao renascer.
@@ -92,7 +92,7 @@ Regra de detalhamento: só as fases **atual e seguinte** ficam detalhadas em fic
 5. F2-04 HUD de combate.
 6. F2-03 Descarga (já com o teto vertical de 20 m/s).
 7. F2-02b Rifle em rajada de 3.
-8. Depois, nesta ordem: F2-06, F2-07, F2-08, F2-13, F2-09, F2-10, F2-11. A F2-12 está adiada.
+8. Depois, nesta ordem: F2-06, F2-07, F2-08, F2-13, F2-09, F2-10, F2-11. A F2-12 foi descartada.
 
 ## Fase 3: Multiplayer básico
 
@@ -149,7 +149,7 @@ Tarefas sem dependência entre si podem ser feitas por bots diferentes ao mesmo 
 | 16 | F2-01 |
 | 17 | F2-02 |
 | 18 | F2-02b, F2-03, F2-04, F2-05, F2-06, F2-07, F2-11, F2-13 |
-| 19 | F2-08, F2-09 (F2-12 adiada por decisão do dono) |
+| 19 | F2-08, F2-09 (F2-12 descartada pelo dono) |
 | 20 | F2-10 (fim da fase: Teste humano #2) |
 | 21 | F3-01 |
 | 22 | F3-02, F3-08 |
