@@ -10,7 +10,8 @@
     "start": "node server/index.js",
     "build": "vite build",
     "test": "node --test \"tests/*.test.js\"",
-    "shot": "node scripts/shot.js"
+    "shot": "node scripts/shot.js",
+    "loadtest": "node scripts/loadtest.js"
   },
   "dependencies": {
     "lil-gui": "^0.20.0",
