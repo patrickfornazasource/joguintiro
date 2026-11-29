@@ -4,7 +4,8 @@
 //   servidor -> cliente  hello         { t, v, id }                  ao conectar
 //   cliente -> servidor  join          { t, room?, name?, map? }     entrar numa sala (map: F3-02)
 //   servidor -> cliente  welcome       { t, id, room, players, map } entrou; lista completa e mapa da sala
-//   servidor -> outros   playerJoined  { t, player: { id, name } }   alguém entrou
+//   servidor -> outros   playerJoined  { t, player: { id, name, color } }  alguém entrou
+//     (players do welcome também trazem color: posição em PLAYER_COLORS, F3-04)
 //   cliente -> servidor  leave         { t }                         sair da sala
 //   servidor -> cliente  left          { t, room }                   saiu
 //   servidor -> outros   playerLeft    { t, id }                     alguém saiu, caiu ou sumiu
@@ -116,6 +117,11 @@ export function parseClientMessage(msg, net = NET) {
   }
 }
 
+/** Jogador da lista da sala no cliente: id, nome e cor (posição em PLAYER_COLORS; null se não veio). */
+function rosterEntry(p) {
+  return { id: p.id, name: p.name, color: Number.isInteger(p.color) ? p.color : null };
+}
+
 /** Estado da sala visto pelo cliente. */
 export function createRoomView() {
   return { room: null, selfId: null, map: null, players: [] };
@@ -130,10 +136,10 @@ export function applyServerMessage(view, msg) {
   switch (msg.t) {
     case MSG.WELCOME:
       if (!Array.isArray(msg.players)) return view;
-      return { room: msg.room, selfId: msg.id, map: typeof msg.map === 'string' ? msg.map : null, players: msg.players.map((p) => ({ id: p.id, name: p.name })) };
+      return { room: msg.room, selfId: msg.id, map: typeof msg.map === 'string' ? msg.map : null, players: msg.players.map(rosterEntry) };
     case MSG.PLAYER_JOINED:
       if (!view.room || !msg.player || view.players.some((p) => p.id === msg.player.id)) return view;
-      return { ...view, players: [...view.players, { id: msg.player.id, name: msg.player.name }] };
+      return { ...view, players: [...view.players, rosterEntry(msg.player)] };
     case MSG.PLAYER_LEFT:
       if (!view.room) return view;
       return { ...view, players: view.players.filter((p) => p.id !== msg.id) };

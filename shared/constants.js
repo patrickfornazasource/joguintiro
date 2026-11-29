@@ -481,6 +481,43 @@ export const NET = Object.freeze({
   CLOCK_SMOOTHING: 0.1,
   /** Diferença no relógio do servidor que troca a estimativa de uma vez em vez de suavizar (s, F3-03). */
   CLOCK_RESYNC: 1,
+  /** Altura do nome flutuante acima do topo da cabeça do jogador remoto (m, F3-04). Sugestão da ficha. Provisório. */
+  NAME_TAG_HEIGHT: 0.4,
+});
+
+/**
+ * Cores dadas aos jogadores da sala (F3-04), na ordem em que são entregues. As 4 primeiras são as
+ * fluorescentes da ESTETICA.md (Rosa, Verde, Laranja, Ciano); as 4 seguintes (Amarelo, Roxo claro,
+ * Vermelho, Branco) são a sugestão provisória da ficha F3-04 para chegar a 8. O dono pode trocar.
+ */
+export const PLAYER_COLORS = Object.freeze(['#ff2bd6', '#7dff3a', '#ff8a1f', '#22f2ff', '#ffe81f', '#b98aff', '#ff2a3d', '#f4f4ff']);
+
+/** Desenho do jogador remoto (F3-04). Só visual; as medidas do corpo vêm da caixa de acerto (shared/combat/hitbox.js). */
+export const REMOTE_VIEW = Object.freeze({
+  /** Cor do contorno escuro em volta do corpo e da cabeça (hex). */
+  OUTLINE_COLOR: '#050308',
+  /** Espessura do contorno (m), somada em cada lado da peça. */
+  OUTLINE_WIDTH: 0.04,
+  /** Comprimento da marca de mira que sai do centro da cabeça (m). Passa da quina da cabeça em qualquer direção. */
+  AIM_MARKER_LENGTH: 0.6,
+  /** Espessura da marca de mira (m). */
+  AIM_MARKER_WIDTH: 0.1,
+  /**
+   * Tamanho do nome na tela: altura da faixa do nome como fração da altura de visão a 1 m (sem
+   * encolher com a distância). 0,06 com o campo de visão de 90° dá cerca de 3% da altura da tela,
+   * legível a 40 m (teste de distância da ESTETICA.md).
+   */
+  NAME_TAG_SCREEN_SIZE: 0.06,
+  /** Altura da letra no desenho do nome (pixels da textura). */
+  NAME_TAG_FONT_PX: 48,
+  /** Folga em volta do nome, em vezes a altura da letra. */
+  NAME_TAG_PADDING: 0.3,
+  /** Fundo escuro atrás do nome (cor CSS), para ler em qualquer cenário. */
+  NAME_TAG_BACKGROUND: 'rgba(5, 3, 8, 0.65)',
+  /** Captura de teste (?fantasma=1, só sem sala): distância dos jogadores falsos à frente do nascimento (m). */
+  GHOST_DISTANCE: 6,
+  /** Captura de teste: distância entre os dois jogadores falsos, de lado (m). */
+  GHOST_SPACING: 2,
 });
 
 /** Cena de demonstração da Fase 0 (sai quando o mapa real chegar). */

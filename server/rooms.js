@@ -9,13 +9,17 @@ import { NET, MOVE } from '../shared/constants.js';
 import { MSG, ERR, parseClientMessage } from '../shared/net/protocol.js';
 import { isNewer, mapBounds, validateState, encodeEntry, encodeSnapshot } from '../shared/net/snapshot.js';
 import { getMap } from '../shared/maps/index.js';
+import { pickColorIndex } from '../shared/net/colors.js';
 
 /**
  * Cria o gerenciador de salas.
  * @param {{ net?: typeof NET }} [opts] net permite testar com outros limites.
  */
 export function createRoomManager({ net = NET, move = MOVE } = {}) {
-  /** id -> { id, send, name, room, lastSeen, lastSeq, entry } (entry: último estado aceito, pronto para repassar) */
+  /**
+   * id -> { id, send, name, color, room, lastSeen, lastSeq, entry } (entry: último estado aceito, pronto
+   * para repassar; color: posição em PLAYER_COLORS, F3-04)
+   */
   const clients = new Map();
   /** código -> Map(id -> cliente), na ordem de entrada */
   const rooms = new Map();
@@ -26,7 +30,7 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
   const roomInfo = new Map();
   let nextId = 1;
 
-  const publicPlayer = (c) => ({ id: c.id, name: c.name });
+  const publicPlayer = (c) => ({ id: c.id, name: c.name, color: c.color });
 
   function broadcast(room, msg, exceptId) {
     const members = rooms.get(room);
@@ -80,6 +84,8 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
     // Trocar de sala: sai da antiga primeiro (os outros de lá são avisados).
     removeFromRoom(client);
     client.name = uniqueName(members, msg.name);
+    // F3-04: cor que ninguém da sala usa (quem saiu já liberou a sua ao sair de members).
+    client.color = pickColorIndex([...members.values()].map((c) => c.color));
     client.room = room;
     members.set(client.id, client);
     rooms.set(room, members);
@@ -95,7 +101,7 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
     /** Registra uma conexão nova. Devolve o id do jogador. */
     connect(send, now = Date.now()) {
       const id = `p${nextId++}`;
-      clients.set(id, { id, send, name: '', room: null, lastSeen: now, lastSeq: null, entry: null });
+      clients.set(id, { id, send, name: '', color: null, room: null, lastSeen: now, lastSeq: null, entry: null });
       return id;
     },
 
@@ -184,7 +190,7 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
       return clients.get(id)?.room ?? null;
     },
 
-    /** Foto das salas: [{ room, players: [{ id, name }] }]. */
+    /** Foto das salas: [{ room, players: [{ id, name, color }] }]. */
     list() {
       return [...rooms.entries()].map(([room, members]) => ({ room, players: [...members.values()].map(publicPlayer) }));
     },

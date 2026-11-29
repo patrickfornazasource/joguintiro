@@ -32,3 +32,5 @@ npm test
 - `net-server.test.js`: sobe o servidor de verdade numa porta livre e conecta clientes WebSocket reais.
 - `net-snapshot.test.js` (F3-02): formato do estado e do snapshot, estado velho e inválido ignorados, repasse só dos outros jogadores, ritmo de 20 envios por segundo e conta da banda com 8 jogadores.
 - `net-interpolation.test.js` (F3-03): movimento suave dos outros jogadores: média entre dois estados, giro pelo caminho curto, continuar pela velocidade até o limite e parar, pulo direto no teleporte, fila limitada a 1 s, relógio suave e desenho 100 ms no passado.
+- `net-colors.test.js` (F3-04): cada jogador da sala recebe uma cor da lista sem repetir; quem sai libera a cor; a cor vai no welcome e no playerJoined.
+- `combat-hitbox.test.js` (F3-04): corpo e cabeça do jogador remoto têm as medidas da caixa que o tiro acerta (mais baixo agachado).
