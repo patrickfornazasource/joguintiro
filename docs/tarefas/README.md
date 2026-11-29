@@ -94,6 +94,37 @@ Regra de detalhamento: só as fases **atual e seguinte** ficam detalhadas em fic
 7. F2-02b Rifle em rajada de 3.
 8. Depois, nesta ordem: F2-06, F2-07, F2-08, F2-13, F2-09, F2-10, F2-11. A F2-12 está adiada.
 
+## Fase 3: Multiplayer básico
+
+| Ficha | Tarefa | Depende de | Tamanho |
+|---|---|---|---|
+| [F3-01](F3-01.md) | Servidor de salas | Marco F2, F0-02 | M |
+| [F3-02](F3-02.md) | Sincronização de posição | F3-01 | M |
+| [F3-03](F3-03.md) | Interpolação | F3-02 | M |
+| [F3-04](F3-04.md) | Modelo do jogador remoto | F3-02 | M |
+| [F3-05](F3-05.md) | Tiros e dano pela rede | F3-03, F3-04, F2-09 | G |
+| [F3-06](F3-06.md) | Empurrão ao levar dano (**desligado por padrão; aguarda o dono**) | F3-05 | P |
+| [F3-07](F3-07.md) | Placar (Tab) e feed de abates | F3-05 | M |
+| [F3-08](F3-08.md) | Link de convite | F3-01 | P |
+| [F3-09](F3-09.md) | Teste de carga | F3-05, F3-08 | M |
+| [F3-10](F3-10.md) | Hospedagem de teste (**conta e publicação são do dono**) | F3-08, F3-09 | M |
+
+**Regras comuns da Fase 3:**
+- O servidor importa o mesmo código de `shared/` (física, combate, vida, nascimento). Nenhuma regra copiada para `server/`; o que faltar vira função pura em `shared/` (lógica de rede em `shared/net/`).
+- Números de rede no grupo `NET` de `shared/constants.js`; números de balanceamento continuam só em `shared/constants.js`.
+- O servidor decide vida, mortes, nascimento e placar (F3-05, F3-07). O movimento ainda é calculado por cada jogador até a F8-01.
+- O jogo sozinho (treino, alvos, painel F4) continua funcionando sem servidor, e o `npm run shot` não pode ter erro no console.
+
+**Dúvidas para o dono abertas nas fichas da Fase 3** (cada ficha traz uma sugestão provisória):
+1. Abrir o jogo sem link entra numa sala ou abre o treino sozinho? (F3-01, F3-08)
+2. De onde vem o nome do jogador antes da tela inicial da F7-06? (F3-01)
+3. Qual mapa a sala usa e se os alvos de treino aparecem na sala online. (F3-02)
+4. Cores extras para chegar a 8 jogadores (a ESTETICA.md tem 4). (F3-04)
+5. Painel de ajuste F4 na sala online: valores do servidor ou de cada um? (F3-05)
+6. Empurrão ao levar dano: fazer agora (desligado por padrão) ou esperar? (F3-06)
+7. Morrer sozinho (cair, a própria Lata) tira abate? Quem leva o abate de quem cai logo depois de levar tiro? (F3-07)
+8. Qual serviço de hospedagem e quem escreve o roteiro do Teste humano #3. (F3-10)
+
 ## Ordem e paralelismo
 
 Tarefas sem dependência entre si podem ser feitas por bots diferentes ao mesmo tempo. Ondas sugeridas:
@@ -120,5 +151,11 @@ Tarefas sem dependência entre si podem ser feitas por bots diferentes ao mesmo 
 | 18 | F2-02b, F2-03, F2-04, F2-05, F2-06, F2-07, F2-11, F2-13 |
 | 19 | F2-08, F2-09 (F2-12 adiada por decisão do dono) |
 | 20 | F2-10 (fim da fase: Teste humano #2) |
+| 21 | F3-01 |
+| 22 | F3-02, F3-08 |
+| 23 | F3-03, F3-04 |
+| 24 | F3-05 |
+| 25 | F3-06 (se o dono liberar), F3-07, F3-09 |
+| 26 | F3-10 (fim da fase: Teste humano #3, com o dono publicando) |
 
 **Recomendação para começar:** uma tarefa por vez, em sequência, até a Fase 0 terminar. Paralelismo só depois que o processo de revisão estiver rodando bem.
