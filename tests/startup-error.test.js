@@ -1,6 +1,7 @@
 // Aviso ao abrir (tela preta): erro antes do primeiro quadro vira um aviso na tela, em português.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { startupErrorMessage, showStartupError, watchStartupErrors } from '../src/ui/startupError.js';
 
 /** Página falsa mínima: guarda os elementos criados e acha pelo id. */
@@ -9,6 +10,8 @@ function fakeDocument() {
   const el = (tag) => {
     const e = { tag, id: '', style: {}, children: [], textContent: '', attrs: {} };
     e.setAttribute = (k, v) => (e.attrs[k] = v);
+    e.getAttribute = (k) => e.attrs[k] ?? null;
+    e.remove = () => all.forEach((p) => (p.children = p.children.filter((c) => c !== e)));
     e.appendChild = (c) => e.children.push(c);
     e.append = (...cs) => e.children.push(...cs);
     all.push(e);
@@ -59,4 +62,26 @@ test('erro antes do primeiro quadro mostra o aviso; depois de pronto, não cobre
   win.__READY = false;
   listeners.unhandledrejection({ reason: new Error('Error creating WebGL context.') });
   assert.ok(win.document.getElementById('erro-ao-abrir'));
+});
+
+test('o aviso com o erro de verdade toma o lugar do aviso genérico do index.html', () => {
+  const doc = fakeDocument();
+  const generic = doc.createElement('div');
+  generic.id = 'erro-ao-abrir';
+  generic.setAttribute('data-sem-codigo', '1');
+  doc.body.appendChild(generic);
+  showStartupError(new Error('Error creating WebGL context.'), doc);
+  const box = doc.getElementById('erro-ao-abrir');
+  assert.notEqual(box, generic, 'o aviso genérico ficou no lugar do aviso com o erro');
+  assert.ok(texts(box).some((t) => /placa de vídeo/.test(t)));
+  assert.equal(doc.body.children.length, 1);
+});
+
+test('index.html: arquivo que não carrega mostra o aviso na hora, falando do bloqueador, e o prazo é curto', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /<script type="module" src="\/src\/main\.js" onerror="window\.__showLoadFailure\(\)"><\/script>/);
+  assert.match(html, /Se você usa bloqueador de anúncios \(uBlock, AdBlock\), desative-o para este site e recarregue/);
+  const ms = Number(html.match(/__LOAD_FALLBACK_MS = (\d+)/)?.[1]);
+  assert.ok(ms >= 5000 && ms <= 8000, `prazo do aviso genérico: ${ms} ms (precisa ficar entre 5 e 8 s)`);
+  assert.ok(html.indexOf('__showLoadFailure = function') < html.indexOf('src="/src/main.js"'), 'o aviso precisa existir antes do script do jogo');
 });

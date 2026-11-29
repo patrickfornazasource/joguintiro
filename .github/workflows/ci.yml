@@ -49,6 +49,10 @@ jobs:
       # do jogo carregaram, então um arquivo que o Firefox não carrega no modo dev falha aqui.
       - name: Modo dev no Firefox (todos os arquivos carregam, como no npm run dev)
         run: npm run shot -- --navegador firefox --modo-dev --sem-webgl --out firefox-dev.png
+      - name: Arquivo barrado por bloqueador de anúncios mostra o aviso na hora (Chromium)
+        run: npm run shot -- --modo-dev --bloquear-arquivo shared/combat/playerBox.js --out bloqueado-chromium.png
+      - name: Arquivo barrado por bloqueador de anúncios mostra o aviso na hora (Firefox)
+        run: npm run shot -- --navegador firefox --modo-dev --bloquear-arquivo shared/combat/playerBox.js --out bloqueado-firefox.png
       - name: Modo dev no Chromium
         run: npm run shot -- --modo-dev --sem-clique --out chromium-dev.png
       - name: Publicar captura

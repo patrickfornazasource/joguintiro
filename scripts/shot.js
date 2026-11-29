@@ -10,6 +10,8 @@
 // separado, em vez do jogo montado pelo build. Pega arquivo que não carrega só no modo dev.
 // --sem-webgl: abre o navegador sem placa de vídeo (WebGL) e confere que aparece o aviso na tela
 // ("O navegador não deixou o jogo usar a placa de vídeo"), e não uma tela preta.
+// --bloquear-arquivo CAMINHO: finge um bloqueador de anúncios barrando esse arquivo (ex.:
+// shared/combat/playerBox.js; use com --modo-dev) e confere que o aviso falando do bloqueador aparece em até 3 s.
 // Sempre: falha se o jogo não ficar pronto (window.__READY) ou se o desenho do jogo sair todo preto.
 // Por padrão, clica no jogo antes da foto (como uma pessoa: a tela "Clique para jogar" some).
 // Com --sem-clique, fotografa a tela inicial. --tecla aperta uma tecla antes da foto (pode repetir),
@@ -28,6 +30,7 @@ import { HEALTH } from '../shared/constants.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const READY_TIMEOUT_MS = 10_000;
+const BLOCKED_WARNING_MS = 3000; // arquivo barrado: o aviso precisa sair bem antes do prazo genérico do index.html
 const VIEWPORT = { width: 1280, height: 720 };
 const FIRE_SETTLE_MS = 1500; // depois de cada tiro: a lata voa, explode e a explosão some
 const CLICK_SETTLE_MS = 400; // depois do clique, tempo para a tela inicial sumir e a imagem assentar
@@ -35,7 +38,7 @@ const RESPAWN_SETTLE_MS = 700; // depois do tempo de renascer, margem para o jog
 const RESPAWN_SLOW_EXTRA_MS = 5000; // máquina lenta (CI com poucos quadros por segundo): espera a mais até renascer
 
 function parseArgs(argv) {
-  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], fireAll: false, deaths: 0, noWebgl: false, browser: 'chromium', dev: false };
+  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], fireAll: false, deaths: 0, noWebgl: false, browser: 'chromium', dev: false, block: '' };
   for (let i = 0; i < argv.length; i++) {
     const [key, inline] = argv[i].split(/=(.*)/s);
     const value = () => (inline !== undefined ? inline : argv[++i]);
@@ -46,6 +49,7 @@ function parseArgs(argv) {
     else if (key === '--atirar-todas') opts.fireAll = true;
     else if (key === '--sem-webgl') opts.noWebgl = true;
     else if (key === '--modo-dev') opts.dev = true;
+    else if (key === '--bloquear-arquivo') opts.block = value() ?? '';
     else if (key === '--navegador') {
       opts.browser = value();
       if (!['chromium', 'firefox'].includes(opts.browser)) throw new Error('--navegador precisa ser chromium ou firefox');
@@ -171,13 +175,33 @@ async function checkNotBlack(page) {
 
 /** Sem WebGL o jogo precisa mostrar o aviso (e não ficar preto). */
 async function checkNoWebglWarning(page) {
+  // Espera o aviso da placa de vídeo (o aviso genérico do index.html pode aparecer antes numa máquina lenta).
   try {
-    await page.waitForSelector('#erro-ao-abrir', { state: 'visible', timeout: READY_TIMEOUT_MS });
+    await page.waitForFunction(
+      () => /placa de vídeo/.test(document.getElementById('erro-ao-abrir')?.innerText ?? ''),
+      null,
+      { timeout: READY_TIMEOUT_MS },
+    );
+    return [];
   } catch {
-    return ['sem WebGL a tela ficou preta: o aviso de erro ao abrir não apareceu'];
+    const text = await page.locator('#erro-ao-abrir').innerText().catch(() => '');
+    if (!text) return ['sem WebGL a tela ficou preta: o aviso de erro ao abrir não apareceu'];
+    return [`o aviso sem WebGL não fala da placa de vídeo: "${text.slice(0, 120)}"`];
   }
-  const text = await page.locator('#erro-ao-abrir').innerText();
-  return /placa de vídeo/.test(text) ? [] : [`o aviso sem WebGL não fala da placa de vídeo: "${text.slice(0, 120)}"`];
+}
+
+/** Arquivo barrado (como um bloqueador de anúncios faz): o aviso sai logo e fala do bloqueador. */
+async function checkBlockedWarning(page) {
+  try {
+    await page.waitForFunction(
+      () => /bloqueador de anúncios/.test(document.getElementById('erro-ao-abrir')?.innerText ?? ''),
+      null,
+      { timeout: BLOCKED_WARNING_MS },
+    );
+    return [];
+  } catch {
+    return [`com um arquivo barrado, o aviso falando do bloqueador não apareceu em ${BLOCKED_WARNING_MS / 1000} s`];
+  }
 }
 
 /** Jogo normal: espera ficar pronto, confere tela preta, clica, teclas, tiros, mortes e a foto. */
@@ -250,17 +274,22 @@ async function main() {
     browser = await launchBrowser(opts.noWebgl ? ['--disable-webgl', '--disable-3d-apis'] : [], opts.browser);
     console.log(`Navegador: ${opts.browser}${opts.dev ? ' (modo dev)' : ''}`);
     const page = await browser.newPage({ viewport: VIEWPORT });
+    const expectFailure = opts.noWebgl || Boolean(opts.block);
+    if (opts.block) {
+      const name = opts.block.replace(/^\/+/, '');
+      await page.route((u) => new URL(u).pathname.replace(/^\/+/, '') === name, (route) => route.abort('blockedbyclient'));
+    }
     page.on('console', (msg) => {
       // Sem placa de vídeo o erro do WebGL é o esperado; o que importa é o aviso na tela.
-      if (msg.type() === 'error' && !opts.noWebgl) errors.push(`console: ${msg.text()}`);
+      if (msg.type() === 'error' && !expectFailure) errors.push(`console: ${msg.text()}`);
     });
     page.on('pageerror', (err) => {
-      if (!opts.noWebgl) errors.push(`exceção: ${err.message}`);
+      if (!expectFailure) errors.push(`exceção: ${err.message}`);
     });
 
     await page.goto(url, { waitUntil: 'load' });
-    if (opts.noWebgl) {
-      errors.push(...(await checkNoWebglWarning(page)));
+    if (opts.block || opts.noWebgl) {
+      errors.push(...(await (opts.block ? checkBlockedWarning(page) : checkNoWebglWarning(page))));
       fs.mkdirSync(path.dirname(opts.out), { recursive: true });
       await page.screenshot({ path: opts.out });
       console.log(`Captura salva em ${path.relative(ROOT, opts.out)}`);

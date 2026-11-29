@@ -13,19 +13,30 @@
   </head>
   <body>
     <canvas id="game"></canvas>
-    <script type="module" src="/src/main.js"></script>
     <script>
-      // Último recurso contra a tela preta: se o jogo nem carregou o código (arquivo faltando,
-      // servidor errado), depois de alguns segundos mostra o que fazer.
-      setTimeout(function () {
+      // Último recurso contra a tela preta: se o código do jogo não carregar (arquivo barrado por
+      // bloqueador de anúncios, arquivo faltando, servidor errado), mostra o que fazer.
+      // Sai na hora quando o navegador avisa que um arquivo falhou e, senão, depois de alguns segundos.
+      // Se o jogo terminar de abrir depois, o aviso some sozinho.
+      window.__LOAD_FALLBACK_MS = 6000;
+      window.__showLoadFailure = function () {
         if (window.__READY || document.getElementById('erro-ao-abrir')) return;
         var d = document.createElement('div');
         d.id = 'erro-ao-abrir';
+        d.setAttribute('data-sem-codigo', '1');
         d.setAttribute('role', 'alert');
-        d.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#08060c;color:#eee;font:16px/1.5 system-ui,sans-serif;padding:24px;text-align:center';
-        d.textContent = 'O jogo não abriu. Recarregue a página (F5). Se continuar, aperte F12, abra a aba Console e mande uma foto dela.';
+        d.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#08060c;color:#eee;font:16px/1.5 system-ui,sans-serif;padding:24px;text-align:center;z-index:99999';
+        d.textContent = 'O jogo não abriu. Se você usa bloqueador de anúncios (uBlock, AdBlock), desative-o para este site e recarregue. Senão, recarregue a página (F5). Se continuar, aperte F12, abra a aba Console e mande uma foto dela.';
         document.body.appendChild(d);
-      }, 15000);
+        var t = setInterval(function () {
+          if (!window.__READY) return;
+          clearInterval(t);
+          if (d.parentNode) d.parentNode.removeChild(d);
+        }, 500);
+      };
+      setTimeout(window.__showLoadFailure, window.__LOAD_FALLBACK_MS);
     </script>
+    <!-- onerror: o navegador avisa aqui quando main.js ou qualquer arquivo que ele importa não carrega. -->
+    <script type="module" src="/src/main.js" onerror="window.__showLoadFailure()"></script>
   </body>
 </html>

@@ -27,7 +27,10 @@ export function startupErrorMessage(err) {
 
 /** Mostra o aviso por cima de tudo (uma vez só). */
 export function showStartupError(err, doc = document) {
-  if (doc.getElementById('erro-ao-abrir')) return;
+  const old = doc.getElementById('erro-ao-abrir');
+  // O aviso genérico do index.html (código ainda não carregou) dá lugar ao aviso com o erro de verdade.
+  if (old && old.getAttribute && old.getAttribute('data-sem-codigo') === '1') old.remove();
+  else if (old) return;
   const m = startupErrorMessage(err);
   const box = doc.createElement('div');
   box.id = 'erro-ao-abrir';
