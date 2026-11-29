@@ -12,7 +12,7 @@ import { createLoop } from './core/loop.js';
 import { attachInput, ACTIONS } from './core/input.js';
 import { createDebugPanel, createRateCounter } from './ui/debug.js';
 import { getMap } from '../shared/maps/index.js';
-import { validateMap } from '../shared/maps/format.js';
+import { validateMap, withUvOff } from '../shared/maps/format.js';
 import { createMapMeshes } from './world/mapRenderer.js';
 import { createLocalPlayer, resolveSensitivity, resolveFov } from './player/localPlayer.js';
 import { createStartScreen } from './ui/startScreen.js';
@@ -47,11 +47,15 @@ scene.background = new THREE.Color(0x101014);
 
 // Mapa escolhido por ?mapa=<id> no endereço (padrão: sandbox).
 const mapId = new URLSearchParams(window.location.search).get('mapa');
-const map = getMap(mapId);
-if (mapId && mapId !== map.id) console.warn(`Mapa "${mapId}" não existe; usando "${map.id}".`);
-const check = validateMap(map);
-if (!check.ok) throw new Error(`Mapa "${map.id}" inválido: ${check.errors.join('; ')}`);
-scene.add(createMapMeshes(map));
+const mapFile = getMap(mapId);
+if (mapId && mapId !== mapFile.id) console.warn(`Mapa "${mapId}" não existe; usando "${mapFile.id}".`);
+const check = validateMap(mapFile);
+if (!check.ok) throw new Error(`Mapa "${mapFile.id}" inválido: ${check.errors.join('; ')}`);
+// Para jogar: Tinta UV começa apagada (invisível e sem colisão). Acender é a F4-02.
+const map = withUvOff(mapFile);
+// ?ver-uv=1 (F4-07): mostra os blocos de Tinta UV apagados como contorno roxo (para quem monta mapa).
+const showUv = new URLSearchParams(window.location.search).get('ver-uv') === '1';
+scene.add(createMapMeshes(map, { showUv }));
 scene.add(createSigns(map)); // placas com o nome de cada estação (mapa de treino)
 scene.add(createFloorMarks(map)); // marcas no chão (faixas do cronômetro, entrada do túnel)
 console.info(`LUZ NEGRA: mapa "${map.name}" (${map.boxes.length} caixas)`);

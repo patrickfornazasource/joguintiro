@@ -3,7 +3,14 @@
 //
 // Mapa: { id, name, boxes: [{ min:{x,y,z}, max:{x,y,z}, type, ...extra }], spawns: [{ x, y, z, yaw }] }
 // Unidades: metros. y é a altura. yaw em radianos (0 = olhando para -z).
-import { PHYSICS, PLAYER } from '../constants.js';
+//
+// Tinta UV (F4-07): um bloco de Tinta UV é uma caixa `type: 'uv'` (crie com
+// `box(..., BOX_TYPES.UV)`). O arquivo do mapa guarda só o lugar e o tamanho do bloco. Se ele está
+// aceso ou apagado é estado do jogo (F4-02 e F4-03), no campo `active`, que por isso não pode vir
+// no arquivo do mapa. O jogo começa com todos apagados (`withUvOff`). Nenhum ponto de nascimento
+// pode ficar dentro ou logo em cima de um bloco de Tinta UV: quem nasce não pode depender de bloco
+// apagado. `uvBoxes(map)` lista os blocos de Tinta UV de um mapa.
+import { PHYSICS, PLAYER, MOVE } from '../constants.js';
 
 /** Tipos de bloco conhecidos. */
 export const BOX_TYPES = Object.freeze({
@@ -15,7 +22,7 @@ export const BOX_TYPES = Object.freeze({
   PAD: 'pad',
   /** Corrimão deslizável. */
   RAIL: 'rail',
-  /** Tinta UV (reservado para a Fase 4). */
+  /** Tinta UV (Fase 4): só sólido e visível quando aceso. Ver o começo do arquivo. */
   UV: 'uv',
 });
 
@@ -88,6 +95,34 @@ function inside(s, b) {
 }
 
 /**
+ * Os pés de quem nasce em s ficam logo em cima da caixa (apoiados nela)? Corpo sobre o topo, com
+ * folga de um degrau (MOVE.STEP_HEIGHT) acima dele.
+ */
+function onTop(s, b) {
+  const r = PLAYER.RADIUS;
+  const e = PHYSICS.CONTACT_EPSILON;
+  return s.x - r < b.max.x - e && s.x + r > b.min.x + e
+    && s.z - r < b.max.z - e && s.z + r > b.min.z + e
+    && s.y >= b.max.y - e && s.y <= b.max.y + MOVE.STEP_HEIGHT;
+}
+
+/** Blocos de Tinta UV do mapa (caixas `type: 'uv'`), na ordem do arquivo. */
+export function uvBoxes(map) {
+  return (map?.boxes ?? []).filter((b) => b && b.type === BOX_TYPES.UV);
+}
+
+/**
+ * Cópia do mapa para jogar, com todos os blocos de Tinta UV apagados (`active: false`): sem
+ * colisão e invisíveis. O arquivo do mapa não muda. Quem acende os blocos é a F4-02.
+ */
+export function withUvOff(map) {
+  return {
+    ...map,
+    boxes: map.boxes.map((b) => (b && b.type === BOX_TYPES.UV ? { ...b, active: false } : b)),
+  };
+}
+
+/**
  * Confere se um mapa está bem formado.
  * @returns {{ ok: boolean, errors: string[] }}
  */
@@ -109,6 +144,7 @@ export function validateMap(map) {
         if (!(b.min[axis] < b.max[axis])) errors.push(`caixa ${i}: invertida ou vazia no eixo ${axis}`);
       }
       if (!KNOWN_TYPES.has(b.type)) errors.push(`caixa ${i}: tipo desconhecido "${b.type}"`);
+      if ('active' in b) errors.push(`caixa ${i}: o campo active (aceso ou apagado) é estado do jogo, não vem no arquivo do mapa`);
       if (b.type === BOX_TYPES.RAIL && (b.from || b.to)) {
         if (!isVec(b.from) || !isVec(b.to)) errors.push(`caixa ${i}: corrimão com from/to inválidos`);
         else if (Math.hypot(b.to.x - b.from.x, b.to.y - b.from.y, b.to.z - b.from.z) < 0.5) {
@@ -129,6 +165,8 @@ export function validateMap(map) {
       if (Array.isArray(map.boxes)) {
         const hit = map.boxes.findIndex((b) => b && isVec(b.min) && isVec(b.max) && inside(s, b));
         if (hit >= 0) errors.push(`nascimento ${i}: dentro da caixa ${hit}`);
+        const uv = map.boxes.findIndex((b) => b && b.type === BOX_TYPES.UV && isVec(b.min) && isVec(b.max) && onTop(s, b));
+        if (uv >= 0) errors.push(`nascimento ${i}: em cima da Tinta UV ${uv} (apagada, não segura ninguém)`);
       }
     });
   }

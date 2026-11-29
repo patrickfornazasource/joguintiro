@@ -4,6 +4,7 @@
 //   corredor leste (indo para -z): 4 corrida na parede, 5 torre de pulo na parede, 6 salto da torre;
 //   corredor sul (indo para -x): 7 dash sobre um vão, 8 plataformas de salto;
 //   corredor oeste (indo para +z): 9 escada com corrimão; e a volta fecha no começo (10 circuito).
+// Fora da volta, no canto sudeste: 11 Tinta UV (F4-07), blocos que só acendem com a aura (F4-02).
 // Medidas em metros; o topo do chão fica em y = 0. Quem cai num fosso renasce na estação mais perto.
 import { box, rail, BOX_TYPES as T } from './format.js';
 
@@ -152,9 +153,35 @@ function rangeBoxes() {
   return out;
 }
 
+// ---- Estação 11: Tinta UV (F4-07) ----
+// No canto sudeste, indo para -z: escada de Tinta UV (a "rampa": degraus de 0,25 m) até uma
+// plataforma de Tinta UV (topo a 2 m), depois uma parede de Tinta UV à esquerda sobre um vão e uma
+// plataforma de chegada comum (sólida). Os blocos de Tinta UV ficam apagados (invisíveis e sem
+// colisão) até a F4-02 acendê-los com a aura; com ?ver-uv=1 aparecem como contorno roxo.
+export const TREINO_UV = Object.freeze({
+  x: 90, // centro da estação
+  stairs: { z0: -64, count: 8, rise: 0.25, width: 3 }, // de z = -64 até -68, sobe até 2 m
+  platform: { minX: 88, maxX: 92, minZ: -74, maxZ: -68, top: 2 }, // Tinta UV
+  wall: { x: 87.75, minZ: -88, maxZ: -76, height: 6 }, // Tinta UV, face de corrida em x = 88
+  landing: { minX: 88, maxX: 92, minZ: -96, maxZ: -88, top: 2 }, // sólida
+});
+
+function uvStation() {
+  const u = TREINO_UV;
+  const st = u.stairs;
+  const out = stairsZ(u.x, st.z0, -1, st.count, st.rise, st.width).map((b) => ({ ...b, type: T.UV }));
+  const pl = u.platform;
+  out.push(box(u.x, pl.top / 2, (pl.minZ + pl.maxZ) / 2, pl.maxX - pl.minX, pl.top, pl.maxZ - pl.minZ, T.UV));
+  const w = u.wall;
+  out.push(box(w.x, w.height / 2, (w.minZ + w.maxZ) / 2, 0.5, w.height, w.maxZ - w.minZ, T.UV));
+  const l = u.landing;
+  out.push(box(u.x, l.top / 2, (l.minZ + l.maxZ) / 2, l.maxX - l.minX, l.top, l.maxZ - l.minZ));
+  return out;
+}
+
 export const treino = Object.freeze({
   id: 'treino',
-  name: 'Treino (10 estações)',
+  name: 'Treino (11 estações)',
   boxes: [
     ...floorWithHoles(HOLES),
     // Paredes externas e bloco central (separa os corredores e força a volta)
@@ -191,8 +218,11 @@ export const treino = Object.freeze({
 
     // Área dos alvos: paredes de corrida e plataformas dos alvos elevados
     ...rangeBoxes(),
+
+    // 11: Tinta UV
+    ...uvStation(),
   ],
-  // Um ponto de nascimento por estação (1 a 10), no começo de cada uma.
+  // Um ponto de nascimento por estação (1 a 11), no começo de cada uma.
   spawns: [
     { x: -92, y: 0, z: 77, yaw: EAST }, // 1
     { x: -25, y: 0, z: 71, yaw: EAST }, // 2
@@ -204,6 +234,7 @@ export const treino = Object.freeze({
     { x: 14, y: 0, z: -77, yaw: WEST }, // 8
     { x: -77, y: 0, z: -58, yaw: NORTH }, // 9
     { x: -92, y: 0, z: 62, yaw: EAST }, // 10 (circuito completo: começa na faixa de largada)
+    { x: 90, y: 0, z: -58, yaw: SOUTH }, // 11 (Tinta UV: no chão, antes da escada de Tinta UV)
   ],
   // Áreas dos alvos de treino (F2-05): no corredor oeste, depois do corrimão da estação 9, junto das
   // paredes de corrida e em plataformas (TREINO_RANGE). Aqui os alvos aparecem sem ?alvos=N.
@@ -220,6 +251,7 @@ export const treino = Object.freeze({
     { x: 8, y: 2.6, z: -77, yaw: WEST, title: '8 · Plataformas de salto', lines: ['Pise na plataforma verde.', 'Uma lança na outra até o outro lado.'] },
     { x: -77, y: 2.6, z: -51, yaw: NORTH, title: '9 · Escada com corrimão', lines: ['Suba a escada segurando W e, no alto,', 'puxe D (direita): você desce o corrimão.'] },
     { x: -86, y: 2.6, z: 62, yaw: EAST, title: '10 · Circuito completo', lines: ['Saia da faixa verde: o tempo começa.', 'Dê a volta toda até a faixa vermelha.'] },
+    { x: 94.5, y: 2.6, z: -62, yaw: SOUTH, title: '11 · Tinta UV', lines: ['Blocos que só aparecem e seguram', 'com a aura de luz negra (em breve).'] },
   ],
   // Cronômetro do circuito: sair da faixa de largada começa; entrar na de chegada termina, mas só
   // depois de passar, na ordem, pelos corredores leste (estações 4 a 6), sul (7 e 8) e oeste (9).

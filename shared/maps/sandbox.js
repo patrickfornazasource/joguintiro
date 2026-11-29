@@ -80,6 +80,16 @@ export const STAIR_RAIL = Object.freeze({
   to: Object.freeze({ x: -8.4, y: 0.3, z: 5 }),
 });
 
+/**
+ * Blocos de Tinta UV do Sandbox (F4-07): uma parede (x = 12, z de -2 a 6, 4 m de altura), uma
+ * plataforma solta (topo a 1,5 m) e uma ponte alta (topo a 3,5 m) perto do bloco de 2 m.
+ */
+export const SANDBOX_UV = Object.freeze([
+  box(12, 2, 2, 0.5, 4, 8, T.UV),
+  box(5, 1.4, 4, 3, 0.2, 3, T.UV),
+  box(-12, 3.4, -4, 3, 0.2, 3, T.UV),
+]);
+
 /** Altura das paredes externas do Sandbox (m). Ver o comentário nas paredes. */
 export const OUTER_WALL_HEIGHT = 20;
 
@@ -119,6 +129,8 @@ export const sandbox = Object.freeze({
     rail(STAIR_RAIL.from, STAIR_RAIL.to),
     // Corredor de corrida na parede com "fosso" (F1-12)
     ...wallrunCorridor(),
+    // Tinta UV (F4-07): apagada (invisível e sem colisão) até a F4-02; ?ver-uv=1 mostra o contorno.
+    ...SANDBOX_UV,
   ],
   spawns: [
     { x: 0, y: 0, z: 20, yaw: 0 },
