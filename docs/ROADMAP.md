@@ -97,7 +97,7 @@ Objetivo: correr, pular, deslizar e correr na parede precisa ser gostoso **antes
 - [x] **[F3-02](tarefas/F3-02.md)** Sincronização de posição. Cliente envia estado 20x/s; servidor repassa a todos.
 - [x] **[F3-03](tarefas/F3-03.md)** Interpolação. Outros jogadores desenhados 100 ms no passado, suavemente.
 - [x] **[F3-04](tarefas/F3-04.md)** Modelo do jogador remoto. Corpo, cabeça, cor, nome flutuante.
-- [ ] **[F3-05](tarefas/F3-05.md)** Tiros e dano pela rede. Servidor valida limites (dano máximo, cadência, distância) e decide mortes.
+- [x] **[F3-05](tarefas/F3-05.md)** Tiros e dano pela rede. Servidor valida limites (dano máximo, cadência, distância) e decide mortes.
 - [ ] **[F3-06](tarefas/F3-06.md)** Empurrão ao levar dano. Desligado por padrão até o dono decidir (GDD, seção 11).
 - [ ] **[F3-07](tarefas/F3-07.md)** Placar (Tab) e feed de abates.
 - [x] **[F3-08](tarefas/F3-08.md)** Link de convite. `?sala=abc123` coloca todos na mesma sala.

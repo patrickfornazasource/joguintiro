@@ -7,9 +7,12 @@
 // laço de passo fixo, ver step()) e guarda os snapshots com os outros jogadores.
 // F3-03: cada snapshot vai para a fila de cada outro jogador (shared/net/interpolation.js) e
 // acerta o relógio do servidor; others() devolve os outros NET.INTERP_DELAY no passado, lisos.
-// Tiros pela rede chegam nas próximas tarefas.
+// F3-05: manda um pedido por disparo (hit, can, discharge) e quando cai do mapa (fell), com a hora
+// de jogo desde que entrou na sala (soma dos passos fixos); recebe damage, death e respawn numa fila
+// que o main.js lê a cada passo, e a vida do servidor no snapshot.
 import { NET } from '../../shared/constants.js';
-import { MSG, ERR, createRoomView, applyServerMessage, sanitizeName } from '../../shared/net/protocol.js';
+import { MSG, ERR, createRoomView, applyServerMessage, sanitizeName, encodeHit, encodeCan, encodeDischarge, encodeFell, decodeCombatMessage } from '../../shared/net/protocol.js';
+import { playerBox } from '../../shared/combat/playerBox.js';
 import { validateRoomCode } from '../../shared/net/roomCode.js';
 import { encodeState, decodeSnapshot, createSendClock } from '../../shared/net/snapshot.js';
 import { createStateBuffer, pushState, sampleState, createServerClock } from '../../shared/net/interpolation.js';
@@ -59,6 +62,103 @@ export function roomStatus(state) {
     return { text, full: false, inRoom: false };
   }
   return { text: 'conectando...', full: false, inRoom: false };
+}
+
+/** Giro e inclinação (rad) de uma direção de comprimento 1 (yaw 0 = -z, como aimDir). */
+export function dirAngles(d) {
+  return { yaw: Math.atan2(-d.x, -d.z), pitch: Math.asin(Math.max(-1, Math.min(1, d.y))) };
+}
+
+/**
+ * Pedidos de combate (F3-05) a partir dos eventos de um passo do jogador local, já no formato da
+ * rede. Um pedido hit por disparo de raio, mesmo sem acerto (os bagos do Spray do mesmo passo viram
+ * um só); um can por lata, um discharge por Descarga e um fell ao cair do mapa.
+ * @param {Array} events eventos do passo (player.events)
+ * @param {number} ct hora de jogo do cliente (s)
+ */
+export function combatRequests(events, ct) {
+  const out = [];
+  let spray = null;
+  for (const e of events ?? []) {
+    if (!e) continue;
+    if (e.type === 'shot') {
+      const target = e.hit === 'target' && typeof e.targetId === 'string';
+      if (e.weapon === 'spray') {
+        if (!spray) {
+          spray = { weapon: 'spray', ct, origin: e.origin, ...dirAngles(e.aim ?? e.dir), speed: e.speed ?? 0, burst: 1, hits: [] };
+          out.push(spray);
+        }
+        if (target) spray.hits.push({ targetId: e.targetId, part: e.part, dist: e.dist, ...dirAngles(e.dir) });
+        continue;
+      }
+      out.push({ weapon: e.weapon, ct, origin: e.origin, ...dirAngles(e.dir), speed: e.speed ?? 0, burst: e.burstIndex ?? 1, hits: target ? [{ targetId: e.targetId, part: e.part, dist: e.dist }] : [] });
+    } else if (e.type === 'canThrow') {
+      out.push({ kind: 'can', ct, origin: e.origin, ...dirAngles(e.dir) });
+    } else if (e.type === 'discharge') {
+      out.push({ kind: 'discharge', ct, origin: e.origin, ...dirAngles(e.dir), charge: e.spent });
+    } else if (e.type === 'fell') {
+      out.push({ kind: 'fell', ct });
+    }
+  }
+  return out.map((r) => {
+    if (r.kind === 'can') return encodeCan(r);
+    if (r.kind === 'discharge') return encodeDischarge(r);
+    if (r.kind === 'fell') return encodeFell(r.ct);
+    return encodeHit(r);
+  });
+}
+
+/**
+ * Sala online (F3-05): os acertos em outros jogadores calculados aqui ainda não valem (o servidor
+ * pode recusar). Tira dos eventos o que acenderia o marcador, o número de dano e o som de acerto;
+ * o traço do tiro continua. O que vale chega do servidor (serverHitEvent).
+ */
+export function scrubRemoteHits(events) {
+  return (events ?? []).map((e) => {
+    if (!e) return e;
+    if (e.type === 'shot' && e.hit === 'target') return { ...e, hit: 'none', part: undefined, damage: 0, killed: false };
+    if (e.type === 'explosion') return { ...e, hits: 0, kills: 0, damage: 0, targets: [] };
+    if (e.type === 'discharge') return { ...e, hits: 0, damage: 0, targets: [] };
+    return e;
+  });
+}
+
+/**
+ * Confirmação de acerto do servidor (damage para quem atirou, já lida) no formato do evento 'shot'
+ * que o marcador de acerto e os números de dano já entendem.
+ */
+export function serverHitEvent(d) {
+  return { type: 'shot', weapon: d.weapon ?? 'rifle', hit: 'target', part: d.part, damage: d.amount, killed: d.killed, point: { ...d.point } };
+}
+
+/**
+ * Aplica no jogador local as mensagens de combate do servidor, na ordem (F3-05): vida (dano e
+ * regeneração), empurrão da Lata de outro jogador, morte e renascimento do próprio jogador.
+ * @param {Array} messages fila de drainCombat()
+ * @param {object} me jogador local (setHealth, applyServerImpulse, serverDeath, serverRespawn)
+ * @param {string|null} selfId
+ * @returns {{ hits: Array, lastDamage: object|null }} hits: confirmações dos meus acertos já no
+ *   formato do evento 'shot' (marcador e números de dano); lastDamage: o último dano que levei
+ */
+export function applyServerCombat(messages, me, selfId) {
+  const hits = [];
+  let lastDamage = null;
+  for (const c of messages ?? []) {
+    if (c.type === 'health') me.setHealth(c.health);
+    else if (c.type === 'damage' && c.role === 'attacker') hits.push(serverHitEvent(c));
+    else if (c.type === 'damage' && c.role === 'victim') {
+      me.setHealth(c.health);
+      if (c.impulse) me.applyServerImpulse(c.impulse);
+      lastDamage = c;
+    } else if (c.type === 'death' && c.id === selfId) me.serverDeath();
+    else if (c.type === 'respawn' && c.id === selfId) me.serverRespawn(c.pos, c.yaw);
+  }
+  return { hits, lastDamage };
+}
+
+/** Outros jogadores vivos como alvos do tiro: a caixa da F3-04 (mesma do desenho e do servidor) e o id. */
+export function remoteTargets(others) {
+  return (others ?? []).filter((o) => o && !o.dead && o.pos).map((o) => ({ ...playerBox(o), id: o.id }));
 }
 
 /**
@@ -145,7 +245,12 @@ export function createRemoteInterpolation(net = NET) {
  *   outro mapa (o jogo recarrega com o mapa certo).
  */
 export function createNetClient({ room, name, map, url, onMap } = {}) {
-  const state = { status: 'conectando', view: createRoomView(), lastError: null, everConnected: false, sent: 0, received: 0 };
+  // F3-05: serverHealth e rejected vêm do snapshot (vida no servidor e pedidos recusados).
+  const state = { status: 'conectando', view: createRoomView(), lastError: null, everConnected: false, sent: 0, received: 0, serverHealth: null, rejected: 0, combatSent: 0 };
+  /** Mensagens de combate recebidas (damage, death, respawn), lidas pelo main.js a cada passo. */
+  let combatInbox = [];
+  /** Hora de jogo desde que entrou na sala (s): soma dos passos fixos (ct dos pedidos). */
+  let gameTime = 0;
   const snapshots = createSnapshotBuffer();
   const sendClock = createSendClock(NET.CLIENT_SEND_RATE);
   const remote = createRemoteInterpolation(NET);
@@ -193,9 +298,21 @@ export function createNetClient({ room, name, map, url, onMap } = {}) {
         if (snapshots.push(snap, performance.now())) {
           state.received++;
           remote.onSnapshot(snap, localSeconds());
+          if (snap.health !== undefined) {
+            state.serverHealth = snap.health;
+            // Na mesma fila do dano, na ordem em que chegou (um snapshot velho não desfaz um dano novo).
+            combatInbox.push({ type: 'health', health: snap.health });
+          }
+          if (snap.rejected !== undefined) state.rejected = snap.rejected;
         }
         return;
       }
+      if (msg && (msg.t === MSG.DAMAGE || msg.t === MSG.DEATH || msg.t === MSG.RESPAWN)) {
+        const c = decodeCombatMessage(msg);
+        if (c) combatInbox.push(c);
+        return;
+      }
+      if (msg && msg.t === MSG.WELCOME) gameTime = 0;
       if (msg && msg.t === MSG.PONG && pingSentAt !== null) {
         remote.clock.onPong(pingSentAt, localSeconds());
         pingSentAt = null;
@@ -212,6 +329,8 @@ export function createNetClient({ room, name, map, url, onMap } = {}) {
       snapshots.clear();
       remote.clear();
       pingSentAt = null;
+      combatInbox = [];
+      state.serverHealth = null;
       retry();
     });
     ws.addEventListener('error', () => {}); // o 'close' trata
@@ -237,6 +356,7 @@ export function createNetClient({ room, name, map, url, onMap } = {}) {
      * Devolve true quando enviou.
      */
     step(dt, getState) {
+      if (state.view.room) gameTime += dt; // F3-05: relógio de jogo dos pedidos de combate
       if (!sendClock.tick(dt)) return false;
       if (!state.view.room || !ws || ws.readyState !== WebSocket.OPEN) return false;
       seq += 1;
@@ -250,6 +370,34 @@ export function createNetClient({ room, name, map, url, onMap } = {}) {
      */
     others() {
       return remote.sample(localSeconds());
+    },
+    /** Na sala e conectado (F3-05: regras online valem). */
+    get inRoom() {
+      return !!state.view.room && !!ws && ws.readyState === WebSocket.OPEN;
+    },
+    /** Meu id na sala (ou null). */
+    get selfId() {
+      return state.view.selfId;
+    },
+    /**
+     * Manda os pedidos de combate dos eventos deste passo (F3-05). Chamar depois de step(). Fora
+     * da sala não manda nada. Devolve quantos saíram.
+     */
+    sendCombat(events) {
+      if (!this.inRoom) return 0;
+      const msgs = combatRequests(events, gameTime);
+      for (const m of msgs) send(m);
+      state.combatSent += msgs.length;
+      return msgs.length;
+    },
+    /**
+     * Mensagens de combate que chegaram desde a última leitura, na ordem (e esvazia a fila):
+     * damage, death, respawn (decodeCombatMessage) e { type: 'health' } da vida no snapshot.
+     */
+    drainCombat() {
+      const out = combatInbox;
+      combatInbox = [];
+      return out;
     },
     /** Relógio do servidor (F3-03), para o painel de depuração. */
     clock: remote.clock,

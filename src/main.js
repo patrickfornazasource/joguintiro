@@ -22,7 +22,7 @@ import { createSigns, createFloorMarks } from './world/signs.js';
 import { createCircuitTimer, createTimerDisplay } from './ui/timer.js';
 import { isTuningEnabled, loadTuning, createTuningPanel } from './ui/tuning.js';
 import { createSounds } from './audio/sounds.js';
-import { createNetClient, resolveOnline, resolveName, roomStatus } from './net/client.js';
+import { createNetClient, resolveOnline, resolveName, roomStatus, remoteTargets, scrubRemoteHits, applyServerCombat } from './net/client.js';
 import { generateRoomCode, roomUrl, inviteUrl } from '../shared/net/roomCode.js';
 import { playerState } from '../shared/net/snapshot.js';
 import { createRemotePlayers, ghostPlayers } from './world/remotePlayers.js';
@@ -260,6 +260,8 @@ const ACTION_LABELS = {
   weapon4: 'arma 4',
 };
 const keyText = (k) => (k ? `${k.code || '(sem código)'} / ${k.key === ' ' ? 'Espaço' : k.key}` : '-');
+// F3-05: último dano que levei na sala online (painel F3; a direção é para a F3-06).
+let lastDamageTaken = null;
 
 const loop = createLoop({
   step: PHYSICS.FIXED_DT,
@@ -267,12 +269,33 @@ const loop = createLoop({
   update(dt) {
     cube.rotation.y += DEMO.CUBE_SPIN_SPEED * dt;
     for (const t of targets) stepTarget(t, map, dt, targetsCfg, me.move);
+    // F3-05: na sala (conectado), o servidor decide a vida e as mortes e o tiro acerta os outros
+    // jogadores (100 ms no passado, como desenhados). Se a conexão cair, volta às regras de sozinho.
+    const onlineNow = !!netClient?.inRoom;
+    if (me.online !== onlineNow) me.setOnline(onlineNow);
+    if (onlineNow) me.setRemoteTargets(remoteTargets(netClient.others()));
     me.step(input, dt);
     // F3-02: manda o próprio estado NET.CLIENT_SEND_RATE vezes por segundo (relógio do passo fixo).
     netClient?.step(dt, () => playerState(me.player, { yaw: me.yaw, pitch: me.pitch, weaponId: me.weapon?.id, dead: me.dead }));
-    damageNumbers.addEvents(me.player.events); // número de dano perto de cada alvo atingido
+    let events = me.player.events;
+    let serverHits = [];
+    if (onlineNow) {
+      // Pedidos de tiro, Lata, Descarga e queda para o servidor; os acertos daqui só acendem o HUD
+      // quando o servidor confirmar (as confirmações entram no lugar deles).
+      netClient.sendCombat(events);
+      const server = applyServerCombat(netClient.drainCombat(), me, netClient.selfId);
+      if (server.lastDamage) lastDamageTaken = server.lastDamage;
+      serverHits = server.hits;
+      events = scrubRemoteHits(events);
+    }
+    // Confirmações do servidor: marcador, número de dano e som de acerto (sem traço, coice nem som de tiro).
+    for (const h of serverHits) {
+      combatHud.marker.onEvent(h);
+      sounds.hit?.({ head: h.part === 'head', killed: h.killed });
+    }
+    damageNumbers.addEvents(serverHits.length ? events.concat(serverHits) : events); // número de dano perto de cada alvo atingido
     // Traço de cada tiro deste passo (F2-02).
-    for (const e of me.player.events) {
+    for (const e of events) {
       viewmodel.onEvent(e); // coice da arma na tela (F2-10)
       sounds.play(e); // som de tiro, acerto, pulo, deslize, plataforma de salto e Lata (F2-11)
       // Explosão da Lata (F2-07): o desenho e o marcador de acerto (se pegou algum alvo).
@@ -346,6 +369,10 @@ const loop = createLoop({
       debug.set('outros jogadores', snap ? `${snap.players.length}, último há ${Math.round(now - snap.receivedAt)} ms` : '-');
       const clock = netClient.clock;
       debug.set('relógio (F3-03)', clock.synced ? `ping ${Math.round(clock.rtt * 1000)} ms, desenho ${Math.round(NET.INTERP_DELAY * 1000)} ms atrás` : '-');
+      const st = netClient.state;
+      debug.set('vida no servidor (F3-05)', st.serverHealth === null ? '-' : `${Math.ceil(st.serverHealth)} de ${PLAYER.MAX_HEALTH}`);
+      debug.set('pedidos de combate (F3-05)', `${st.combatSent} enviados, ${st.rejected} recusados pelo servidor`);
+      debug.set('último dano recebido', lastDamageTaken ? `${lastDamageTaken.amount.toFixed(1)} de ${lastDamageTaken.by ?? 'queda'} (${lastDamageTaken.weapon ?? 'queda'})` : '-');
     }
     debug.set('posição', p.pos);
     debug.set('velocidade (m/s)', Math.hypot(p.vel.x, p.vel.z));
