@@ -172,7 +172,7 @@ export function createRemotePlayers(scene) {
 
 /**
  * Captura de teste (?fantasma=1, só sem sala): dois jogadores falsos à frente do nascimento, um em
- * pé e um agachado, olhando para quem nasceu. Devolve { players, roster } no formato de sync().
+ * pé (com velocidade alta, para mostrar a aura da F4-01) e um agachado, olhando para quem nasceu. Devolve { players, roster } no formato de sync().
  */
 export function ghostPlayers(spawn) {
   const fx = -Math.sin(spawn.yaw);
@@ -183,7 +183,8 @@ export function ghostPlayers(spawn) {
   const base = { vel: { x: 0, y: 0, z: 0 }, yaw: spawn.yaw + Math.PI, pitch: 0, weapon: 'rifle', onGround: true, wallrun: false, dead: false };
   return {
     players: [
-      { ...base, id: 'fantasma-1', pos: at(-s), low: false },
+      // F4-01: o Fantasma "corre" de lado (só a velocidade, parado no lugar) para a captura mostrar a aura.
+      { ...base, id: 'fantasma-1', pos: at(-s), low: false, vel: { x: -fz * REMOTE_VIEW.GHOST_SPEED, y: 0, z: fx * REMOTE_VIEW.GHOST_SPEED } },
       { ...base, id: 'fantasma-2', pos: at(s), low: true },
     ],
     roster: [
