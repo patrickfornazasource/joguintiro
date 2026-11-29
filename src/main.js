@@ -26,6 +26,11 @@ import { createNetClient, resolveOnline, resolveName, roomStatus, remoteTargets,
 import { generateRoomCode, roomUrl, inviteUrl } from '../shared/net/roomCode.js';
 import { playerState } from '../shared/net/snapshot.js';
 import { createRemotePlayers, ghostPlayers } from './world/remotePlayers.js';
+import { watchStartupErrors } from './ui/startupError.js';
+
+// Erro antes do primeiro quadro (ex.: o navegador não deixa usar a placa de vídeo): mostra um aviso
+// na tela em vez de deixar tudo preto.
+watchStartupErrors();
 
 const canvas = document.getElementById('game');
 

@@ -13,7 +13,7 @@
 import { NET, MOVE, WEAPONS, PLAYER, CHARGE } from '../constants.js';
 import { rifleDamage, sprayPelletDamage, sniperDamage, weaponInterval, aimDir } from '../combat/weapons.js';
 import { castRay } from '../combat/hitscan.js';
-import { playerHitbox } from '../combat/hitbox.js';
+import { playerBox } from '../combat/playerBox.js';
 import { minRechargeTime } from '../combat/charge.js';
 
 /** Motivos de recusa (contados por jogador no servidor, painel F3). */
@@ -194,7 +194,7 @@ export function validateHit(req, ctx, { cfg = WEAPONS, net = NET, move = MOVE, p
       }
     }
     const point = { x: req.origin.x + dir.x * h.dist, y: req.origin.y + dir.y * h.dist, z: req.origin.z + dir.z * h.dist };
-    const box = playerHitbox(t.state, { player });
+    const box = playerBox(t.state, { player });
     const full = { min: box.body.min, max: box.head.max };
     const slack = distanceSlack(t.state, net);
     if (distToBox(point, full) > slack + 1e-9) {

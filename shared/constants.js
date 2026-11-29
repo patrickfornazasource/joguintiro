@@ -515,7 +515,7 @@ export const NET = Object.freeze({
  */
 export const PLAYER_COLORS = Object.freeze(['#ff2bd6', '#7dff3a', '#ff8a1f', '#22f2ff', '#ffe81f', '#b98aff', '#ff2a3d', '#f4f4ff']);
 
-/** Desenho do jogador remoto (F3-04). Só visual; as medidas do corpo vêm da caixa de acerto (shared/combat/hitbox.js). */
+/** Desenho do jogador remoto (F3-04). Só visual; as medidas do corpo vêm da caixa de acerto (shared/combat/playerBox.js). */
 export const REMOTE_VIEW = Object.freeze({
   /** Cor do contorno escuro em volta do corpo e da cabeça (hex). */
   OUTLINE_COLOR: '#050308',

@@ -367,7 +367,7 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
       online = !!value;
       if (!online) remoteTargets = [];
     },
-    /** Outros jogadores que o tiro pode acertar agora (caixas de playerHitbox com o id). */
+    /** Outros jogadores que o tiro pode acertar agora (caixas de playerBox com o id). */
     setRemoteTargets(list) {
       remoteTargets = online ? list : [];
     },

@@ -5,6 +5,14 @@
 // cada morte (objetos na cena, geometrias, texturas, efeitos, elementos da página), se um programa de
 // desenho novo aparece no meio do jogo, se o jogador não renasce ou se o jogo para de desenhar.
 // Usa ?teste=1 (o jogo expõe window.__teste só com ele).
+// --navegador firefox: usa o Firefox do Playwright ("npx playwright install firefox") em vez do Chromium.
+// --modo-dev: abre o jogo pelo Vite de desenvolvimento (como no npm run dev), com cada arquivo carregado
+// separado, em vez do jogo montado pelo build. Pega arquivo que não carrega só no modo dev.
+// --sem-webgl: abre o navegador sem placa de vídeo (WebGL) e confere que aparece o aviso na tela
+// ("O navegador não deixou o jogo usar a placa de vídeo"), e não uma tela preta.
+// --bloquear-arquivo CAMINHO: finge um bloqueador de anúncios barrando esse arquivo (ex.:
+// shared/combat/playerBox.js; use com --modo-dev) e confere que o aviso falando do bloqueador aparece em até 3 s.
+// Sempre: falha se o jogo não ficar pronto (window.__READY) ou se o desenho do jogo sair todo preto.
 // Por padrão, clica no jogo antes da foto (como uma pessoa: a tela "Clique para jogar" some).
 // Com --sem-clique, fotografa a tela inicial. --tecla aperta uma tecla antes da foto (pode repetir),
 // ex.: --tecla F4 abre o painel de ajuste (com ?ajuste=1).
@@ -16,12 +24,13 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, preview } from 'vite';
-import { chromium } from 'playwright';
+import { build, preview, createServer } from 'vite';
+import { chromium, firefox } from 'playwright';
 import { HEALTH } from '../shared/constants.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const READY_TIMEOUT_MS = 10_000;
+const BLOCKED_WARNING_MS = 3000; // arquivo barrado: o aviso precisa sair bem antes do prazo genérico do index.html
 const VIEWPORT = { width: 1280, height: 720 };
 const FIRE_SETTLE_MS = 1500; // depois de cada tiro: a lata voa, explode e a explosão some
 const CLICK_SETTLE_MS = 400; // depois do clique, tempo para a tela inicial sumir e a imagem assentar
@@ -29,7 +38,7 @@ const RESPAWN_SETTLE_MS = 700; // depois do tempo de renascer, margem para o jog
 const RESPAWN_SLOW_EXTRA_MS = 5000; // máquina lenta (CI com poucos quadros por segundo): espera a mais até renascer
 
 function parseArgs(argv) {
-  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], fireAll: false, deaths: 0 };
+  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], fireAll: false, deaths: 0, noWebgl: false, browser: 'chromium', dev: false, block: '' };
   for (let i = 0; i < argv.length; i++) {
     const [key, inline] = argv[i].split(/=(.*)/s);
     const value = () => (inline !== undefined ? inline : argv[++i]);
@@ -38,6 +47,13 @@ function parseArgs(argv) {
     else if (key === '--sem-clique') opts.click = false;
     else if (key === '--tecla') opts.keys.push(value());
     else if (key === '--atirar-todas') opts.fireAll = true;
+    else if (key === '--sem-webgl') opts.noWebgl = true;
+    else if (key === '--modo-dev') opts.dev = true;
+    else if (key === '--bloquear-arquivo') opts.block = value() ?? '';
+    else if (key === '--navegador') {
+      opts.browser = value();
+      if (!['chromium', 'firefox'].includes(opts.browser)) throw new Error('--navegador precisa ser chromium ou firefox');
+    }
     else if (key === '--morrer') {
       opts.deaths = Number(value());
       if (!Number.isInteger(opts.deaths) || opts.deaths < 2) throw new Error('--morrer precisa de um número inteiro a partir de 2');
@@ -65,13 +81,18 @@ function freePort() {
   });
 }
 
-async function launchBrowser() {
+async function launchBrowser(args = [], engine = 'chromium') {
+  if (engine === 'firefox') {
+    // Sem placa de vídeo no Firefox: desliga o WebGL pelas preferências.
+    const firefoxUserPrefs = args.length ? { 'webgl.disabled': true } : {};
+    return firefox.launch({ headless: true, firefoxUserPrefs });
+  }
   // Primeiro o Chromium do Playwright; se não estiver instalado, Chrome ou Edge do computador.
   const attempts = [{}, { channel: 'chrome' }, { channel: 'msedge' }];
   const failures = [];
   for (const extra of attempts) {
     try {
-      return await chromium.launch({ headless: true, ...extra });
+      return await chromium.launch({ headless: true, args, ...extra });
     } catch (err) {
       failures.push(`${extra.channel || 'chromium'}: ${err.message.split('\n')[0]}`);
     }
@@ -125,6 +146,107 @@ async function dieRepeatedly(page, n) {
   return errors;
 }
 
+/**
+ * Tela preta: lê um quadrado do meio do desenho do jogo logo depois de um quadro (o fundo da cena já
+ * não é preto puro) e falha se tudo estiver apagado ou se não houver desenho.
+ */
+async function checkNotBlack(page) {
+  const lit = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => {
+          const c = document.getElementById('game');
+          const gl = c && (c.getContext('webgl2') || c.getContext('webgl'));
+          if (!gl || gl.drawingBufferWidth === 0) return resolve(-1);
+          const w = 64;
+          const h = 64;
+          const buf = new Uint8Array(w * h * 4);
+          gl.readPixels((gl.drawingBufferWidth - w) >> 1, (gl.drawingBufferHeight - h) >> 1, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+          let n = 0;
+          for (let i = 0; i < buf.length; i += 4) if (buf[i] + buf[i + 1] + buf[i + 2] > 30) n++;
+          resolve(n);
+        });
+      }),
+  );
+  if (lit < 0) return ['tela preta: o jogo não tem desenho (sem canvas ou sem WebGL)'];
+  if (lit === 0) return ['tela preta: o meio do desenho do jogo saiu todo preto'];
+  return [];
+}
+
+/** Sem WebGL o jogo precisa mostrar o aviso (e não ficar preto). */
+async function checkNoWebglWarning(page) {
+  // Espera o aviso da placa de vídeo (o aviso genérico do index.html pode aparecer antes numa máquina lenta).
+  try {
+    await page.waitForFunction(
+      () => /placa de vídeo/.test(document.getElementById('erro-ao-abrir')?.innerText ?? ''),
+      null,
+      { timeout: READY_TIMEOUT_MS },
+    );
+    return [];
+  } catch {
+    const text = await page.locator('#erro-ao-abrir').innerText().catch(() => '');
+    if (!text) return ['sem WebGL a tela ficou preta: o aviso de erro ao abrir não apareceu'];
+    return [`o aviso sem WebGL não fala da placa de vídeo: "${text.slice(0, 120)}"`];
+  }
+}
+
+/** Arquivo barrado (como um bloqueador de anúncios faz): o aviso sai logo e fala do bloqueador. */
+async function checkBlockedWarning(page) {
+  try {
+    await page.waitForFunction(
+      () => /bloqueador de anúncios/.test(document.getElementById('erro-ao-abrir')?.innerText ?? ''),
+      null,
+      { timeout: BLOCKED_WARNING_MS },
+    );
+    return [];
+  } catch {
+    return [`com um arquivo barrado, o aviso falando do bloqueador não apareceu em ${BLOCKED_WARNING_MS / 1000} s`];
+  }
+}
+
+/** Jogo normal: espera ficar pronto, confere tela preta, clica, teclas, tiros, mortes e a foto. */
+async function playAndShoot(page, opts, errors) {
+  try {
+    await page.waitForFunction(() => window.__READY === true, null, { timeout: READY_TIMEOUT_MS });
+  } catch {
+    errors.push(`o jogo não ficou pronto em ${READY_TIMEOUT_MS / 1000} s (window.__READY): tela preta ou travada ao abrir`);
+  }
+  errors.push(...(await checkNotBlack(page)));
+  if (!(await page.locator('text=Clique para jogar').isVisible().catch(() => false))) {
+    errors.push('a tela inicial ("Clique para jogar") não apareceu');
+  }
+
+  if (opts.click) {
+    // Clica no centro para entrar no jogo (some a tela inicial) e espera alguns quadros.
+    await page.mouse.click(VIEWPORT.width / 2, VIEWPORT.height / 2);
+    await page.waitForTimeout(CLICK_SETTLE_MS);
+  }
+  for (const k of opts.keys) {
+    await page.keyboard.press(k);
+    await page.waitForTimeout(CLICK_SETTLE_MS);
+  }
+
+  if (opts.fireAll) {
+    // Cada arma atira uma vez (a Sniper primeiro, com a Carga cheia; depois Rifle, Spray e Lata) e o jogo precisa seguir rodando depois.
+    for (const k of ['Digit4', 'Digit1', 'Digit2', 'Digit3']) {
+      await page.keyboard.press(k);
+      await page.waitForTimeout(CLICK_SETTLE_MS);
+      await page.mouse.down();
+      await page.waitForTimeout(80);
+      await page.mouse.up();
+      await page.waitForTimeout(FIRE_SETTLE_MS);
+    }
+    const before = await page.evaluate(() => window.__FRAMES ?? null);
+    await page.waitForTimeout(300);
+    const after = await page.evaluate(() => window.__FRAMES ?? null);
+    if (before !== null && !(after > before)) errors.push('o jogo parou de desenhar depois dos tiros');
+  }
+  if (opts.deaths) errors.push(...(await dieRepeatedly(page, opts.deaths)));
+  fs.mkdirSync(path.dirname(opts.out), { recursive: true });
+  await page.screenshot({ path: opts.out });
+  console.log(`Captura salva em ${path.relative(ROOT, opts.out)}`);
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const errors = [];
@@ -132,61 +254,48 @@ async function main() {
   let browser;
 
   try {
-    console.log('Fazendo o build...');
-    await build({ root: ROOT, logLevel: 'warn' });
-
     const port = await freePort();
-    server = await preview({
-      root: ROOT,
-      logLevel: 'warn',
-      preview: { host: '127.0.0.1', port, strictPort: true, open: false },
-    });
+    if (opts.dev) {
+      // Como no npm run dev: o Vite entrega cada arquivo de src/ e shared/ separado.
+      server = await createServer({ root: ROOT, logLevel: 'warn', server: { host: '127.0.0.1', port, strictPort: true, open: false, hmr: false } });
+      await server.listen();
+    } else {
+      console.log('Fazendo o build...');
+      await build({ root: ROOT, logLevel: 'warn' });
+      server = await preview({
+        root: ROOT,
+        logLevel: 'warn',
+        preview: { host: '127.0.0.1', port, strictPort: true, open: false },
+      });
+    }
     const url = `http://127.0.0.1:${port}/${opts.urlParams}`;
     console.log(`Abrindo ${url}`);
 
-    browser = await launchBrowser();
+    browser = await launchBrowser(opts.noWebgl ? ['--disable-webgl', '--disable-3d-apis'] : [], opts.browser);
+    console.log(`Navegador: ${opts.browser}${opts.dev ? ' (modo dev)' : ''}`);
     const page = await browser.newPage({ viewport: VIEWPORT });
+    const expectFailure = opts.noWebgl || Boolean(opts.block);
+    if (opts.block) {
+      const name = opts.block.replace(/^\/+/, '');
+      await page.route((u) => new URL(u).pathname.replace(/^\/+/, '') === name, (route) => route.abort('blockedbyclient'));
+    }
     page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(`console: ${msg.text()}`);
+      // Sem placa de vídeo o erro do WebGL é o esperado; o que importa é o aviso na tela.
+      if (msg.type() === 'error' && !expectFailure) errors.push(`console: ${msg.text()}`);
     });
-    page.on('pageerror', (err) => errors.push(`exceção: ${err.message}`));
+    page.on('pageerror', (err) => {
+      if (!expectFailure) errors.push(`exceção: ${err.message}`);
+    });
 
     await page.goto(url, { waitUntil: 'load' });
-    try {
-      await page.waitForFunction(() => window.__READY === true, null, { timeout: READY_TIMEOUT_MS });
-    } catch {
-      console.warn(`Aviso: window.__READY não ficou true em ${READY_TIMEOUT_MS / 1000} s. Capturando mesmo assim.`);
+    if (opts.block || opts.noWebgl) {
+      errors.push(...(await (opts.block ? checkBlockedWarning(page) : checkNoWebglWarning(page))));
+      fs.mkdirSync(path.dirname(opts.out), { recursive: true });
+      await page.screenshot({ path: opts.out });
+      console.log(`Captura salva em ${path.relative(ROOT, opts.out)}`);
+    } else {
+      await playAndShoot(page, opts, errors);
     }
-
-    if (opts.click) {
-      // Clica no centro para entrar no jogo (some a tela inicial) e espera alguns quadros.
-      await page.mouse.click(VIEWPORT.width / 2, VIEWPORT.height / 2);
-      await page.waitForTimeout(CLICK_SETTLE_MS);
-    }
-    for (const k of opts.keys) {
-      await page.keyboard.press(k);
-      await page.waitForTimeout(CLICK_SETTLE_MS);
-    }
-
-    if (opts.fireAll) {
-      // Cada arma atira uma vez (a Sniper primeiro, com a Carga cheia; depois Rifle, Spray e Lata) e o jogo precisa seguir rodando depois.
-      for (const k of ['Digit4', 'Digit1', 'Digit2', 'Digit3']) {
-        await page.keyboard.press(k);
-        await page.waitForTimeout(CLICK_SETTLE_MS);
-        await page.mouse.down();
-        await page.waitForTimeout(80);
-        await page.mouse.up();
-        await page.waitForTimeout(FIRE_SETTLE_MS);
-      }
-      const before = await page.evaluate(() => window.__FRAMES ?? null);
-      await page.waitForTimeout(300);
-      const after = await page.evaluate(() => window.__FRAMES ?? null);
-      if (before !== null && !(after > before)) errors.push('o jogo parou de desenhar depois dos tiros');
-    }
-    if (opts.deaths) errors.push(...(await dieRepeatedly(page, opts.deaths)));
-    fs.mkdirSync(path.dirname(opts.out), { recursive: true });
-    await page.screenshot({ path: opts.out });
-    console.log(`Captura salva em ${path.relative(ROOT, opts.out)}`);
   } catch (err) {
     errors.push(`script: ${err.message}`);
   } finally {

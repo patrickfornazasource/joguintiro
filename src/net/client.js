@@ -12,7 +12,7 @@
 // que o main.js lê a cada passo, e a vida do servidor no snapshot.
 import { NET } from '../../shared/constants.js';
 import { MSG, ERR, createRoomView, applyServerMessage, sanitizeName, encodeHit, encodeCan, encodeDischarge, encodeFell, decodeCombatMessage } from '../../shared/net/protocol.js';
-import { playerHitbox } from '../../shared/combat/hitbox.js';
+import { playerBox } from '../../shared/combat/playerBox.js';
 import { validateRoomCode } from '../../shared/net/roomCode.js';
 import { encodeState, decodeSnapshot, createSendClock } from '../../shared/net/snapshot.js';
 import { createStateBuffer, pushState, sampleState, createServerClock } from '../../shared/net/interpolation.js';
@@ -158,7 +158,7 @@ export function applyServerCombat(messages, me, selfId) {
 
 /** Outros jogadores vivos como alvos do tiro: a caixa da F3-04 (mesma do desenho e do servidor) e o id. */
 export function remoteTargets(others) {
-  return (others ?? []).filter((o) => o && !o.dead && o.pos).map((o) => ({ ...playerHitbox(o), id: o.id }));
+  return (others ?? []).filter((o) => o && !o.dead && o.pos).map((o) => ({ ...playerBox(o), id: o.id }));
 }
 
 /**

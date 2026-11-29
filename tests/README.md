@@ -33,9 +33,11 @@ npm test
 - `net-snapshot.test.js` (F3-02): formato do estado e do snapshot, estado velho e inválido ignorados, repasse só dos outros jogadores, ritmo de 20 envios por segundo e conta da banda com 8 jogadores.
 - `net-interpolation.test.js` (F3-03): movimento suave dos outros jogadores: média entre dois estados, giro pelo caminho curto, continuar pela velocidade até o limite e parar, pulo direto no teleporte, fila limitada a 1 s, relógio suave e desenho 100 ms no passado.
 - `net-colors.test.js` (F3-04): cada jogador da sala recebe uma cor da lista sem repetir; quem sai libera a cor; a cor vai no welcome e no playerJoined.
-- `combat-hitbox.test.js` (F3-04): corpo e cabeça do jogador remoto têm as medidas da caixa que o tiro acerta (mais baixo agachado).
 - `net-hits.test.js` (F3-05): o servidor confere cada tiro pela rede (cadência com a espera única das armas, relógio do cliente, origem, distância, parede, velocidade e cabeça possíveis, cone do Spray, Carga da Descarga) e decide vida, mortes, regeneração e renascimento; a Lata é simulada no servidor. Sem rede, relógio do teste.
 - `net-hits-server.test.js` (F3-05): marca de morto e vida do próprio jogador no snapshot vindas do servidor, e integração com dois clientes de verdade (um acerta o outro, a morte chega aos dois, ele renasce).
 - `net-combat-protocol.test.js` (F3-05): ida e volta das mensagens de combate (hit, can, discharge, fell, damage, death, respawn) e pedidos malformados ignorados.
 - `combat-online.test.js` (F3-05): no modo online o cliente calcula o tiro sem tirar vida (nem a própria na Lata) e o empurrão continua igual; o evento do tiro traz o id do alvo.
+- `combat-playerbox.test.js` (F3-04): corpo e cabeça do jogador remoto têm as medidas da caixa que o tiro acerta (mais baixo agachado).
+- `startup-error.test.js`: erro ao abrir o jogo vira um aviso na tela (sem placa de vídeo fala do WebGL), uma vez só, e não cobre o jogo depois que ele abriu.
+- `source-files.test.js`: todo import de src/ e shared/ aponta para um arquivo que existe (com as mesmas maiúsculas) e nenhum nome de arquivo cai nas listas de bloqueadores de anúncio (no modo dev isso deixava a tela preta).
 - `net-hits-client.test.js` (F3-05): o jogo na sala online: o tiro acerta os outros jogadores e vira pedido que o servidor aceita, o cliente não tira vida nem regenera sozinho, a morte e o renascimento vêm do servidor, cair do mapa avisa o servidor, a tecla R fica desligada e o HUD só acende com a confirmação do servidor.

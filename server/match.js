@@ -10,7 +10,7 @@ import { initHealth, applyDamage, stepHealth, chooseSpawn } from '../shared/comb
 import { createRng } from '../shared/combat/targets.js';
 import { createCan, stepProjectile, canExplosionHits } from '../shared/combat/projectiles.js';
 import { dischargeHits } from '../shared/combat/weapons.js';
-import { playerHitbox } from '../shared/combat/hitbox.js';
+import { playerBox } from '../shared/combat/playerBox.js';
 import { advance } from '../shared/loop.js';
 import { validateHit, validateCan, validateDischarge, REJECT } from '../shared/net/hitValidation.js';
 import { MSG, encodeDamageVictim, encodeDamageAttacker, encodeDeath, encodeRespawn } from '../shared/net/protocol.js';
@@ -39,7 +39,7 @@ export function createMatch({ map, net = NET, weapons = WEAPONS, health = HEALTH
   /** Corpo de combate na posição do último estado (caixa da F3-04: a mesma que o cliente acerta). */
   function syncBody(p) {
     if (!p.state) return p.body;
-    const hb = playerHitbox(p.state, { player });
+    const hb = playerBox(p.state, { player });
     p.body.pos = hb.pos;
     p.body.height = hb.height;
     p.body.radius = hb.radius;
