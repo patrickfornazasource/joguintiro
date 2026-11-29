@@ -168,6 +168,10 @@ export function createViewmodel(cfg = VIEWMODEL) {
       holder.position.set(cfg.POS_X + bob.x, cfg.POS_Y + bob.y - landDip * cfg.LAND_FACTOR, cfg.POS_Z + back);
       holder.rotation.set(lift, cfg.YAW, 0);
     },
+    /** Prepara o desenho de todas as armas antes do jogo começar (sem travada na primeira troca). */
+    warmup(renderer) {
+      renderer.compile(scene, camera);
+    },
     /** Desenha a arma por cima do jogo (depois de renderer.render do jogo). */
     render(renderer) {
       if (!models[current]) return;
