@@ -11,6 +11,7 @@
 //   servidor -> cliente  error         { t, code, room? }            pedido recusado (ex.: sala cheia)
 //   cliente -> servidor  ping / servidor -> cliente  pong            "continuo aqui" (desde a F0-02)
 import { NET } from '../constants.js';
+import { validateRoomCode } from './roomCode.js';
 
 export const PROTOCOL_VERSION = 1;
 
@@ -75,9 +76,16 @@ export function parseClientMessage(msg, net = NET) {
         if (v === undefined || v === null) continue;
         if (typeof v !== 'string' || v.length > limit) return null;
       }
+      // Código da sala: a mesma conferência do endereço (F3-08). Sem código vai para a sala
+      // padrão; código com caractere proibido ou grande demais recusa a mensagem.
+      let room = net.DEFAULT_ROOM;
+      if (typeof msg.room === 'string' && msg.room.trim() !== '') {
+        room = validateRoomCode(msg.room, net);
+        if (!room) return null;
+      }
       return {
         t: MSG.JOIN,
-        room: sanitizeRoomCode(msg.room, net) || net.DEFAULT_ROOM,
+        room,
         name: sanitizeName(msg.name, net),
       };
     }

@@ -100,7 +100,7 @@ Objetivo: correr, pular, deslizar e correr na parede precisa ser gostoso **antes
 - [ ] **[F3-05](tarefas/F3-05.md)** Tiros e dano pela rede. Servidor valida limites (dano máximo, cadência, distância) e decide mortes.
 - [ ] **[F3-06](tarefas/F3-06.md)** Empurrão ao levar dano. Desligado por padrão até o dono decidir (GDD, seção 11).
 - [ ] **[F3-07](tarefas/F3-07.md)** Placar (Tab) e feed de abates.
-- [ ] **[F3-08](tarefas/F3-08.md)** Link de convite. `?sala=abc123` coloca todos na mesma sala.
+- [x] **[F3-08](tarefas/F3-08.md)** Link de convite. `?sala=abc123` coloca todos na mesma sala.
 - [ ] **[F3-09](tarefas/F3-09.md)** Teste de carga. Script que conecta 8 clientes falsos e mede uso de CPU e banda do servidor.
   Pronto quando: 8 jogadores simulados por 10 minutos sem erro e com banda < 50 KB/s por jogador.
 - [ ] **[F3-10](tarefas/F3-10.md)** Hospedagem de teste. Servidor publicado num serviço na nuvem para jogar com amigos de verdade. A conta e a publicação são do dono; o executor prepara a configuração e o passo a passo.

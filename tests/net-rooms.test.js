@@ -166,7 +166,9 @@ test('conferência das mensagens: só tipos conhecidos e campos limpos', () => {
   assert.equal(parseClientMessage({ t: MSG.WELCOME }), null, 'cliente não manda mensagem de servidor');
   assert.deepEqual(parseClientMessage({ t: MSG.PING, lixo: 1 }), { t: MSG.PING });
   assert.deepEqual(parseClientMessage({ t: MSG.LEAVE }), { t: MSG.LEAVE });
-  assert.deepEqual(parseClientMessage({ t: MSG.JOIN, room: 'Abc!', name: ' Ana ', extra: 1 }), { t: MSG.JOIN, room: 'abc', name: 'Ana' });
+  assert.deepEqual(parseClientMessage({ t: MSG.JOIN, room: ' Abc ', name: ' Ana ', extra: 1 }), { t: MSG.JOIN, room: 'abc', name: 'Ana' });
+  // F3-08: código com caractere proibido agora é recusado (antes era limpo para 'abc').
+  assert.equal(parseClientMessage({ t: MSG.JOIN, room: 'Abc!', name: 'Ana' }), null);
   assert.deepEqual(parseClientMessage({ t: MSG.JOIN }), { t: MSG.JOIN, room: NET.DEFAULT_ROOM, name: '' });
   assert.equal(parseClientMessage({ t: MSG.JOIN, room: 'a'.repeat(10000) }), null);
 });
@@ -232,7 +234,9 @@ function fakeStorage() {
 test('modo online só liga com ?sala= no endereço', () => {
   assert.equal(resolveOnline('', fakeStorage()), null);
   assert.equal(resolveOnline('?mapa=treino&nome=Ana', fakeStorage()), null);
-  assert.deepEqual(resolveOnline('?sala=Teste_1', fakeStorage()), { room: 'teste1', name: '' });
+  assert.deepEqual(resolveOnline('?sala=Teste-1', fakeStorage()), { room: 'teste-1', name: '' });
+  // F3-08: código com caractere proibido é tratado como sem sala (antes era limpo para 'teste1').
+  assert.equal(resolveOnline('?sala=Teste_1', fakeStorage()), null);
   assert.deepEqual(resolveOnline('?sala=', fakeStorage()), { room: NET.DEFAULT_ROOM, name: '' });
 });
 

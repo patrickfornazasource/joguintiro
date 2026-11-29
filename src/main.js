@@ -21,7 +21,8 @@ import { createSigns, createFloorMarks } from './world/signs.js';
 import { createCircuitTimer, createTimerDisplay } from './ui/timer.js';
 import { isTuningEnabled, loadTuning, createTuningPanel } from './ui/tuning.js';
 import { createSounds } from './audio/sounds.js';
-import { createNetClient, resolveOnline } from './net/client.js';
+import { createNetClient, resolveOnline, resolveName, roomStatus } from './net/client.js';
+import { generateRoomCode, roomUrl, inviteUrl } from '../shared/net/roomCode.js';
 
 const canvas = document.getElementById('game');
 
@@ -85,9 +86,20 @@ try {
 }
 // Modo online (F3-01): só com ?sala=<código> no endereço; ?nome=Ana escolhe o nome.
 // Sem ?sala= o jogo fica sozinho como antes e nem tenta falar com o servidor.
+// F3-08: o botão "Criar sala" gera um código, põe ?sala= no endereço (sem recarregar) e entra.
+let netClient = null;
+function joinRoom(room) {
+  netClient?.close();
+  netClient = createNetClient({ room, name: resolveName(window.location.search, storage) });
+  if (import.meta.env.DEV) window.__net = netClient;
+}
+function createRoom() {
+  const code = generateRoomCode();
+  window.history.replaceState(null, '', roomUrl(window.location.href, code));
+  joinRoom(code);
+}
 const online = resolveOnline(window.location.search, storage);
-const netClient = online ? createNetClient(online) : null;
-if (import.meta.env.DEV) window.__net = netClient;
+if (online) joinRoom(online.room);
 
 const sensitivity = resolveSensitivity(window.location.search, storage);
 // Campo de visão base: ?fov=100 no endereço muda e fica salvo (F1-18).
@@ -122,7 +134,15 @@ if (import.meta.env.DEV) window.__targets = targets;
 const sounds = createSounds({ storage });
 window.addEventListener('pointerdown', () => sounds.unlock(), true);
 if (import.meta.env.DEV) window.__sounds = sounds;
-createStartScreen({ canvas, extra: tuningOn ? [['F4', 'painel de ajuste do movimento']] : [], sound: sounds });
+const startScreen = createStartScreen({
+  canvas,
+  extra: tuningOn ? [['F4', 'painel de ajuste do movimento']] : [],
+  sound: sounds,
+  rooms: {
+    onCreate: createRoom,
+    getInviteLink: () => (netClient ? inviteUrl(window.location.href, netClient.room) : null),
+  },
+});
 const hud = createHud();
 const combatHud = createCombatHud(); // F2-04: Carga em tiros, vida, dano do próximo tiro, marcador de acerto
 const damageNumbers = createDamageNumberLayer(); // número de dano flutuante perto do alvo atingido
@@ -242,6 +262,7 @@ const loop = createLoop({
     });
     viewmodel.render(renderer);
     const p = me.player;
+    startScreen.setRoom(netClient ? { code: netClient.room, ...roomStatus(netClient.state) } : null);
     if (netClient) {
       const room = netClient.describe();
       debug.set('sala (F3-01)', room.sala);

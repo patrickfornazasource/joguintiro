@@ -1,5 +1,7 @@
 // Tela inicial: "Clique para jogar" e as teclas. Some quando o mouse trava no jogo
 // e volta quando solta (Esc).
+// F3-08: botões "Criar sala" e "Copiar convite", e a situação da sala (conectando, sala cheia...).
+import { NET } from '../../shared/constants.js';
 
 const CONTROLS = [
   ['W A S D', 'andar'],
@@ -22,8 +24,9 @@ const CONTROLS = [
  * @param {{ canvas: HTMLCanvasElement, doc?: Document, extra?: Array<[string, string]>, sound?: { enabled: boolean, toggle: () => boolean } }} opts
  *   extra: teclas a mais na lista (ex.: F4 no modo ajuste)
  *   sound: liga e desliga do som (F2-11); com ele, a tela mostra o botão de som
+ *   rooms: botões de sala (F3-08): { onCreate(), getInviteLink() => string }
  */
-export function createStartScreen({ canvas, doc = document, extra = [], sound = null }) {
+export function createStartScreen({ canvas, doc = document, extra = [], sound = null, rooms = null }) {
   const el = doc.createElement('div');
   el.id = 'start-screen';
   Object.assign(el.style, {
@@ -74,6 +77,19 @@ export function createStartScreen({ canvas, doc = document, extra = [], sound = 
     list.append(row);
   }
   box.append(title, cta, list);
+  const BUTTON_STYLE = {
+    padding: '6px 16px',
+    font: '14px system-ui, sans-serif',
+    color: '#f0f0f0',
+    background: 'transparent',
+    border: '1px solid #00e5ff',
+    borderRadius: '4px',
+    cursor: 'pointer',
+  };
+  // Sala (F3-08): os cliques aqui não começam o jogo (não travam o mouse).
+  let roomUi = null;
+  if (rooms) roomUi = createRoomControls(doc, rooms, BUTTON_STYLE);
+  if (roomUi) box.append(roomUi.el);
   // Botão de som (F2-11): liga e desliga sem começar o jogo (o clique não trava o mouse).
   let soundButton = null;
   if (sound) {
@@ -116,8 +132,129 @@ export function createStartScreen({ canvas, doc = document, extra = [], sound = 
 
   return {
     el,
+    /** Mostra a situação da sala; null = sem sala (modo sozinho). */
+    setRoom(info) {
+      roomUi?.setRoom(info);
+    },
     get visible() {
       return el.style.display !== 'none';
     },
   };
+}
+
+/**
+ * Parte da sala na tela inicial: Criar sala, situação, Copiar convite e o link para copiar à mão.
+ */
+function createRoomControls(doc, rooms, buttonStyle) {
+  const el = doc.createElement('div');
+  el.id = 'room-controls';
+  Object.assign(el.style, { marginTop: '16px', fontSize: '14px' });
+  el.addEventListener('click', (e) => e.stopPropagation());
+  const button = (id, text) => {
+    const b = doc.createElement('button');
+    b.id = id;
+    b.type = 'button';
+    b.textContent = text;
+    Object.assign(b.style, buttonStyle, { margin: '0 6px' });
+    return b;
+  };
+  const create = button('create-room', 'Criar sala');
+  const copy = button('copy-invite', 'Copiar convite');
+  copy.style.display = 'none';
+  const status = doc.createElement('div');
+  status.id = 'room-status';
+  Object.assign(status.style, { marginTop: '8px', color: '#00e5ff', display: 'none' });
+  // Link para copiar à mão quando o navegador não deixa copiar sozinho.
+  const manual = doc.createElement('input');
+  manual.id = 'invite-link';
+  manual.readOnly = true;
+  Object.assign(manual.style, {
+    display: 'none',
+    width: '100%',
+    marginTop: '6px',
+    padding: '4px',
+    font: '13px monospace',
+    color: '#f0f0f0',
+    background: 'rgba(0, 0, 0, 0.5)',
+    border: '1px solid #00e5ff',
+  });
+  el.append(create, copy, status, manual);
+
+  let roomText = '';
+  let notice = '';
+  let noticeTimer = null;
+  const render = () => {
+    status.textContent = [roomText, notice].filter(Boolean).join(' · ');
+    status.style.display = status.textContent ? '' : 'none';
+  };
+  const flash = (text) => {
+    notice = text;
+    render();
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => {
+      notice = '';
+      render();
+    }, NET.INVITE_COPIED_TIME * 1000);
+  };
+  const showManual = (link) => {
+    manual.value = link;
+    manual.style.display = 'block';
+    manual.focus();
+    manual.select();
+  };
+
+  create.addEventListener('click', () => {
+    manual.style.display = 'none';
+    rooms.onCreate();
+  });
+  copy.addEventListener('click', async () => {
+    const link = rooms.getInviteLink();
+    if (!link) return;
+    if (await copyText(doc, link)) {
+      manual.style.display = 'none';
+      flash('link copiado');
+    } else {
+      showManual(link);
+      flash('copie o link abaixo');
+    }
+  });
+
+  return {
+    el,
+    setRoom(info) {
+      const text = info ? `Sala ${info.code}: ${info.text}` : '';
+      if (text !== roomText) {
+        roomText = text;
+        render();
+      }
+      const copyDisplay = info ? '' : 'none';
+      if (copy.style.display !== copyDisplay) copy.style.display = copyDisplay;
+      const createText = info?.full ? 'Criar outra sala' : 'Criar sala';
+      if (create.textContent !== createText) create.textContent = createText;
+    },
+  };
+}
+
+/** Copia um texto. Devolve true se deu certo, false se o navegador não deixou. */
+async function copyText(doc, text) {
+  try {
+    if (doc.defaultView?.navigator?.clipboard?.writeText) {
+      await doc.defaultView.navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // sem permissão (ex.: página http fora do localhost): tenta o jeito antigo
+  }
+  try {
+    const area = doc.createElement('textarea');
+    area.value = text;
+    Object.assign(area.style, { position: 'fixed', opacity: '0' });
+    doc.body.appendChild(area);
+    area.select();
+    const ok = doc.execCommand('copy');
+    area.remove();
+    return ok;
+  } catch {
+    return false;
+  }
 }

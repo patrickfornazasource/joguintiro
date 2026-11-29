@@ -5,30 +5,58 @@
 // cair, o jogo segue sozinho e tenta de novo a cada NET.RECONNECT_DELAY.
 // Movimento e tiros pela rede chegam nas próximas tarefas (F3-02 em diante).
 import { NET } from '../../shared/constants.js';
-import { MSG, createRoomView, applyServerMessage, sanitizeRoomCode, sanitizeName } from '../../shared/net/protocol.js';
+import { MSG, ERR, createRoomView, applyServerMessage, sanitizeName } from '../../shared/net/protocol.js';
+import { validateRoomCode } from '../../shared/net/roomCode.js';
 
 export const NAME_STORAGE_KEY = 'luzNegra.nome';
 
 /**
  * Lê ?sala= e ?nome= do endereço. Devolve null quando não há sala (modo sozinho).
- * O nome do endereço fica guardado no navegador para as próximas vezes.
+ * ?sala= vazio usa a sala padrão (F3-01); código com caractere proibido ou grande demais
+ * é tratado como sem sala (F3-08). O nome do endereço fica guardado para as próximas vezes.
  */
 export function resolveOnline(search, storage) {
   const params = new URLSearchParams(search);
   if (!params.has('sala')) return null;
-  const room = sanitizeRoomCode(params.get('sala')) || NET.DEFAULT_ROOM;
-  let name = sanitizeName(params.get('nome') ?? '');
+  const raw = params.get('sala').trim();
+  const room = raw === '' ? NET.DEFAULT_ROOM : validateRoomCode(raw);
+  if (!room) return null;
+  return { room, name: resolveName(search, storage) };
+}
+
+/** Nome do jogador: ?nome= do endereço (e guarda) ou o último guardado no navegador. */
+export function resolveName(search, storage) {
+  let name = sanitizeName(new URLSearchParams(search).get('nome') ?? '');
   try {
     if (name) storage?.setItem(NAME_STORAGE_KEY, name);
     else name = sanitizeName(storage?.getItem(NAME_STORAGE_KEY) ?? '');
   } catch {
     // navegador sem armazenamento: segue sem guardar
   }
-  return { room, name };
+  return name;
+}
+
+/**
+ * Frase curta da situação da sala para a tela inicial (F3-08).
+ * @param {{ status: string, view: { room: string|null, players: Array }, lastError: string|null, everConnected: boolean }} state
+ * @returns {{ text: string, full: boolean, inRoom: boolean }}
+ */
+export function roomStatus(state) {
+  if (state.view.room) {
+    return { text: `na sala, ${state.view.players.length} de ${NET.MAX_PLAYERS_PER_ROOM} jogadores`, full: false, inRoom: true };
+  }
+  if (state.lastError === ERR.ROOM_FULL) return { text: 'sala cheia', full: true, inRoom: false };
+  if (state.status === 'sem servidor') {
+    const text = state.everConnected
+      ? 'conexão perdida, tentando de novo (o jogo continua sozinho)'
+      : 'não foi possível conectar (o jogo continua sozinho)';
+    return { text, full: false, inRoom: false };
+  }
+  return { text: 'conectando...', full: false, inRoom: false };
 }
 
 export function createNetClient({ room, name, url } = {}) {
-  const state = { status: 'conectando', view: createRoomView(), lastError: null };
+  const state = { status: 'conectando', view: createRoomView(), lastError: null, everConnected: false };
   let ws = null;
   let stopped = false;
   let retryTimer = null;
@@ -49,6 +77,7 @@ export function createNetClient({ room, name, url } = {}) {
     }
     ws.addEventListener('open', () => {
       state.status = 'conectado';
+      state.everConnected = true;
       state.lastError = null;
       send({ t: MSG.JOIN, room, name });
       pingTimer = setInterval(() => send({ t: MSG.PING }), NET.PING_INTERVAL * 1000);
@@ -66,6 +95,7 @@ export function createNetClient({ room, name, url } = {}) {
     ws.addEventListener('close', () => {
       clearInterval(pingTimer);
       state.status = 'sem servidor';
+      state.lastError = null;
       state.view = createRoomView();
       retry();
     });
@@ -84,11 +114,12 @@ export function createNetClient({ room, name, url } = {}) {
 
   return {
     state,
+    room,
     /** Textos curtos para o painel de depuração. */
     describe() {
       const v = state.view;
       if (!v.room) {
-        const why = state.lastError === 'roomFull' ? 'sala cheia' : state.lastError;
+        const why = state.lastError === ERR.ROOM_FULL ? 'sala cheia' : state.lastError;
         return { sala: `${room}: ${why ?? state.status}`, jogadores: '-' };
       }
       const names = v.players.map((p) => (p.id === v.selfId ? `${p.name} (você)` : p.name));
