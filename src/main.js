@@ -21,6 +21,7 @@ import { createSigns, createFloorMarks } from './world/signs.js';
 import { createCircuitTimer, createTimerDisplay } from './ui/timer.js';
 import { isTuningEnabled, loadTuning, createTuningPanel } from './ui/tuning.js';
 import { createSounds } from './audio/sounds.js';
+import { createNetClient, resolveOnline } from './net/client.js';
 
 const canvas = document.getElementById('game');
 
@@ -82,6 +83,12 @@ try {
 } catch {
   storage = null;
 }
+// Modo online (F3-01): só com ?sala=<código> no endereço; ?nome=Ana escolhe o nome.
+// Sem ?sala= o jogo fica sozinho como antes e nem tenta falar com o servidor.
+const online = resolveOnline(window.location.search, storage);
+const netClient = online ? createNetClient(online) : null;
+if (import.meta.env.DEV) window.__net = netClient;
+
 const sensitivity = resolveSensitivity(window.location.search, storage);
 // Campo de visão base: ?fov=100 no endereço muda e fica salvo (F1-18).
 const fovBase = resolveFov(window.location.search, storage);
@@ -235,6 +242,11 @@ const loop = createLoop({
     });
     viewmodel.render(renderer);
     const p = me.player;
+    if (netClient) {
+      const room = netClient.describe();
+      debug.set('sala (F3-01)', room.sala);
+      debug.set('jogadores na sala', room.jogadores);
+    }
     debug.set('posição', p.pos);
     debug.set('velocidade (m/s)', Math.hypot(p.vel.x, p.vel.z));
     debug.set('queda (m/s)', p.vel.y);

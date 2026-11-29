@@ -422,6 +422,24 @@ export const VIEW = Object.freeze({
 export const NET = Object.freeze({
   /** Taxa de envio de estado do servidor (Hz, vezes por segundo). */
   TICK_RATE: 20,
+  /** Máximo de jogadores numa sala (GDD seção 2: 2 a 8 por sala). O nono recebe "sala cheia". */
+  MAX_PLAYERS_PER_ROOM: 8,
+  /** Sala usada quando a mensagem de entrada não traz código (o cliente sempre manda o de ?sala=). */
+  DEFAULT_ROOM: 'principal',
+  /** Tamanho máximo do código da sala (caracteres: letras minúsculas, números e hífen). */
+  ROOM_CODE_MAX_LEN: 16,
+  /** Tamanho máximo do nome do jogador (caracteres). */
+  PLAYER_NAME_MAX_LEN: 16,
+  /** Intervalo do ping do cliente para o servidor saber que ele continua lá (s). */
+  PING_INTERVAL: 2,
+  /** Tempo sem nenhuma mensagem até o servidor tirar o jogador da sala (s). */
+  TIMEOUT: 10,
+  /** Espera do cliente antes de tentar reconectar quando o servidor cai (s). */
+  RECONNECT_DELAY: 2,
+  /** Maior mensagem aceita de um cliente (bytes). Acima disso a conexão é fechada. */
+  MAX_MESSAGE_BYTES: 4096,
+  /** Porta do servidor quando a variável de ambiente PORT não é dada. */
+  DEFAULT_PORT: 8787,
 });
 
 /** Cena de demonstração da Fase 0 (sai quando o mapa real chegar). */

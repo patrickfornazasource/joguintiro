@@ -25,3 +25,8 @@ npm test
 
 3. Teste só código de `shared/` (sem Three.js, sem navegador).
 4. Nunca apague ou desligue um teste para fazer o resto passar.
+
+## Testes de rede (Fase 3)
+
+- `net-rooms.test.js`: regras das salas sem rede (`server/rooms.js` e `shared/net/protocol.js`). O relógio é passado pelo teste, então não precisa esperar.
+- `net-server.test.js`: sobe o servidor de verdade numa porta livre e conecta clientes WebSocket reais.
