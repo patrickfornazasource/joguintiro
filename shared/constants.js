@@ -428,6 +428,15 @@ export const NET = Object.freeze({
   DEFAULT_ROOM: 'principal',
   /** Tamanho máximo do código da sala (caracteres: letras minúsculas, números e hífen). */
   ROOM_CODE_MAX_LEN: 16,
+  /** Tamanho do código gerado pelo botão "Criar sala" (caracteres, F3-08; como no exemplo abc123). */
+  ROOM_CODE_LEN: 6,
+  /**
+   * Letras e números usados no código gerado (F3-08): minúsculas e algarismos sem os que
+   * confundem ao ler ou ditar (0 e o, 1, l e i).
+   */
+  ROOM_CODE_ALPHABET: 'abcdefghjkmnpqrstuvwxyz23456789',
+  /** Tempo que o aviso "link copiado" fica na tela inicial (s, F3-08). */
+  INVITE_COPIED_TIME: 2,
   /** Tamanho máximo do nome do jogador (caracteres). */
   PLAYER_NAME_MAX_LEN: 16,
   /** Intervalo do ping do cliente para o servidor saber que ele continua lá (s). */

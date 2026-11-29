@@ -36,6 +36,10 @@ Da próxima vez, basta repetir os passos 3 (só a parte de abrir o terminal), 4 
 
 Por enquanto a sala só mostra **quem está nela**. Ver os outros jogadores andando e atirando vem nas próximas tarefas da Fase 3.
 
+**Jeito mais fácil (link de convite):** na tela inicial, clique em **Criar sala**. O endereço ganha `?sala=` com um código novo e a tela mostra a situação da sala. Clique em **Copiar convite** e mande o link para quem vai jogar; quem abrir o link cai na mesma sala. Se a sala estiver cheia, aparece "sala cheia" e o botão **Criar outra sala**. Se o servidor não estiver ligado, aparece "não foi possível conectar" e o jogo continua sozinho.
+
+Também dá para escolher o código à mão:
+
 1. **Ligue o jogo** com `npm run dev`, como no passo 4 acima. O servidor de salas liga junto (mensagens com o nome **servidor**).
 2. **Abra o jogo com uma sala no endereço:** http://localhost:5173/?sala=teste&nome=Ana
    - `sala=` é o código da sala (letras minúsculas, números e hífen). Quem usar o mesmo código cai na mesma sala.
