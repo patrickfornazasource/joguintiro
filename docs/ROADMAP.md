@@ -94,7 +94,7 @@ Objetivo: correr, pular, deslizar e correr na parede precisa ser gostoso **antes
 **Fichas detalhadas:** [`tarefas/`](tarefas/README.md) (dependências, ordem e paralelismo).
 
 - [x] **[F3-01](tarefas/F3-01.md)** Servidor de salas. Conexão WebSocket, entrar, sair, lista de jogadores.
-- [ ] **[F3-02](tarefas/F3-02.md)** Sincronização de posição. Cliente envia estado 20x/s; servidor repassa a todos.
+- [x] **[F3-02](tarefas/F3-02.md)** Sincronização de posição. Cliente envia estado 20x/s; servidor repassa a todos.
 - [ ] **[F3-03](tarefas/F3-03.md)** Interpolação. Outros jogadores desenhados 100 ms no passado, suavemente.
 - [ ] **[F3-04](tarefas/F3-04.md)** Modelo do jogador remoto. Corpo, cabeça, cor, nome flutuante.
 - [ ] **[F3-05](tarefas/F3-05.md)** Tiros e dano pela rede. Servidor valida limites (dano máximo, cadência, distância) e decide mortes.

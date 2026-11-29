@@ -24,6 +24,8 @@ import { isTuningEnabled, loadTuning, createTuningPanel } from './ui/tuning.js';
 import { createSounds } from './audio/sounds.js';
 import { createNetClient, resolveOnline, resolveName, roomStatus } from './net/client.js';
 import { generateRoomCode, roomUrl, inviteUrl } from '../shared/net/roomCode.js';
+import { playerState } from '../shared/net/snapshot.js';
+import { createRemotePlayers } from './world/remotePlayers.js';
 
 const canvas = document.getElementById('game');
 
@@ -88,10 +90,19 @@ try {
 // Modo online (F3-01): só com ?sala=<código> no endereço; ?nome=Ana escolhe o nome.
 // Sem ?sala= o jogo fica sozinho como antes e nem tenta falar com o servidor.
 // F3-08: o botão "Criar sala" gera um código, põe ?sala= no endereço (sem recarregar) e entra.
+// F3-02: a sala usa o mapa de quem entrou primeiro; se for outro, recarrega com ?mapa= certo.
+function switchToRoomMap(roomMapId) {
+  if (getMap(roomMapId).id !== roomMapId || roomMapId === map.id) return;
+  const url = new URL(window.location.href);
+  url.searchParams.set('mapa', roomMapId);
+  window.location.replace(url.toString());
+}
 let netClient = null;
+let remotePlayers = null; // F3-02: caixas dos outros jogadores (criadas ao entrar na primeira sala)
 function joinRoom(room) {
   netClient?.close();
-  netClient = createNetClient({ room, name: resolveName(window.location.search, storage) });
+  netClient = createNetClient({ room, name: resolveName(window.location.search, storage), map: map.id, onMap: switchToRoomMap });
+  remotePlayers ??= createRemotePlayers(scene);
   if (import.meta.env.DEV) window.__net = netClient;
 }
 function createRoom() {
@@ -116,7 +127,8 @@ const tuningOn = isTuningEnabled(window.location.search);
 const tuning = tuningOn ? loadTuning(storage) : null;
 // Alvos de treino (F2-05): ?alvos=N no endereço; sem ele, alguns no treino e nenhum no Sandbox.
 const targetsCfg = tuning ? tuning.targets : TARGETS;
-const targets = createTargets(map, resolveTargetCount(window.location.search, map, targetsCfg), { cfg: targetsCfg, move: tuning ? tuning.cfg : MOVE });
+// F3-02: na sala online os alvos ficam desligados (só jogadores de verdade).
+const targets = createTargets(map, online ? 0 : resolveTargetCount(window.location.search, map, targetsCfg), { cfg: targetsCfg, move: tuning ? tuning.cfg : MOVE });
 const me = createLocalPlayer({ map, sensitivity, fovBase, spawnIndex, move: tuning ? tuning.cfg : MOVE, chargeCfg: tuning ? tuning.charge : CHARGE, weaponsCfg: tuning ? tuning.weapons : WEAPONS, targets, healthCfg: tuning ? tuning.health : HEALTH });
 const tuningPanel = tuning ? createTuningPanel({ cfg: tuning.cfg, charge: tuning.charge, weapons: tuning.weapons, targets: tuning.targets, health: tuning.health, storage, loaded: tuning.loaded }) : null;
 if (tuningPanel) {
@@ -248,6 +260,8 @@ const loop = createLoop({
     cube.rotation.y += DEMO.CUBE_SPIN_SPEED * dt;
     for (const t of targets) stepTarget(t, map, dt, targetsCfg, me.move);
     me.step(input, dt);
+    // F3-02: manda o próprio estado NET.CLIENT_SEND_RATE vezes por segundo (relógio do passo fixo).
+    netClient?.step(dt, () => playerState(me.player, { yaw: me.yaw, pitch: me.pitch, weaponId: me.weapon?.id, dead: me.dead }));
     damageNumbers.addEvents(me.player.events); // número de dano perto de cada alvo atingido
     // Traço de cada tiro deste passo (F2-02).
     for (const e of me.player.events) {
@@ -291,6 +305,7 @@ const loop = createLoop({
     targetMeshes.update(frameDt);
     projectileMeshes.sync(me.projectiles);
     projectileMeshes.update(frameDt);
+    remotePlayers?.sync(netClient.others()); // F3-02: caixa na última posição de cada outro jogador
     if (circuit) {
       circuit.update(me.player.pos, now / 1000);
       timerDisplay.show(circuit);
@@ -316,6 +331,9 @@ const loop = createLoop({
       const room = netClient.describe();
       debug.set('sala (F3-01)', room.sala);
       debug.set('jogadores na sala', room.jogadores);
+      const snap = netClient.snapshots.latest;
+      debug.set('rede (F3-02)', `${netClient.state.sent} estados enviados, ${netClient.state.received} snapshots recebidos`);
+      debug.set('outros jogadores', snap ? `${snap.players.length}, último há ${Math.round(now - snap.receivedAt)} ms` : '-');
     }
     debug.set('posição', p.pos);
     debug.set('velocidade (m/s)', Math.hypot(p.vel.x, p.vel.z));

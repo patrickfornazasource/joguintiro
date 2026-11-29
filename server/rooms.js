@@ -1,20 +1,29 @@
 // Salas do servidor (F3-01): entrar, sair e lista de jogadores.
+// Estado dos jogadores (F3-02): guarda o último estado de cada um e, a cada tick(), manda a
+// cada jogador um snapshot com os OUTROS da sala.
 //
 // Código puro, sem rede: cada cliente é registrado com uma função send(msg) que recebe
 // objetos já prontos. O server/app.js liga isso ao WebSocket; os testes ligam a listas.
 // O tempo (now, em ms) vem de fora, para os testes controlarem o relógio.
-import { NET } from '../shared/constants.js';
+import { NET, MOVE } from '../shared/constants.js';
 import { MSG, ERR, parseClientMessage } from '../shared/net/protocol.js';
+import { isNewer, mapBounds, validateState, encodeEntry, encodeSnapshot } from '../shared/net/snapshot.js';
+import { getMap } from '../shared/maps/index.js';
 
 /**
  * Cria o gerenciador de salas.
  * @param {{ net?: typeof NET }} [opts] net permite testar com outros limites.
  */
-export function createRoomManager({ net = NET } = {}) {
-  /** id -> { id, send, name, room, lastSeen } */
+export function createRoomManager({ net = NET, move = MOVE } = {}) {
+  /** id -> { id, send, name, room, lastSeen, lastSeq, entry } (entry: último estado aceito, pronto para repassar) */
   const clients = new Map();
   /** código -> Map(id -> cliente), na ordem de entrada */
   const rooms = new Map();
+  /**
+   * código -> { map, bounds }: o mapa da sala é o do primeiro jogador que entra (decisão
+   * provisória da F3-02; a escolha de mapa de verdade é a F7-05).
+   */
+  const roomInfo = new Map();
   let nextId = 1;
 
   const publicPlayer = (c) => ({ id: c.id, name: c.name });
@@ -46,7 +55,12 @@ export function createRoomManager({ net = NET } = {}) {
     const members = rooms.get(room);
     members?.delete(client.id);
     client.room = null;
-    if (!members || members.size === 0) rooms.delete(room);
+    client.lastSeq = null;
+    client.entry = null;
+    if (!members || members.size === 0) {
+      rooms.delete(room);
+      roomInfo.delete(room);
+    }
     else broadcast(room, { t: MSG.PLAYER_LEFT, id: client.id });
     return room;
   }
@@ -55,7 +69,7 @@ export function createRoomManager({ net = NET } = {}) {
     const room = msg.room;
     if (client.room === room) {
       // Já está nesta sala: só reenvia a lista.
-      client.send({ t: MSG.WELCOME, id: client.id, room, players: [...rooms.get(room).values()].map(publicPlayer) });
+      client.send({ t: MSG.WELCOME, id: client.id, room, players: [...rooms.get(room).values()].map(publicPlayer), map: roomInfo.get(room).map });
       return;
     }
     const members = rooms.get(room) ?? new Map();
@@ -69,7 +83,11 @@ export function createRoomManager({ net = NET } = {}) {
     client.room = room;
     members.set(client.id, client);
     rooms.set(room, members);
-    client.send({ t: MSG.WELCOME, id: client.id, room, players: [...members.values()].map(publicPlayer) });
+    if (!roomInfo.has(room)) {
+      const map = getMap(msg.map); // id desconhecido vira o mapa padrão
+      roomInfo.set(room, { map: map.id, bounds: mapBounds(map, net) });
+    }
+    client.send({ t: MSG.WELCOME, id: client.id, room, players: [...members.values()].map(publicPlayer), map: roomInfo.get(room).map });
     broadcast(room, { t: MSG.PLAYER_JOINED, player: publicPlayer(client) }, client.id);
   }
 
@@ -77,7 +95,7 @@ export function createRoomManager({ net = NET } = {}) {
     /** Registra uma conexão nova. Devolve o id do jogador. */
     connect(send, now = Date.now()) {
       const id = `p${nextId++}`;
-      clients.set(id, { id, send, name: '', room: null, lastSeen: now });
+      clients.set(id, { id, send, name: '', room: null, lastSeen: now, lastSeq: null, entry: null });
       return id;
     },
 
@@ -99,6 +117,14 @@ export function createRoomManager({ net = NET } = {}) {
         join(client, msg);
         return true;
       }
+      if (msg.t === MSG.STATE) {
+        // Fora de sala, velho/repetido ou fora do mapa: ignorado (sem resposta).
+        if (!client.room || !isNewer(msg.seq, client.lastSeq)) return false;
+        if (!validateState(msg, roomInfo.get(client.room).bounds, net, move)) return false;
+        client.lastSeq = msg.seq;
+        client.entry = encodeEntry(client.id, msg, net);
+        return true;
+      }
       if (msg.t === MSG.LEAVE) {
         const room = removeFromRoom(client);
         client.send(room ? { t: MSG.LEFT, room } : { t: MSG.ERROR, code: ERR.NOT_IN_ROOM });
@@ -118,6 +144,31 @@ export function createRoomManager({ net = NET } = {}) {
       }
       for (const id of gone) this.disconnect(id);
       return gone;
+    },
+
+    /**
+     * Um envio do servidor (NET.TICK_RATE vezes por segundo): cada jogador recebe um snapshot
+     * com o último estado dos outros da sala e a hora do servidor. Quem não tem nenhum outro
+     * com estado não recebe nada. Devolve quantos snapshots saíram.
+     */
+    tick(now = Date.now()) {
+      let sent = 0;
+      for (const members of rooms.values()) {
+        if (members.size < 2) continue;
+        const entries = [...members.values()].filter((c) => c.entry);
+        for (const c of members.values()) {
+          const others = entries.filter((o) => o.id !== c.id).map((o) => o.entry);
+          if (others.length === 0) continue;
+          c.send(encodeSnapshot(now, others));
+          sent++;
+        }
+      }
+      return sent;
+    },
+
+    /** Mapa da sala (id) ou null. */
+    mapOf(room) {
+      return roomInfo.get(room)?.map ?? null;
     },
 
     /** Conexão caiu ou fechou: sai da sala e esquece o cliente. */

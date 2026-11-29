@@ -3,10 +3,13 @@
 // da página (wss:// quando a página é https://), entra na sala e guarda a lista de jogadores.
 // Manda ping a cada NET.PING_INTERVAL para o servidor saber que continua aqui. Se o servidor
 // cair, o jogo segue sozinho e tenta de novo a cada NET.RECONNECT_DELAY.
-// Movimento e tiros pela rede chegam nas próximas tarefas (F3-02 em diante).
+// F3-02: manda o estado do próprio jogador NET.CLIENT_SEND_RATE vezes por segundo (chamado no
+// laço de passo fixo, ver step()) e guarda os snapshots com os outros jogadores (para a F3-03).
+// Tiros pela rede chegam nas próximas tarefas.
 import { NET } from '../../shared/constants.js';
 import { MSG, ERR, createRoomView, applyServerMessage, sanitizeName } from '../../shared/net/protocol.js';
 import { validateRoomCode } from '../../shared/net/roomCode.js';
+import { encodeState, decodeSnapshot, createSendClock } from '../../shared/net/snapshot.js';
 
 export const NAME_STORAGE_KEY = 'luzNegra.nome';
 
@@ -55,8 +58,41 @@ export function roomStatus(state) {
   return { text: 'conectando...', full: false, inRoom: false };
 }
 
-export function createNetClient({ room, name, url } = {}) {
-  const state = { status: 'conectando', view: createRoomView(), lastError: null, everConnected: false };
+/**
+ * Guarda de snapshots recebidos: os mais novos no fim, no máximo `size`. Descarta snapshot com
+ * hora do servidor mais velha ou igual à do último guardado (chegou fora de ordem).
+ */
+export function createSnapshotBuffer(size = NET.SNAPSHOT_BUFFER) {
+  const list = [];
+  return {
+    list,
+    push(snap, receivedAt) {
+      if (!snap) return false;
+      const last = list[list.length - 1];
+      if (last && snap.time <= last.time) return false;
+      list.push({ ...snap, receivedAt });
+      if (list.length > size) list.splice(0, list.length - size);
+      return true;
+    },
+    get latest() {
+      return list[list.length - 1] ?? null;
+    },
+    clear() {
+      list.length = 0;
+    },
+  };
+}
+
+/**
+ * @param {{ room: string, name: string, map?: string, url?: string, onMap?: (mapId: string) => void }} opts
+ *   map: mapa desta aba (o primeiro a entrar escolhe o da sala). onMap: chamado quando a sala usa
+ *   outro mapa (o jogo recarrega com o mapa certo).
+ */
+export function createNetClient({ room, name, map, url, onMap } = {}) {
+  const state = { status: 'conectando', view: createRoomView(), lastError: null, everConnected: false, sent: 0, received: 0 };
+  const snapshots = createSnapshotBuffer();
+  const sendClock = createSendClock(NET.CLIENT_SEND_RATE);
+  let seq = 0;
   let ws = null;
   let stopped = false;
   let retryTimer = null;
@@ -79,7 +115,7 @@ export function createNetClient({ room, name, url } = {}) {
       state.status = 'conectado';
       state.everConnected = true;
       state.lastError = null;
-      send({ t: MSG.JOIN, room, name });
+      send(map ? { t: MSG.JOIN, room, name, map } : { t: MSG.JOIN, room, name });
       pingTimer = setInterval(() => send({ t: MSG.PING }), NET.PING_INTERVAL * 1000);
     });
     ws.addEventListener('message', (ev) => {
@@ -90,13 +126,19 @@ export function createNetClient({ room, name, url } = {}) {
         return;
       }
       if (msg && msg.t === MSG.ERROR) state.lastError = msg.code;
+      if (msg && msg.t === MSG.SNAPSHOT) {
+        if (snapshots.push(decodeSnapshot(msg), performance.now())) state.received++;
+        return;
+      }
       state.view = applyServerMessage(state.view, msg);
+      if (msg && msg.t === MSG.WELCOME && map && state.view.map && state.view.map !== map) onMap?.(state.view.map);
     });
     ws.addEventListener('close', () => {
       clearInterval(pingTimer);
       state.status = 'sem servidor';
       state.lastError = null;
       state.view = createRoomView();
+      snapshots.clear();
       retry();
     });
     ws.addEventListener('error', () => {}); // o 'close' trata
@@ -115,6 +157,24 @@ export function createNetClient({ room, name, url } = {}) {
   return {
     state,
     room,
+    snapshots,
+    /**
+     * Um passo do laço fixo (dt em s). Quando chega a hora (NET.CLIENT_SEND_RATE por segundo),
+     * pede o estado do jogador a getState() e manda com o próximo número de sequência.
+     * Devolve true quando enviou.
+     */
+    step(dt, getState) {
+      if (!sendClock.tick(dt)) return false;
+      if (!state.view.room || !ws || ws.readyState !== WebSocket.OPEN) return false;
+      seq += 1;
+      send(encodeState(getState(), seq));
+      state.sent++;
+      return true;
+    },
+    /** Outros jogadores no último snapshot (lista vazia sem snapshot). */
+    others() {
+      return snapshots.latest?.players ?? [];
+    },
     /** Textos curtos para o painel de depuração. */
     describe() {
       const v = state.view;
