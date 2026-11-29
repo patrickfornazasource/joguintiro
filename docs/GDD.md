@@ -37,12 +37,10 @@ Toda decisão de design deve reforçar pelo menos um pilar. Se uma ideia não re
 
 ### Pilar 2: O coice é o motor
 
-- **Nada de mobilidade é de graça.** O **dash é um disparo da arma**: a arma estoura para trás e o coice te arremessa. Por isso ele **gasta a mesma Carga do tiro**. Cada dash é um tiro a menos.
-  **Decidido em 28/11 (por enquanto):** o dash continua como está hoje, **sem custo de Carga** e com cargas próprias. O dash de coice definitivo fica adiado até o dono pedir.
 - Todo disparo empurra o jogador na direção oposta à mira. Atirar para baixo te levanta; atirar para trás te acelera.
 - **Disparo alternativo universal: Descarga.** Gasta toda a Carga de uma vez (mínimo 40) num impulso forte, que também causa dano em cone curto. É o "rocket jump" do jogo.
 - **Decidido em 28/11:** a velocidade para cima vinda de armas tem um teto (provisório: 20 m/s), para ninguém sair do mapa por cima. Pode atirar durante a corrida na parede e no corrimão; a Descarga cancela os dois.
-- **Dano em si mesmo (decidido em 28/11, provisório):** a Lata e o dash da Lata machucam quem atira com metade do dano. A Descarga e o coice do próprio disparo não machucam quem atira.
+- **Dano em si mesmo (decidido em 28/11, provisório):** a Lata machuca quem atira com metade do dano. A Descarga e o coice do próprio disparo não machucam quem atira.
 - Cada arma tem um coice com personalidade (ver seção 6).
 
 **Efeito desejado:** a mesma decisão ("atiro agora?") é ao mesmo tempo de combate e de locomoção. Tensão constante entre gastar Carga para matar ou para fugir.
@@ -77,7 +75,7 @@ Usamos essas **mecânicas de gênero** como base; personagens, armas, visual e n
 | Deslizar | Ctrl ou C | Desliza com pouco atrito e impulso inicial. Pular durante o deslize mantém a velocidade (slide hop). |
 | **Corrida na parede** | Pular em direção a uma parede de lado | Corre na parede por até ~1,5 s, quase sem cair, ganhando velocidade aos poucos. Gera Carga. Pular sai da parede em diagonal. |
 | **Pulo na parede** | Espaço encostado numa parede no ar | Empurra para longe e para cima. **Máximo de 3 seguidos**; recarrega ao tocar o chão ou correr numa parede nova. |
-| **Dash de coice** | Shift | A arma dispara um estouro na direção **oposta** às teclas apertadas e o coice te arremessa: arranco curto e seco, funciona no ar. **Custa Carga** (como um tiro). O estouro causa dano leve em quem estiver atrás de você. Cada arma tem um dash com sensação diferente (ver seção 6). **Por enquanto (decidido em 28/11):** o dash não gasta Carga e tem cargas próprias; esta versão definitiva está adiada. |
+| **Dash** | Shift | Arranco curto e seco na direção das teclas apertadas (sem tecla, para a frente), só na horizontal, e funciona no ar. Não gasta Carga: tem cargas próprias, que recarregam com o tempo. |
 | Atirar | Botão esquerdo | Gasta Carga, dano escala com velocidade, empurra para trás. |
 | Descarga | Botão direito | Gasta toda a Carga num impulso + dano em cone. |
 | Placar | Tab | Mostra placar da partida. |
@@ -97,13 +95,13 @@ Elementos de mapa que ajudam o movimento: **plataformas de salto** (te lançam p
 
 São **4 armas** (decidido em 28/11). Todas usam a mesma Carga. O jogador troca de arma com 1, 2, 3, 4 ou roda do mouse.
 
-| Arma | Tipo | Custo | Dano | Coice | Dash de coice (Shift) | Papel |
-|---|---|---|---|---|---|---|
-| **Rifle Cinético** | Tiro instantâneo, preciso, em **rajada de 3 tiros** por clique | Baixo | Médio, escala forte com velocidade | Pequeno | Curto e rápido (a rever quando o dash definitivo voltar) | Arma padrão, duelo a média distância |
-| **Spray** | Escopeta de tinta, curto alcance | Médio | Alto de perto | Grande | Longo e forte, deixa nuvem de tinta para trás (só visual) | Combate próximo e "shotgun jump" |
-| **Lata** | Projétil de tinta que explode | Alto | Alto em área | Grande se explodir perto de você | Explosão atrás de você: o mais forte, porém o mais caro | Controle de área e lançamento vertical |
-| **Sniper de Carga** | Tiro único, longo alcance; o tiro sai na hora ao clicar, sem tempo de carga | Alto (provisório: 50 por tiro, 1,2 s entre tiros) | Só mata na hora (hitkill) em alta velocidade (a partir de 21 m/s); abaixo disso, dano muito baixo (provisório: 10), que não mata alvo de vida cheia nem na cabeça (provisório: 2 vezes o dano na cabeça, multiplicador próprio da Sniper), mas pode terminar alvo ferido. Sem zoom por agora | Pequeno | (a definir) | Recompensa quem acerta correndo rápido |
-| **Descarga** | Disparo alternativo de qualquer arma | Toda a Carga | Cone curto | Enorme | (não se aplica) | Fuga, perseguição, finalização |
+| Arma | Tipo | Custo | Dano | Coice | Papel |
+|---|---|---|---|---|---|
+| **Rifle Cinético** | Tiro instantâneo, preciso, em **rajada de 3 tiros** por clique | Baixo | Médio, escala forte com velocidade | Pequeno | Arma padrão, duelo a média distância |
+| **Spray** | Escopeta de tinta, curto alcance | Médio | Alto de perto | Grande | Combate próximo e "shotgun jump" |
+| **Lata** | Projétil de tinta que explode | Alto | Alto em área | Grande se explodir perto de você | Controle de área e lançamento vertical |
+| **Sniper de Carga** | Tiro único, longo alcance; o tiro sai na hora ao clicar, sem tempo de carga | Alto (provisório: 50 por tiro, 1,2 s entre tiros) | Só mata na hora (hitkill) em alta velocidade (a partir de 21 m/s); abaixo disso, dano muito baixo (provisório: 10), que não mata alvo de vida cheia nem na cabeça (provisório: 2 vezes o dano na cabeça, multiplicador próprio da Sniper), mas pode terminar alvo ferido. Sem zoom por agora | Pequeno | Recompensa quem acerta correndo rápido |
+| **Descarga** | Disparo alternativo de qualquer arma | Toda a Carga | Cone curto | Enorme | Fuga, perseguição, finalização |
 
 - **Acerto na cabeça (decidido em 28/11):** dá mais dano (provisório: 1,5 vezes). Jogadores e alvos têm uma parte de cabeça.
 
