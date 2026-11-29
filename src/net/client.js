@@ -123,6 +123,14 @@ export function createRemoteInterpolation(net = NET) {
       }
       return out;
     },
+    /**
+     * Alguém saiu da sala (playerLeft). Apaga já o boneco: quando sobra só um jogador o servidor
+     * para de mandar snapshot, então não dá para esperar o próximo para notar a saída.
+     */
+    remove(id) {
+      buffers.delete(id);
+      present = present.filter((p) => p !== id);
+    },
     clear() {
       buffers.clear();
       present = [];
@@ -192,6 +200,7 @@ export function createNetClient({ room, name, map, url, onMap } = {}) {
         remote.clock.onPong(pingSentAt, localSeconds());
         pingSentAt = null;
       }
+      if (msg && msg.t === MSG.PLAYER_LEFT) remote.remove(msg.id);
       state.view = applyServerMessage(state.view, msg);
       if (msg && msg.t === MSG.WELCOME && map && state.view.map && state.view.map !== map) onMap?.(state.view.map);
     });

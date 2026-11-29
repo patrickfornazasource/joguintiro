@@ -26,6 +26,7 @@ const VIEWPORT = { width: 1280, height: 720 };
 const FIRE_SETTLE_MS = 1500; // depois de cada tiro: a lata voa, explode e a explosão some
 const CLICK_SETTLE_MS = 400; // depois do clique, tempo para a tela inicial sumir e a imagem assentar
 const RESPAWN_SETTLE_MS = 700; // depois do tempo de renascer, margem para o jogo assentar
+const RESPAWN_SLOW_EXTRA_MS = 5000; // máquina lenta (CI com poucos quadros por segundo): espera a mais até renascer
 
 function parseArgs(argv) {
   const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], fireAll: false, deaths: 0 };
@@ -99,6 +100,10 @@ async function dieRepeatedly(page, n) {
     await page.mouse.up();
     await page.evaluate(() => window.__teste.kill());
     await page.waitForTimeout(Math.ceil(HEALTH.RESPAWN_DELAY * 1000) + RESPAWN_SETTLE_MS);
+    // Numa máquina lenta o relógio do jogo anda menos que o da parede: espera o renascer de verdade.
+    await page
+      .waitForFunction((k) => { const t = window.__teste?.stats(); return t && !t.dead && t.deaths >= k; }, k, { timeout: RESPAWN_SLOW_EXTRA_MS })
+      .catch(() => {});
     const s = await stats();
     if (s.dead) errors.push(`morte ${k}: o jogador não renasceu`);
     if (s.deaths !== k) errors.push(`morte ${k}: o jogo contou ${s.deaths} morte(s)`);

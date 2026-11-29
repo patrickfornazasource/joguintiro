@@ -25,7 +25,7 @@ import { createSounds } from './audio/sounds.js';
 import { createNetClient, resolveOnline, resolveName, roomStatus } from './net/client.js';
 import { generateRoomCode, roomUrl, inviteUrl } from '../shared/net/roomCode.js';
 import { playerState } from '../shared/net/snapshot.js';
-import { createRemotePlayers } from './world/remotePlayers.js';
+import { createRemotePlayers, ghostPlayers } from './world/remotePlayers.js';
 
 const canvas = document.getElementById('game');
 
@@ -98,7 +98,7 @@ function switchToRoomMap(roomMapId) {
   window.location.replace(url.toString());
 }
 let netClient = null;
-let remotePlayers = null; // F3-02: caixas dos outros jogadores (criadas ao entrar na primeira sala)
+let remotePlayers = null; // F3-02/F3-04: bonecos dos outros jogadores (criados ao entrar na primeira sala)
 function joinRoom(room) {
   netClient?.close();
   netClient = createNetClient({ room, name: resolveName(window.location.search, storage), map: map.id, onMap: switchToRoomMap });
@@ -121,6 +121,9 @@ const fovBase = resolveFov(window.location.search, storage);
 // ?spawn=N começa na estação N (1 = primeiro ponto de nascimento do mapa).
 const spawnParam = Number(new URLSearchParams(window.location.search).get('spawn'));
 const spawnIndex = Number.isInteger(spawnParam) && spawnParam >= 1 && spawnParam <= map.spawns.length ? spawnParam - 1 : 0;
+// F3-04: ?fantasma=1 (só sem sala, para a captura de tela) mostra dois jogadores remotos falsos.
+const ghosts = !online && new URLSearchParams(window.location.search).get('fantasma') === '1' ? ghostPlayers(map.spawns[spawnIndex]) : null;
+if (ghosts) remotePlayers ??= createRemotePlayers(scene);
 // Painel de ajuste ao vivo (F1-20): só com ?ajuste=1. Os números do movimento viram uma cópia
 // editável (com os valores salvos neste navegador); sem ?ajuste=1, vale sempre o padrão.
 const tuningOn = isTuningEnabled(window.location.search);
@@ -305,7 +308,9 @@ const loop = createLoop({
     targetMeshes.update(frameDt);
     projectileMeshes.sync(me.projectiles);
     projectileMeshes.update(frameDt);
-    remotePlayers?.sync(netClient.others()); // F3-03: caixa de cada outro jogador 100 ms no passado, lisa (F3-02: caixa)
+    // F3-02/F3-03/F3-04: boneco de cada outro jogador 100 ms no passado, liso, com nome e cor da lista da sala.
+    if (netClient) remotePlayers?.sync(netClient.others(), netClient.state.view.players);
+    else if (ghosts) remotePlayers?.sync(ghosts.players, ghosts.roster);
     if (circuit) {
       circuit.update(me.player.pos, now / 1000);
       timerDisplay.show(circuit);

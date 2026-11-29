@@ -23,15 +23,15 @@ test('entrar: recebe welcome com o próprio id e a lista; os outros recebem play
   const a = fakeClient(rooms);
   const b = fakeClient(rooms);
   rooms.handle(a.id, { t: MSG.JOIN, name: 'Ana' });
-  assert.deepEqual(a.last(), { t: MSG.WELCOME, id: a.id, room: NET.DEFAULT_ROOM, players: [{ id: a.id, name: 'Ana' }], map: DEFAULT_MAP_ID });
+  assert.deepEqual(a.last(), { t: MSG.WELCOME, id: a.id, room: NET.DEFAULT_ROOM, players: [{ id: a.id, name: 'Ana', color: 0 }], map: DEFAULT_MAP_ID });
 
   rooms.handle(b.id, { t: MSG.JOIN, name: 'Beto' });
   assert.deepEqual(b.last().players.map((p) => p.name), ['Ana', 'Beto']);
   assert.equal(b.last().id, b.id);
-  assert.deepEqual(a.last(), { t: MSG.PLAYER_JOINED, player: { id: b.id, name: 'Beto' } });
+  assert.deepEqual(a.last(), { t: MSG.PLAYER_JOINED, player: { id: b.id, name: 'Beto', color: 1 } });
   // Quem entrou não recebe o próprio aviso de entrada.
   assert.equal(b.of(MSG.PLAYER_JOINED).length, 0);
-  assert.deepEqual(rooms.list(), [{ room: NET.DEFAULT_ROOM, players: [{ id: a.id, name: 'Ana' }, { id: b.id, name: 'Beto' }] }]);
+  assert.deepEqual(rooms.list(), [{ room: NET.DEFAULT_ROOM, players: [{ id: a.id, name: 'Ana', color: 0 }, { id: b.id, name: 'Beto', color: 1 }] }]);
 });
 
 test('sair: os outros recebem player_left, quem saiu recebe left e some da lista', () => {

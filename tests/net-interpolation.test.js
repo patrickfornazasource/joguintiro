@@ -4,8 +4,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { NET, MOVE } from '../shared/constants.js';
 import { createStateBuffer, pushState, sampleState, lerpAngle, createServerClock } from '../shared/net/interpolation.js';
-import { encodeEntry, encodeSnapshot, decodeSnapshot } from '../shared/net/snapshot.js';
-import { createRemoteInterpolation } from '../src/net/client.js';
+import { encodeEntry, encodeSnapshot, decodeSnapshot, encodeState } from '../shared/net/snapshot.js';
+import { MSG } from '../shared/net/protocol.js';
+import { startServer } from '../server/app.js';
+import { createRemoteInterpolation, createNetClient } from '../src/net/client.js';
 
 const TICK = 1 / NET.TICK_RATE;
 const DEG = Math.PI / 180;
@@ -214,4 +216,53 @@ test('quem sai da sala some da lista', () => {
   assert.deepEqual(remote.sample(0.2).map((p) => p.id), ['p2']);
   remote.clear();
   assert.deepEqual(remote.sample(0.3), []);
+});
+
+test('o último outro jogador que sai some sem esperar snapshot (o servidor para de mandar)', () => {
+  const remote = createRemoteInterpolation();
+  const e = (id) => encodeEntry(id, st());
+  remote.onSnapshot(decodeSnapshot(encodeSnapshot(1000, [e('p2')])), 0);
+  remote.onSnapshot(decodeSnapshot(encodeSnapshot(1050, [e('p2')])), 0.05);
+  assert.deepEqual(remote.sample(0.2).map((p) => p.id), ['p2']);
+  // p2 saiu: chega só o playerLeft, e nenhum snapshot depois (sobrou 1 jogador na sala).
+  remote.remove('p2');
+  assert.deepEqual(remote.sample(0.3), [], 'o boneco de quem saiu não pode ficar na cena');
+  assert.deepEqual(remote.sample(5), []);
+});
+
+test('integração: no cliente do jogo, o boneco do último outro jogador some quando ele sai', async (t) => {
+  if (typeof globalThis.WebSocket !== 'function') return t.skip('Node sem WebSocket embutido');
+  const srv = await startServer({ port: 0, host: '127.0.0.1' });
+  const client = createNetClient({ room: 'saida', name: 'A', url: `ws://127.0.0.1:${srv.port}/ws` });
+  const waitUntil = (pred, what, ms = 3000) =>
+    new Promise((resolve, reject) => {
+      const t0 = Date.now();
+      const iv = setInterval(() => {
+        if (pred()) {
+          clearInterval(iv);
+          resolve();
+        } else if (Date.now() - t0 > ms) {
+          clearInterval(iv);
+          reject(new Error(`não aconteceu: ${what}`));
+        }
+      }, 10);
+    });
+  const b = new globalThis.WebSocket(`ws://127.0.0.1:${srv.port}/ws`);
+  let seq = 0;
+  let sender = null;
+  try {
+    await waitUntil(() => client.state.view.room === 'saida', 'A entrar na sala');
+    if (b.readyState !== globalThis.WebSocket.OPEN) await new Promise((r) => b.addEventListener('open', r, { once: true }));
+    b.send(JSON.stringify({ t: MSG.JOIN, room: 'saida', name: 'B' }));
+    sender = setInterval(() => b.send(JSON.stringify(encodeState(st({ pos: { x: 1, y: 0, z: 1 } }), ++seq))), 50);
+    await waitUntil(() => client.others().length === 1, 'A ver o boneco do B');
+    clearInterval(sender);
+    b.close();
+    await waitUntil(() => client.state.view.players.length === 1, 'o B sair da lista da sala');
+    assert.deepEqual(client.others(), [], 'o boneco do B ficou na cena depois que ele saiu');
+  } finally {
+    clearInterval(sender);
+    client.close();
+    await srv.close();
+  }
 });
