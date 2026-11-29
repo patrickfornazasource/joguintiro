@@ -3,9 +3,12 @@
 // Cada teste diz no nome a regra; desfazer a regra faz o teste falhar.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NET, WEAPONS, MOVE, PLAYER, TARGETS } from '../shared/constants.js';
+import { NET, WEAPONS, MOVE, PLAYER, TARGETS, HEALTH, PHYSICS } from '../shared/constants.js';
 import { box } from '../shared/maps/format.js';
-import { rifleDamage, sprayPelletDamage, aimDir } from '../shared/combat/weapons.js';
+import { rifleDamage, sprayPelletDamage, aimDir, dischargeHits } from '../shared/combat/weapons.js';
+import { createCan, stepProjectile, canExplosionHits } from '../shared/combat/projectiles.js';
+import { MSG, decodeCombatMessage } from '../shared/net/protocol.js';
+import { createMatch } from '../server/match.js';
 import { validateHit, validateCan, validateDischarge, checkClock, REJECT } from '../shared/net/hitValidation.js';
 
 const floor = box(0, -0.5, 0, 400, 1, 400);
@@ -221,4 +224,179 @@ test('Descarga: abaixo de 40 de Carga, acima de 100 ou cedo demais depois da ant
   assert.equal(ok.spent, 60);
   assert.equal(validateDischarge(d(100, 10.2), ctx({ lastDischarge: 10 })).reason, REJECT.CHARGE, 'duas de 100 em 0,2 s');
   assert.ok(validateDischarge(d(100, 13), ctx({ lastDischarge: 10 })).ok, 'depois de juntar de novo');
+});
+
+// ---------------------------------------------------------------------------------------------
+// Partida no servidor (server/match.js): vida, mortes, regeneração, renascimento, Lata e Descarga.
+
+const MAP2 = { id: 'teste2', boxes: [floor], spawns: [{ x: 0, y: 0, z: 5, yaw: 0 }, { x: 0, y: 0, z: 60, yaw: 1 }] };
+
+function setup({ p1 = st(0, 0), p2 = st(0, -10), map = MAP2 } = {}) {
+  const m = createMatch({ map });
+  m.add('p1');
+  m.add('p2');
+  m.setState('p1', p1);
+  m.setState('p2', p2);
+  return m;
+}
+/** Manda um pedido como o servidor recebe (relógio do servidor junto com o do cliente) e lê as respostas. */
+function send(m, id, msg) {
+  return m.handle(id, msg, 90 + (msg.ct ?? 0)).map((o) => ({ ...decodeCombatMessage(o.msg), dest: o.to }));
+}
+const hitMsg = (over) => ({ t: MSG.HIT, ...req(over) });
+/** Roda a partida `seconds` s em passos fixos, juntando as mensagens. */
+function run(m, seconds) {
+  const out = [];
+  for (let i = 0; i < Math.round(seconds / PHYSICS.FIXED_DT); i++) out.push(...m.step(PHYSICS.FIXED_DT));
+  return out.map((o) => ({ ...decodeCombatMessage(o.msg), dest: o.to }));
+}
+
+test('partida: acerto válido manda damage para quem levou (vida do servidor) e para quem acertou (marcador)', () => {
+  const m = setup();
+  const out = send(m, 'p1', hitMsg({ ct: 10 }));
+  const victim = out.find((o) => o.dest === 'p2');
+  const attacker = out.find((o) => o.dest === 'p1');
+  const dmg = rifleDamage(0);
+  assert.equal(victim.role, 'victim');
+  assert.equal(victim.by, 'p1');
+  assert.ok(near(victim.health, 100 - dmg, 0.1));
+  assert.ok(near(m.healthOf('p2'), 100 - dmg));
+  assert.equal(attacker.role, 'attacker');
+  assert.equal(attacker.to, 'p2');
+  assert.ok(near(attacker.amount, dmg, 0.1));
+  assert.equal(victim.impulse, undefined, 'tiro de raio não empurra (o empurrão por dano é da F3-06)');
+});
+
+test('13. Lata no servidor: dano fixo (não depende da velocidade), metade em quem atirou, parede bloqueia, empurra os outros (D4)', () => {
+  const canMsg = (ct) => ({ t: MSG.CAN, ct, origin: EYE, yaw: 0, pitch: 0 });
+  // Lata reta no corpo do p2 a 6 m.
+  const results = [];
+  for (const speed of [0, 20]) {
+    const m = setup({ p1: st(0, 0, { vz: -speed }), p2: st(0, -6) });
+    assert.equal(send(m, 'p1', canMsg(10)).length, 0, 'lançar não dá dano na hora');
+    const out = run(m, 1);
+    const v = out.find((o) => o.dest === 'p2' && o.role === 'victim');
+    assert.ok(v, 'a explosão pegou o p2');
+    assert.equal(v.weapon, 'can');
+    assert.ok(v.amount > WEAPONS.CAN_DAMAGE - 2 && v.amount <= WEAPONS.CAN_DAMAGE, `perto do centro: ${v.amount}`);
+    assert.ok(v.impulse && Math.hypot(v.impulse.x, v.impulse.y, v.impulse.z) > 1, 'D4: a explosão empurra o outro jogador');
+    assert.ok(out.some((o) => o.dest === 'p1' && o.role === 'attacker'), 'quem atirou recebe a confirmação');
+    assert.equal(m.healthOf('p1'), 100, 'quem atirou estava longe');
+    results.push(v.amount);
+  }
+  assert.ok(near(results[0], results[1], 0.11), 'mesmo dano parado ou a 20 m/s');
+
+  // Quem atira perto da explosão leva a metade do dano daquela distância.
+  const wall = box(0, 2, -2.25, 10, 4, 0.5); // face em z = -2
+  const map = { ...MAP2, boxes: [floor, wall] };
+  const m = setup({ map, p2: st(0, -4) }); // p2 atrás da parede
+  send(m, 'p1', canMsg(10));
+  const out = run(m, 1);
+  const self = out.find((o) => o.dest === 'p1' && o.role === 'victim');
+  assert.ok(self, 'a própria Lata pegou quem atirou');
+  assert.equal(self.by, 'p1');
+  assert.equal(self.impulse, undefined, 'o empurrão de quem atirou continua no cliente dele');
+  // Onde a lata explodiu (mesma simulação) e o dano cheio daquela distância.
+  const can = createCan({ origin: EYE, dir: aimDir(0, 0) }, { pos: { x: 0, y: 0, z: 0 } });
+  let boom = null;
+  for (let i = 0; i < 120 && !boom; i++) boom = stepProjectile(can, { map }, PHYSICS.FIXED_DT);
+  const full = canExplosionHits(boom.point, [{ pos: { x: 0, y: 0, z: 0 }, height: PLAYER.HEIGHT, radius: PLAYER.RADIUS }], { map })[0].damage;
+  assert.ok(near(self.amount, full * WEAPONS.CAN_SELF_DAMAGE_FRACTION, 0.11), `metade: ${self.amount} de ${full}`);
+  assert.ok(!out.some((o) => o.dest === 'p2'), 'a parede protegeu o p2');
+  assert.equal(m.healthOf('p2'), 100);
+});
+
+test('14. Descarga: Carga 30 recusada; 60 com o alvo no cone dá o dano de dischargeHits; duas de 100 em 0,2 s, a segunda recusada', () => {
+  const d = (ct, c) => ({ t: MSG.DISCHARGE, ct, origin: EYE, yaw: 0, pitch: 0, charge: c });
+  const m = setup({ p2: st(0, -2) });
+  assert.equal(send(m, 'p1', d(10, 30)).length, 0);
+  assert.equal(m.rejectedOf('p1').charge, 1);
+  const out = send(m, 'p1', d(10.1, 60));
+  const expected = dischargeHits({ origin: EYE, dir: aimDir(0, 0) }, 60, { map: MAP2, targets: [{ pos: { x: 0, y: 0, z: -2 }, height: PLAYER.HEIGHT }] })[0].damage;
+  const v = out.find((o) => o.dest === 'p2');
+  assert.equal(v.weapon, 'discharge');
+  assert.ok(near(m.healthOf('p2'), 100 - expected), `vida ${m.healthOf('p2')}`);
+  assert.equal(m.healthOf('p1'), 100, 'a Descarga não machuca quem atira');
+  const m2 = setup({ p2: st(0, -2) });
+  send(m2, 'p1', d(10, 100));
+  assert.equal(send(m2, 'p1', d(10.2, 100)).length, 0);
+  assert.equal(m2.rejectedOf('p1').charge, 1);
+});
+
+test('15. vida zerada por vários bagos no mesmo disparo gera UMA morte só', () => {
+  const m = setup({ p2: st(0, -2) });
+  const pellets = Array.from({ length: Math.round(WEAPONS.SPRAY_PELLETS) }, () => ({ targetId: 'p2', part: 'body', dist: face(2), yaw: 0, pitch: 0 }));
+  send(m, 'p1', hitMsg({ weapon: 'spray', ct: 10, hits: pellets }));
+  assert.ok(m.healthOf('p2') > 0, 'primeiro disparo não mata');
+  const out = send(m, 'p1', hitMsg({ weapon: 'spray', ct: 10 + WEAPONS.SPRAY_FIRE_INTERVAL, hits: pellets }));
+  assert.equal(out.filter((o) => o.type === 'death').length, 1);
+  assert.equal(out.filter((o) => o.dest === 'p2' && o.killed).length, 1, 'só um damage com k');
+  assert.equal(m.deathsOf('p2'), 1);
+  assert.ok(m.isDead('p2'));
+  const death = out.find((o) => o.type === 'death');
+  assert.deepEqual([death.id, death.by, death.weapon, death.headshot], ['p2', 'p1', 'spray', false]);
+});
+
+test('16. alvo morto não leva dano: o pedido contra ele é descartado (deadTarget)', () => {
+  const m = setup();
+  send(m, 'p2', { t: MSG.FELL, ct: 1 });
+  assert.ok(m.isDead('p2'));
+  const out = send(m, 'p1', hitMsg({ ct: 10 }));
+  assert.equal(out.length, 0);
+  assert.equal(m.rejectedOf('p1').deadTarget, 1);
+  assert.equal(m.healthOf('p2'), 0);
+});
+
+test('17. renascimento: depois de RESPAWN_DELAY, no ponto mais longe do inimigo vivo; antes disso, não', () => {
+  const m = setup({ p1: st(0, 0), p2: st(0, -10) });
+  send(m, 'p2', { t: MSG.FELL, ct: 1 });
+  assert.equal(run(m, HEALTH.RESPAWN_DELAY - 0.1).filter((o) => o.type === 'respawn').length, 0, 'cedo demais');
+  const out = run(m, 0.2);
+  const r = out.find((o) => o.type === 'respawn');
+  assert.ok(r);
+  assert.equal(r.dest, null, 'para a sala toda');
+  assert.equal(r.id, 'p2');
+  assert.deepEqual(r.pos, { x: 0, y: 0, z: 60 }, 'o ponto mais longe do p1 em (0, 0)');
+  assert.ok(near(r.yaw, 1, 0.001));
+  assert.equal(m.healthOf('p2'), 100);
+  assert.equal(m.isDead('p2'), false);
+  // Estado ainda marcado como morto (enviado antes de saber que renasceu) é ignorado.
+  assert.equal(m.setState('p2', { ...st(0, -10), dead: true }), false);
+  assert.equal(m.setState('p2', st(0, 60)), true);
+});
+
+test('18. regeneração no servidor: nada antes de 10 s sem dano, depois +10 por segundo; dano no meio zera a espera', () => {
+  const m = setup();
+  send(m, 'p1', hitMsg({ ct: 10 }));
+  const after = m.healthOf('p2');
+  run(m, HEALTH.HEALTH_REGEN_DELAY - 0.5);
+  assert.ok(near(m.healthOf('p2'), after), 'ainda na espera');
+  send(m, 'p1', hitMsg({ ct: 20 })); // dano no meio
+  const again = m.healthOf('p2');
+  run(m, 1);
+  assert.ok(near(m.healthOf('p2'), again), 'a espera recomeçou');
+  run(m, HEALTH.HEALTH_REGEN_DELAY);
+  assert.ok(near(m.healthOf('p2'), again + HEALTH.HEALTH_REGEN_RATE * 1, 0.05), `vida ${m.healthOf('p2')}`);
+});
+
+test('19. cair do mapa (fell): morte sem quem matou e renasce', () => {
+  const m = setup();
+  const out = send(m, 'p1', { t: MSG.FELL, ct: 3 });
+  const death = out.find((o) => o.type === 'death');
+  assert.deepEqual([death.id, death.by, death.weapon], ['p1', null, null]);
+  assert.ok(m.isDead('p1'));
+  assert.equal(send(m, 'p1', { t: MSG.FELL, ct: 3.1 }).length, 0, 'morto não morre de novo');
+  assert.ok(run(m, HEALTH.RESPAWN_DELAY + 0.1).some((o) => o.type === 'respawn' && o.id === 'p1'));
+});
+
+test('21. recusa só soma no contador por motivo e não tira ninguém da partida', () => {
+  const m = setup();
+  send(m, 'p1', hitMsg({ ct: 10 }));
+  send(m, 'p1', hitMsg({ ct: 10.1 })); // cadência
+  send(m, 'p1', hitMsg({ ct: 11, origin: { x: 30, y: 1.6, z: 0 } })); // origem
+  send(m, 'p1', hitMsg({ ct: 12, hits: [{ targetId: 'p1', part: 'body', dist: 1 }] })); // em si mesmo
+  assert.deepEqual(m.rejectedOf('p1'), { cadence: 1, origin: 1, self: 1 });
+  assert.equal(m.rejectedTotal('p1'), 3);
+  const ok = send(m, 'p1', hitMsg({ ct: 13 }));
+  assert.ok(ok.some((o) => o.dest === 'p2'), 'continua podendo acertar');
 });
