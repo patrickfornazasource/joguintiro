@@ -291,6 +291,15 @@ export function createRemoteInterpolation(net = NET) {
 }
 
 /**
+ * F3-10: endereço do servidor de salas a partir do endereço da página. Mesmo servidor e porta da
+ * página, caminho /ws, e conexão segura (wss) quando a página é segura (https), como na nuvem.
+ * @param {{ protocol: string, host: string }} loc normalmente window.location
+ */
+export function serverSocketUrl(loc) {
+  return `${loc.protocol === 'https:' ? 'wss' : 'ws'}://${loc.host}/ws`;
+}
+
+/**
  * @param {{ room: string, name: string, map?: string, url?: string, onMap?: (mapId: string) => void, empurrao?: boolean }} opts
  *   map: mapa desta aba (o primeiro a entrar escolhe o da sala). onMap: chamado quando a sala usa
  *   outro mapa (o jogo recarrega com o mapa certo). empurrao: empurrão ao levar dano pedido (F3-06;
@@ -314,7 +323,7 @@ export function createNetClient({ room, name, map, url, onMap, empurrao } = {}) 
   let retryTimer = null;
   let pingTimer = null;
 
-  const wsUrl = url ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+  const wsUrl = url ?? serverSocketUrl(location);
   const send = (msg) => {
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
   };

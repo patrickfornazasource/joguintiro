@@ -1,5 +1,7 @@
 # LUZ NEGRA (nome provisório)
 
+**Jogar online com amigos:** link ainda não publicado (o dono publica seguindo [docs/HOSPEDAGEM.md](docs/HOSPEDAGEM.md)).
+
 Movement shooter multiplayer no navegador, para 2 a 8 amigos, em subsolos e lugares abandonados tomados por pichação neon.
 
 **Velocidade é munição. O coice é o motor. O mapa só se revela para quem corre.**
