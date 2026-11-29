@@ -31,3 +31,4 @@ npm test
 - `net-rooms.test.js`: regras das salas sem rede (`server/rooms.js` e `shared/net/protocol.js`). O relógio é passado pelo teste, então não precisa esperar.
 - `net-server.test.js`: sobe o servidor de verdade numa porta livre e conecta clientes WebSocket reais.
 - `net-snapshot.test.js` (F3-02): formato do estado e do snapshot, estado velho e inválido ignorados, repasse só dos outros jogadores, ritmo de 20 envios por segundo e conta da banda com 8 jogadores.
+- `net-interpolation.test.js` (F3-03): movimento suave dos outros jogadores: média entre dois estados, giro pelo caminho curto, continuar pela velocidade até o limite e parar, pulo direto no teleporte, fila limitada a 1 s, relógio suave e desenho 100 ms no passado.
