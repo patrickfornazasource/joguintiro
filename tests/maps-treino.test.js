@@ -18,7 +18,7 @@ const input = (over = {}) => ({ ...emptyInput(), ...over });
 const has = (p, type) => p.events.some((e) => e.type === type);
 const EAST_YAW = M.spawns[2].yaw; // olhando para +x
 
-/** Jogador parado no ponto de nascimento da estação k (1 a 10). */
+/** Jogador parado no ponto de nascimento da estação k (1 a 11). */
 function atStation(k) {
   const s = M.spawns[k - 1];
   const p = createPlayer(s);
@@ -31,15 +31,15 @@ test('validateMap aceita o mapa de treino; ?mapa=treino o escolhe', () => {
   assert.equal(getMap('treino'), M);
 });
 
-test('10 estações: 10 pontos de nascimento, 10 placas, cronômetro com largada e chegada', () => {
-  assert.equal(M.spawns.length, 10);
-  assert.equal(M.signs.length, 10);
+test('11 estações (10 da volta e a de Tinta UV): 11 pontos de nascimento, 11 placas, cronômetro com largada e chegada', () => {
+  assert.equal(M.spawns.length, 11);
+  assert.equal(M.signs.length, 11);
   M.signs.forEach((s, i) => assert.ok(s.title.startsWith(`${i + 1} `), s.title));
   assert.ok(M.timer.start && M.timer.finish);
 });
 
 test('cada ponto de nascimento começa de pé, sem cair (estações jogáveis)', () => {
-  for (let k = 1; k <= 10; k++) {
+  for (let k = 1; k <= M.spawns.length; k++) {
     const s = M.spawns[k - 1];
     const p = createPlayer(s);
     for (let i = 0; i < 30; i++) stepPlayer(p, emptyInput(), M, DT);

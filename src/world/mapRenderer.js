@@ -12,6 +12,12 @@ const STYLE = {
   [T.UV]: { color: 0x9b59ff, edge: 0x3a1a6b },
 };
 
+/**
+ * Contorno dos blocos de Tinta UV apagados com ?ver-uv=1 (F4-07): luz ambiente UV da
+ * docs/ESTETICA.md, fraco, só para quem monta o mapa.
+ */
+const UV_OUTLINE = { color: 0x5b1cff, opacity: 0.45 };
+
 /** Espessura da barra do corrimão inclinado (m). */
 const RAIL_BAR = 0.12;
 
@@ -20,10 +26,12 @@ const STRIPE_HEIGHT = 0.15;
 
 /**
  * Cria um grupo com as malhas do mapa.
+ * Blocos de Tinta UV apagados não aparecem; com `showUv` (?ver-uv=1) aparecem só como contorno roxo.
  * @param {{ boxes: Array }} map
+ * @param {{ showUv?: boolean }} [opts]
  * @returns {THREE.Group}
  */
-export function createMapMeshes(map) {
+export function createMapMeshes(map, { showUv = false } = {}) {
   const group = new THREE.Group();
   group.name = `mapa:${map.id}`;
   const geometry = new THREE.BoxGeometry(1, 1, 1);
@@ -39,7 +47,20 @@ export function createMapMeshes(map) {
     return lineMaterials.get(color);
   };
 
+  let uvLine = null;
+
   for (const b of map.boxes) {
+    if (b.type === T.UV) {
+      // Tinta UV: o desenho aceso é a F4-02. Apagada, só o contorno de quem monta o mapa.
+      if (!showUv) continue;
+      uvLine ??= new THREE.LineBasicMaterial({ color: UV_OUTLINE.color, transparent: true, opacity: UV_OUTLINE.opacity });
+      const outline = new THREE.LineSegments(edges, uvLine);
+      outline.position.set((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
+      outline.scale.set(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z);
+      outline.userData.boxType = b.type;
+      group.add(outline);
+      continue;
+    }
     const style = STYLE[b.type] ?? STYLE[T.SOLID];
     if (b.type === T.RAIL && b.from && b.to) {
       // Corrimão inclinado: barra fina de `from` até `to` (a caixa dele é só o envelope).

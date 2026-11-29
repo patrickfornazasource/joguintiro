@@ -15,6 +15,7 @@ import { NET, MOVE } from '../shared/constants.js';
 import { MSG, ERR, parseClientMessage } from '../shared/net/protocol.js';
 import { isNewer, mapBounds, validateState, encodeEntry, encodeSnapshot } from '../shared/net/snapshot.js';
 import { getMap } from '../shared/maps/index.js';
+import { withUvOff } from '../shared/maps/format.js';
 import { pickColorIndex } from '../shared/net/colors.js';
 import { createMatch } from './match.js';
 import { createScoreboard, encodeScoreRows, encodeScores } from '../shared/net/scoreboard.js';
@@ -135,7 +136,8 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
     members.set(client.id, client);
     rooms.set(room, members);
     if (!roomInfo.has(room)) {
-      const map = getMap(msg.map); // id desconhecido vira o mapa padrão
+      // Tinta UV começa apagada (sem colisão) também no servidor; acender é a F4-02 e F4-03.
+      const map = withUvOff(getMap(msg.map)); // id desconhecido vira o mapa padrão
       // F3-06: quem cria a sala decide o empurrão ao levar dano (?empurrao=1 no endereço). Sem pedido,
       // vale o padrão de shared/constants.js (desligado). Quem entra depois não muda.
       const knockback = typeof msg.empurrao === 'boolean' ? msg.empurrao : undefined;
