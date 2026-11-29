@@ -14,5 +14,18 @@
   <body>
     <canvas id="game"></canvas>
     <script type="module" src="/src/main.js"></script>
+    <script>
+      // Último recurso contra a tela preta: se o jogo nem carregou o código (arquivo faltando,
+      // servidor errado), depois de alguns segundos mostra o que fazer.
+      setTimeout(function () {
+        if (window.__READY || document.getElementById('erro-ao-abrir')) return;
+        var d = document.createElement('div');
+        d.id = 'erro-ao-abrir';
+        d.setAttribute('role', 'alert');
+        d.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#08060c;color:#eee;font:16px/1.5 system-ui,sans-serif;padding:24px;text-align:center';
+        d.textContent = 'O jogo não abriu. Recarregue a página (F5). Se continuar, aperte F12, abra a aba Console e mande uma foto dela.';
+        document.body.appendChild(d);
+      }, 15000);
+    </script>
   </body>
 </html>

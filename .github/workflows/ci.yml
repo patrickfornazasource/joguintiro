@@ -43,6 +43,8 @@ jobs:
       - run: npm run shot -- --url-params "?mapa=treino" --atirar-todas --out armas.png
       - name: Morrer várias vezes sem acumular nada (bug do FPS ao morrer)
         run: npm run shot -- --url-params "?mapa=treino" --morrer 5 --out mortes.png
+      - name: Sem placa de vídeo aparece o aviso, e não tela preta
+        run: npm run shot -- --sem-webgl --out sem-webgl.png
       - name: Publicar captura
         if: always()
         uses: actions/upload-artifact@v4
