@@ -125,6 +125,39 @@ Regra de detalhamento: só as fases **atual e seguinte** ficam detalhadas em fic
 7. Morrer sozinho (cair, a própria Lata) tira abate? Quem leva o abate de quem cai logo depois de levar tiro? (F3-07)
 8. Qual serviço de hospedagem e quem escreve o roteiro do Teste humano #3. (F3-10)
 
+## Fase 4: Mapa reativo (Tinta UV)
+
+**Decisão do dono (29/11):** a Fase 4 começa sem esperar o Teste humano #3 da Fase 3 (o dono testa depois, com a hospedagem). A F3-10 continua `[~]` até o dono publicar.
+
+| Ficha | Tarefa | Depende de | Tamanho |
+|---|---|---|---|
+| [F4-01](F4-01.md) | Aura de luz negra | Marco F3 (liberado), F1-18 | M |
+| [F4-02](F4-02.md) | Superfícies de Tinta UV | F4-01, F4-07 | M |
+| [F4-03](F4-03.md) | Sincronização da Tinta UV pelo servidor | F4-02, F3-02 | M |
+| [F4-04](F4-04.md) | Aviso antes de apagar | F4-02 | P |
+| [F4-05](F4-05.md) | Rastro de pichação | F4-01, F3-04 | M |
+| [F4-06](F4-06.md) | Bônus de Carga ao ativar Tinta UV | F4-02, F2-01 | P |
+| [F4-07](F4-07.md) | Ferramenta de posicionamento da Tinta UV | F1-01 | P |
+
+**Regras comuns da Fase 4:**
+- Números da aura, da Tinta UV e do rastro no grupo `UV` de `shared/constants.js`; regras em `shared/uv/` como código puro (o servidor usa na F4-03).
+- O formato de mapa já tem o tipo `uv` e a colisão já ignora bloco `uv` com `active: false` (F1-01, F1-03): as tarefas usam isso, sem criar outro jeito.
+- O jogo sozinho continua funcionando sem servidor; na sala, quem decide a Tinta UV é o servidor (F4-03).
+- Desenhos novos ficam prontos ao abrir o jogo: `npm run shot -- --morrer 5` sem acúmulo nem programa de desenho novo.
+
+**Sugestão de ordem (o ROADMAP lista a F4-07 por último, mas a F4-02 precisa dos blocos marcados):** F4-01, F4-07, F4-02, F4-04, F4-03, F4-06, F4-05.
+
+**Dúvidas para o dono abertas nas fichas da Fase 4** (cada ficha traz uma sugestão provisória):
+1. Velocidade limite e tamanho da aura (sugestão: aparece a 15 m/s com 2 m, chega a 6 m a 30 m/s). (F4-01)
+2. A aura aparece em volta dos outros jogadores? (sugestão: sim). (F4-01)
+3. Onde fica a primeira Tinta UV (sugestão: estação nova no treino e poucos blocos no Sandbox). (F4-07)
+4. Quanto tempo a Tinta UV fica acesa e se ficar na aura mantém acesa (sugestão: 4 s depois que a aura sai; sim). (F4-02)
+5. Bloco que acende em cima de alguém (sugestão: só fica sólido para essa pessoa quando ela sair de dentro). (F4-02)
+6. Atraso de quem tem internet lenta ao ver a Tinta UV (sugestão: aceitar até a Fase 8). (F4-03)
+7. Ritmo do piscar no último segundo (sugestão: 6 por segundo, sem apagar de todo). (F4-04)
+8. Velocidade e duração do rastro, e se precisa ser idêntico para todos (sugestão: 15 m/s, 8 s, parecido e não idêntico até a F7-04). (F4-05)
+9. Quanto de Carga a Tinta UV dá e qual limite (sugestão: 5 por bloco, 3 por voo). (F4-06)
+
 ## Ordem e paralelismo
 
 Tarefas sem dependência entre si podem ser feitas por bots diferentes ao mesmo tempo. Ondas sugeridas:
@@ -157,5 +190,8 @@ Tarefas sem dependência entre si podem ser feitas por bots diferentes ao mesmo 
 | 24 | F3-05 |
 | 25 | F3-06 (se o dono liberar), F3-07, F3-09 |
 | 26 | F3-10 (fim da fase: Teste humano #3, com o dono publicando) |
+| 27 | F4-01, F4-07 |
+| 28 | F4-02, F4-05 |
+| 29 | F4-03, F4-04, F4-06 (fim da fase: Teste humano #4) |
 
 **Recomendação para começar:** uma tarefa por vez, em sequência, até a Fase 0 terminar. Paralelismo só depois que o processo de revisão estiver rodando bem.
