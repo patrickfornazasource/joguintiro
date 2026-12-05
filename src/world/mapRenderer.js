@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { BOX_TYPES as T, railSegment } from '../../shared/maps/format.js';
 import { createSubsoloMaterials, planWallResolutions } from './subsoloMaterials.js';
+import { createSubsoloProps } from './subsoloProps.js';
 
 /** Contorno dos blocos de Tinta UV apagados com ?ver-uv=1 (F4-07). */
 const UV_OUTLINE = { color: 0x5b1cff, opacity: 0.45 };
@@ -420,6 +421,9 @@ export function createMapMeshes(map, { showUv = false, quality = null } = {}) {
     riserMesh.rotation.y = r.rotY;
     group.add(riserMesh);
   }
+
+  // 4. Modelagem 3D arquitetônica leve e teto real com vigas, canos e LEDs (ETAPA B, só visual)
+  group.add(createSubsoloProps(map, mats));
 
   return group;
 }

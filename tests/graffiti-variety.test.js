@@ -5,6 +5,18 @@ import assert from 'node:assert/strict';
 import { PIECE_LIBRARY, WALL_DOMINANT_COLORS, planWallComposition } from '../src/world/graffiti.js';
 import { MAX_TEXTURE_BUDGET_BYTES, planWallResolutions } from '../src/world/subsoloMaterials.js';
 import { collectWallPanels, createMapMeshes } from '../src/world/mapRenderer.js';
+import {
+  ART_PALETTE,
+  UV_PAINT_COLORS,
+  SHOT_COLORS,
+  BLOOM_LIMIAR,
+  BLOOM_SCALE,
+  HIERARCHY,
+  QUALITY_LEVELS,
+  getArtQuality,
+  setArtQuality,
+} from '../src/config/artPalette.js';
+import { PLAYER_COLORS } from '../shared/constants.js';
 import { sandbox } from '../shared/maps/sandbox.js';
 import { treino } from '../shared/maps/treino.js';
 
@@ -59,4 +71,24 @@ test('orçamento de texturas únicas fica abaixo de 80 MB no Sandbox e no Treino
     const group = createMapMeshes(map, { quality: 'media' });
     assert.ok(group.userData.textureBudget.totalMB < 80);
   }
+});
+
+test('contrato artPalette.js: cores de Tinta UV e tiro não colidem com PLAYER_COLORS e respeitam BLOOM_LIMIAR', () => {
+  const playerSet = new Set(PLAYER_COLORS.map((c) => c.toLowerCase()));
+  for (const hex of [...Object.values(UV_PAINT_COLORS), ...Object.values(SHOT_COLORS)]) {
+    assert.ok(!playerSet.has(hex.toLowerCase()), `cor ${hex} colide com PLAYER_COLORS`);
+  }
+  assert.ok(ART_PALETTE.UV_PURPLE && ART_PALETTE.AMBER);
+  assert.ok(BLOOM_SCALE.GRAFFITI_MAX < BLOOM_LIMIAR, 'pichação deve ficar abaixo de BLOOM_LIMIAR');
+  assert.ok(BLOOM_SCALE.UV_PAINT_ACTIVE > BLOOM_LIMIAR, 'Tinta UV acesa deve ficar acima de BLOOM_LIMIAR');
+  assert.ok(BLOOM_SCALE.SHOT_TRACER > BLOOM_LIMIAR, 'tiros devem ficar acima de BLOOM_LIMIAR');
+  assert.ok(HIERARCHY.PLAYERS > HIERARCHY.SHOTS_AND_HAZARDS);
+  assert.ok(HIERARCHY.SHOTS_AND_HAZARDS > HIERARCHY.UV_AND_MOVEMENT);
+  assert.ok(HIERARCHY.UV_AND_MOVEMENT > HIERARCHY.GRAFFITI_AND_DECOR);
+
+  const prev = getArtQuality();
+  assert.deepEqual([...QUALITY_LEVELS], ['baixa', 'media', 'alta']);
+  assert.equal(setArtQuality('alta'), 'alta');
+  assert.equal(getArtQuality(), 'alta');
+  setArtQuality(prev);
 });

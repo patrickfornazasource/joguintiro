@@ -476,18 +476,18 @@ export function generateUniqueWallTextures({
   paintBuffPatches(ctx, eCtx, widthPx, heightPx, plan.buffPatches, emScale, rng);
 
   // (iv) Pichação MÉDIA
-  drawLayerPieces('media', { alpha: 0.74, mute: 0.26, emAlpha: 0.28 });
+  drawLayerPieces('media', { alpha: 0.78, mute: 0.16, emAlpha: 0.36 });
 
-  // (v) Pichação NOVA e forte por cima em poucos pontos de interesse (ainda abaixo dos jogadores)
-  drawLayerPieces('nova', { alpha: 0.90, mute: 0.14, emAlpha: 0.44 });
+  // (v) Pichação NOVA e forte por cima em poucos pontos de interesse (cores neon vivas, ainda abaixo dos jogadores)
+  drawLayerPieces('nova', { alpha: 0.94, mute: 0.04, emAlpha: 0.58 });
 
   // (vi) Escorridos irregulares e respingos finais
   const dripCount = plan.density === 'cheia' ? 22 : plan.density === 'media' ? 14 : plan.density === 'painel' ? 12 : 5;
-  const domMuted = muteHex(plan.dominantColor, 0.18);
-  const accMuted = muteHex(plan.accentColor, 0.24);
+  const domMuted = muteHex(plan.dominantColor, 0.08);
+  const accMuted = muteHex(plan.accentColor, 0.14);
   for (let i = 0; i < dripCount; i++) {
     const col = i % 3 === 0 ? accMuted : domMuted;
-    drawDrip(ctx, eCtx, rng() * widthPx, rng() * (heightPx * 0.78), col, rng, 0.32, (0.55 + rng() * 1.1) * (refDim / 512), emScale);
+    drawDrip(ctx, eCtx, rng() * widthPx, rng() * (heightPx * 0.78), col, rng, 0.42, (0.55 + rng() * 1.1) * (refDim / 512), emScale);
   }
   const cloudCount = plan.density === 'limpa' ? 4 : 10;
   for (let i = 0; i < cloudCount; i++) {

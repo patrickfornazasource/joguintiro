@@ -2,6 +2,7 @@
 // de texturas (ETAPA A / F5-04). Garante textura ÚNICA por parede/trecho (sem RepeatWrapping nas
 // paredes) dentro de um teto rígido abaixo de 80 MB de VRAM.
 import * as THREE from 'three';
+import { getArtQuality } from '../config/artPalette.js';
 import {
   ESTETICA_PALETTE,
   STAIR_PHRASES,
@@ -24,14 +25,11 @@ export const MAX_TEXTURE_BUDGET_BYTES = 80 * 1024 * 1024;
 /** Fator de memória RGBA + emissivo em meia resolução (1.25x) + mipmaps (~1.34x). */
 const BYTES_PER_WALL_PX = 4 * 1.25 * 1.34;
 
-/** Lê ?qualidade=baixa|media|alta da URL (padrão: media). */
+/** Lê a qualidade atual a partir do contrato único src/config/artPalette.js. */
 export function resolveQuality(explicit = null) {
   if (explicit && QUALITY_PRESETS[explicit]) return explicit;
-  if (typeof window !== 'undefined' && window.location?.search) {
-    const q = new URLSearchParams(window.location.search).get('qualidade');
-    if (q && QUALITY_PRESETS[q]) return q;
-  }
-  return 'media';
+  const current = getArtQuality();
+  return QUALITY_PRESETS[current] ? current : 'media';
 }
 
 export function hashKey(str) {
@@ -58,12 +56,24 @@ export function planWallResolutions(specs, quality = 'media') {
   const preset = QUALITY_PRESETS[quality] ?? QUALITY_PRESETS.media;
   const budgetBytes = Math.min(preset.budgetBytes, MAX_TEXTURE_BUDGET_BYTES - 4 * 1024 * 1024);
 
+  // Prioriza nitidez nas faces vistas de perto (blocos, caixas e paredes finas de corrida: área <= 90 m²)
+  // enquanto paredes enormes distantes (> 120 m²) usam escala um pouco menor para caber com folga em 80 MB.
+  const densityWeight = (s) => {
+    const area = s.widthM * s.heightM;
+    if (area <= 24) return 2.05;
+    if (area <= 90) return 1.55;
+    if (area <= 160) return 1.0;
+    return 0.78;
+  };
+
   // Calcula o tamanho ideal e, se passar do orçamento, reduz a escala proporcionalmente.
-  const measure = (pxPerM) => {
+  const measure = (pxPerM, floorSide = preset.minSide, allowMinBoost = true) => {
     let totalBytes = 0;
     const items = specs.map((s) => {
-      const widthPx = roundDim(s.widthM * pxPerM, preset.minSide, preset.maxSide);
-      const heightPx = roundDim(s.heightM * pxPerM, preset.minSide, preset.maxSide);
+      const wFactor = densityWeight(s);
+      const localMin = allowMinBoost && s.widthM * s.heightM <= 90 ? Math.max(floorSide, 160) : floorSide;
+      const widthPx = roundDim(s.widthM * pxPerM * wFactor, localMin, preset.maxSide);
+      const heightPx = roundDim(s.heightM * pxPerM * wFactor, localMin, preset.maxSide);
       const bytes = Math.round(widthPx * heightPx * BYTES_PER_WALL_PX);
       totalBytes += bytes;
       return { key: s.key, widthPx, heightPx, bytes };
@@ -73,19 +83,12 @@ export function planWallResolutions(specs, quality = 'media') {
 
   let plan = measure(preset.pxPerMeter);
   // Se passar do orçamento do perfil, reduz gradualmente até caber com folga abaixo do teto.
-  for (let pass = 0; pass < 4 && plan.totalBytes > budgetBytes && specs.length > 0; pass++) {
+  for (let pass = 0; pass < 5 && plan.totalBytes > budgetBytes && specs.length > 0; pass++) {
     const ratio = Math.sqrt(budgetBytes / plan.totalBytes) * 0.94;
     const adjustedPx = Math.max(8, plan.pxPerMeter * ratio);
-    const floorSide = pass >= 1 ? 64 : 96;
-    let totalBytes = 0;
-    const items = specs.map((s) => {
-      const widthPx = roundDim(s.widthM * adjustedPx, floorSide, preset.maxSide);
-      const heightPx = roundDim(s.heightM * adjustedPx, floorSide, preset.maxSide);
-      const bytes = Math.round(widthPx * heightPx * BYTES_PER_WALL_PX);
-      totalBytes += bytes;
-      return { key: s.key, widthPx, heightPx, bytes };
-    });
-    plan = { items, totalBytes, pxPerMeter: +adjustedPx.toFixed(1) };
+    const floorSide = pass >= 2 ? 64 : pass === 1 ? 96 : 128;
+    const next = measure(adjustedPx, floorSide, pass === 0);
+    plan = { items: next.items, totalBytes: next.totalBytes, pxPerMeter: +adjustedPx.toFixed(1) };
   }
 
   return {
@@ -218,7 +221,7 @@ export function createSubsoloMaterials(mapId = 'sandbox', { quality = null } = {
         map: makeUniqueTexture(generated.colorCanvas, true),
         emissive: new THREE.Color(0xffffff),
         emissiveMap: makeUniqueTexture(generated.emissiveCanvas, true),
-        emissiveIntensity: materialKind === 'brick' ? 0.42 : 0.38,
+        emissiveIntensity: materialKind === 'brick' ? 0.54 : 0.50,
         roughness: materialKind === 'brick' ? 0.86 : 0.84,
         metalness: 0.04,
         polygonOffset: true,
