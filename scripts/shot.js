@@ -21,8 +21,9 @@
 // --conferir-texto TEXTO: falha se este texto não estiver visível na tela na hora da foto (pode repetir).
 // --conferir-aura: falha se nenhuma aura de luz negra (F4-01) estiver aparecendo na hora da foto (ex.: com
 // ?fantasma=1, o jogador falso rápido). Usa ?teste=1.
-// --conferir-uv: falha se nenhum bloco de Tinta UV aceso (F4-02) estiver aparecendo na hora da foto (ex.:
-// ?mapa=treino&spawn=11&fantasma=1, o jogador falso rápido na frente da escada de Tinta UV). Usa ?teste=1.
+// --conferir-uv: põe o jogador correndo rápido na frente da escada de Tinta UV do treino, volta a 6 m
+// dela parado e falha se nenhum bloco de Tinta UV aceso (F4-02) estiver aparecendo na hora da foto (use
+// com ?mapa=treino&spawn=11). Usa ?teste=1.
 // --conferir-aviso-uv: acende todos os blocos de Tinta UV presos no último segundo, na parte fraca do
 // piscar (F4-04), e falha se nenhum bloco aparecer fraco na hora da foto (ex.: ?mapa=treino&spawn=11).
 // Usa ?teste=1.
@@ -278,7 +279,20 @@ async function playAndShoot(page, opts, errors) {
     else console.log(`Auras de luz negra na tela: ${n}`);
   }
   if (opts.uv) {
-    const n = await page.evaluate(() => window.__teste?.uvLit?.() ?? null);
+    // O nascimento 11 fica a 20 m da escada (para dar tempo de pegar velocidade): o jogador passa
+    // correndo a 22 m/s (acima da aura) na frente da escada e volta a 6 m dela, parado, para a foto.
+    const n = await page.evaluate(async ({ x, z }) => {
+      const t = window.__teste;
+      if (!t?.place || !t.uvLit) return null;
+      const t0 = performance.now();
+      while (t.uvLit() < 1 && performance.now() - t0 < 2000) {
+        t.place({ x, y: 0, z: z + 1 }, { x: 0, y: 0, z: -22 });
+        await new Promise((ok) => setTimeout(ok, 16));
+      }
+      t.place({ x, y: 0, z: z + 6 }, { x: 0, y: 0, z: 0 });
+      await new Promise((ok) => setTimeout(ok, 300));
+      return t.uvLit();
+    }, { x: TREINO_UV.x, z: TREINO_UV.stairs.z0 });
     if (n === null) errors.push('window.__teste.uvLit não existe (o jogo não abriu com ?teste=1)');
     else if (n < 1) errors.push('nenhum bloco de Tinta UV aceso apareceu na tela');
     else console.log(`Blocos de Tinta UV acesos na tela: ${n}`);

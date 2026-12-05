@@ -252,8 +252,12 @@ export const WEAPONS = Object.freeze({
   RIFLE_BURST_SPACING: 0.08,
   /** Rifle: custo da rajada inteira, cobrado no primeiro tiro (pontos de Carga). Provisório. */
   RIFLE_BURST_COST: 15,
-  /** Rifle: dano base de cada tiro, parado ou andando (pontos de vida). Provisório. */
-  RIFLE_DAMAGE: 12,
+  /**
+   * Rifle: dano base de cada tiro, parado ou andando (pontos de vida). Provisório. Era 12; o dono
+   * pediu para matar mais rápido (antes do Teste humano #4): com 18, parado são 6 tiros (2 rajadas)
+   * em vez de 9, a 30 m/s 2 tiros em vez de 3, e na cabeça parado 4 tiros em vez de 6.
+   */
+  RIFLE_DAMAGE: 18,
   /** Rifle: multiplicador máximo do dano (vezes), em DAMAGE_SPEED_FULL ou acima. */
   RIFLE_SPEED_MULT_MAX: 3,
   /** Rifle: espera entre o início de uma rajada e o da próxima (s). Provisório. */
