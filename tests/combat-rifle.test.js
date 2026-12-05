@@ -333,3 +333,20 @@ test('coice horizontal não deixa sair do mapa: atirar para trás e para os lado
     assert.ok(maxY < 12, `${map.id}: altura máxima ${maxY.toFixed(2)} m`);
   }
 });
+
+// Decisão do dono antes do Teste humano #4: RIFLE_DAMAGE de 12 para 18 (matar mais rápido).
+// Tiros para matar quem está com a vida cheia (PLAYER.MAX_HEALTH), pela regra de verdade
+// (rifleDamage: dano base vezes o multiplicador da velocidade; cabeça vezes HEADSHOT_MULT).
+test('tiros do Rifle para matar com a vida cheia: parado 6 (2 rajadas), cabeça parado 4, a 30 m/s 2', () => {
+  assert.equal(WEAPONS.RIFLE_DAMAGE, 18);
+  assert.equal(PLAYER.MAX_HEALTH, 100);
+  const toKill = (damage) => Math.ceil(PLAYER.MAX_HEALTH / damage - 1e-9);
+  assert.equal(rifleDamage(0), 18, 'parado: 18 por tiro');
+  assert.equal(toKill(rifleDamage(0)), 6, 'parado');
+  assert.equal(toKill(rifleDamage(0)) / WEAPONS.RIFLE_BURST_SHOTS, 2, 'parado: 2 rajadas');
+  assert.equal(toKill(rifleDamage(MOVE.WALK_SPEED)), 6, 'andando (sem bônus de velocidade)');
+  assert.ok(Math.abs(rifleDamage(0) * WEAPONS.HEADSHOT_MULT - 27) < 1e-9, 'cabeça parado: 27 por tiro');
+  assert.equal(toKill(rifleDamage(0) * WEAPONS.HEADSHOT_MULT), 4, 'cabeça parado');
+  assert.ok(Math.abs(rifleDamage(30) - 54) < 1e-9, 'a 30 m/s: 54 por tiro (x3)');
+  assert.equal(toKill(rifleDamage(30)), 2, 'a 30 m/s');
+});
