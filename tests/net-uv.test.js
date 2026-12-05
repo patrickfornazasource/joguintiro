@@ -138,6 +138,33 @@ test('enquanto a aura segura o bloco o servidor reenvia pouco (NET.UV_HOLD_RESEN
   assert.ok(NET.UV_HOLD_RESEND < UV.UV_ACTIVE_TIME - UV.UV_WARN_TIME, 'o tempo conhecido nunca chega ao aviso enquanto seguram');
 });
 
+test('quem para de mandar estado (só ping) perde a aura: os blocos apagam e o servidor para de reenviar', () => {
+  const r = room();
+  r.send(r.a, FAST); // um estado rápido perto da escada e depois silêncio (aba escondida, trava)
+  r.send(r.b, STILL);
+  r.tick();
+  assert.ok(r.rooms.uvOf('tinta').some((t) => t > 0), 'acendeu com o estado novo');
+  const total = UV.UV_AURA_STATE_MAX_AGE + UV.UV_ACTIVE_TIME + 1; // validade + tempo aceso + folga
+  for (let i = 0; i < (total * 1000) / TICK; i++) {
+    r.rooms.handle(r.a.id, { t: MSG.PING }, r.now()); // A continua conectado, mas sem estado
+    r.tick();
+  }
+  assert.ok(r.rooms.uvOf('tinta').every((t) => t === 0), 'todos os blocos apagaram');
+  r.a.clear();
+  r.tick((3 * NET.UV_HOLD_RESEND * 1000) / TICK);
+  assert.equal(r.a.of(MSG.UV).length, 0, 'nada de reenviar "aceso" 1 vez por segundo');
+});
+
+test('estado chegando sempre (dentro da validade) mantém a aura e o bloco aceso', () => {
+  const r = room();
+  for (let i = 0; i < ((UV.UV_ACTIVE_TIME + 2) * 1000) / TICK; i++) {
+    r.send(r.a, FAST);
+    r.tick();
+  }
+  assert.ok(r.rooms.uvOf('tinta').some((t) => t === UV.UV_ACTIVE_TIME), 'segue aceso com o tempo cheio');
+  assert.ok(UV.UV_AURA_STATE_MAX_AGE * NET.CLIENT_SEND_RATE >= 5, 'a validade cobre vários envios do jogo');
+});
+
 test('o jogo na sala não acende bloco por conta própria e só apaga quando o servidor manda', () => {
   const s = createUvPaint(treino);
   for (let i = 0; i < 100; i++) stepUvMirror(s, 1 / 60);

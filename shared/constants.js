@@ -596,6 +596,13 @@ export const UV = Object.freeze({
    */
   UV_WARN_MIN_LEVEL: 0.35,
   /**
+   * Validade do estado para a aura na sala (s, F4-03). O servidor ignora a aura de quem não manda
+   * estado há mais que isto (aba escondida, jogo travado, sinal perdido): sem isso, um último estado
+   * perto da Tinta UV seguraria os blocos acesos para sempre. O jogo manda estado 20 vezes por
+   * segundo (NET.CLIENT_SEND_RATE), então 0,75 s são uns 15 envios perdidos.
+   */
+  UV_AURA_STATE_MAX_AGE: 0.75,
+  /**
    * Bônus de Carga ao acender um bloco de Tinta UV que estava apagado (pontos, F4-06, GDD seção 3,
    * Pilar 1). Sugestão provisória da ficha: igual ao bônus do pulo na parede.
    */

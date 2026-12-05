@@ -16,7 +16,7 @@
 // Código puro, sem rede: cada cliente é registrado com uma função send(msg) que recebe
 // objetos já prontos. O server/app.js liga isso ao WebSocket; os testes ligam a listas.
 // O tempo (now, em ms) vem de fora, para os testes controlarem o relógio.
-import { NET, MOVE } from '../shared/constants.js';
+import { NET, MOVE, UV } from '../shared/constants.js';
 import { MSG, ERR, parseClientMessage } from '../shared/net/protocol.js';
 import { isNewer, mapBounds, validateState, encodeEntry, encodeSnapshot } from '../shared/net/snapshot.js';
 import { getMap } from '../shared/maps/index.js';
@@ -105,6 +105,7 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
     client.lastSeq = null;
     client.entry = null;
     client.state = null;
+    client.stateAt = null;
     if (!members || members.size === 0) {
       rooms.delete(room);
       roomInfo.delete(room);
@@ -137,6 +138,8 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
     for (const c of members.values()) {
       const st = info.match.stateOf(c.id) ?? c.state;
       if (!st) continue;
+      // Estado velho (aba escondida, trava, sinal perdido): sem aura, senão o bloco nunca apaga.
+      if (c.stateAt === null || now - c.stateAt > UV.UV_AURA_STATE_MAX_AGE * 1000) continue;
       ids.push(c.id);
       auras.push(playerAura({ ...st, dead: info.match.isDead(c.id) }));
     }
@@ -195,7 +198,7 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
     /** Registra uma conexão nova. Devolve o id do jogador. */
     connect(send, now = Date.now()) {
       const id = `p${nextId++}`;
-      clients.set(id, { id, send, name: '', color: null, room: null, lastSeen: now, lastSeq: null, entry: null, state: null });
+      clients.set(id, { id, send, name: '', color: null, room: null, lastSeen: now, lastSeq: null, entry: null, state: null, stateAt: null });
       return id;
     },
 
@@ -231,6 +234,7 @@ export function createRoomManager({ net = NET, move = MOVE } = {}) {
         // F3-05: ainda marcado como morto depois do renascimento decidido pelo servidor: ignorado.
         if (!info.match.setState(client.id, msg)) return false;
         client.state = msg;
+        client.stateAt = now; // F4-03: hora do último estado aceito (validade da aura)
         client.entry = encodeEntry(client.id, { ...msg, dead: info.match.isDead(client.id) }, net);
         return true;
       }
