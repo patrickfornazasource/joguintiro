@@ -11,19 +11,20 @@ import {
   generateDarkMetalTextures,
   generateStairPhraseAtlas,
 } from './graffiti.js';
+import { ILLUSTRATED_ART_BYTES } from './illustratedGraffiti.js';
 
-/** Perfis de qualidade para resolução das texturas únicas por parede e teto de memória. */
+/** Perfis de qualidade para resolucao das texturas de parede + arte ilustrada (sempre abaixo de 80 MB). */
 export const QUALITY_PRESETS = Object.freeze({
-  baixa: Object.freeze({ pxPerMeter: 44, maxSide: 512, minSide: 128, budgetBytes: 24 * 1024 * 1024 }),
-  media: Object.freeze({ pxPerMeter: 64, maxSide: 1024, minSide: 192, budgetBytes: 56 * 1024 * 1024 }),
-  alta: Object.freeze({ pxPerMeter: 96, maxSide: 2048, minSide: 256, budgetBytes: 76 * 1024 * 1024 }),
+  baixa: Object.freeze({ pxPerMeter: 36, maxSide: 512, minSide: 96, budgetBytes: 50 * 1024 * 1024 }),
+  media: Object.freeze({ pxPerMeter: 56, maxSide: 1024, minSide: 160, budgetBytes: 64 * 1024 * 1024 }),
+  alta: Object.freeze({ pxPerMeter: 84, maxSide: 1536, minSide: 192, budgetBytes: 76 * 1024 * 1024 }),
 });
 
-/** Teto máximo absoluto permitido de memória de texturas (80 MB). */
+/** Teto maximo absoluto permitido de memoria de texturas (80 MB). */
 export const MAX_TEXTURE_BUDGET_BYTES = 80 * 1024 * 1024;
 
-/** Fator de memória RGBA + emissivo em meia resolução (1.25x) + mipmaps (~1.34x). */
-const BYTES_PER_WALL_PX = 4 * 1.25 * 1.34;
+/** Fator de memoria RGBA + mipmaps (~1.34x) para a base limpa de parede (sem emissivo procedural borrado). */
+const BYTES_PER_WALL_PX = 4 * 1.34;
 
 /** Lê a qualidade atual a partir do contrato único src/config/artPalette.js. */
 export function resolveQuality(explicit = null) {
@@ -55,40 +56,37 @@ function roundDim(v, minSide, maxSide) {
 export function planWallResolutions(specs, quality = 'media') {
   const preset = QUALITY_PRESETS[quality] ?? QUALITY_PRESETS.media;
   const budgetBytes = Math.min(preset.budgetBytes, MAX_TEXTURE_BUDGET_BYTES - 4 * 1024 * 1024);
+  const wallBudgetBytes = Math.max(8 * 1024 * 1024, budgetBytes - ILLUSTRATED_ART_BYTES);
 
-  // Prioriza nitidez nas faces vistas de perto (blocos, caixas e paredes finas de corrida: área <= 90 m²)
-  // enquanto paredes enormes distantes (> 120 m²) usam escala um pouco menor para caber com folga em 80 MB.
   const densityWeight = (s) => {
     const area = s.widthM * s.heightM;
-    if (area <= 24) return 2.05;
-    if (area <= 90) return 1.55;
+    if (area <= 24) return 1.8;
+    if (area <= 90) return 1.4;
     if (area <= 160) return 1.0;
     return 0.78;
   };
 
-  // Calcula o tamanho ideal e, se passar do orçamento, reduz a escala proporcionalmente.
   const measure = (pxPerM, floorSide = preset.minSide, allowMinBoost = true) => {
-    let totalBytes = 0;
+    let wallBytes = 0;
     const items = specs.map((s) => {
       const wFactor = densityWeight(s);
-      const localMin = allowMinBoost && s.widthM * s.heightM <= 90 ? Math.max(floorSide, 160) : floorSide;
+      const localMin = allowMinBoost && s.widthM * s.heightM <= 90 ? Math.max(floorSide, 128) : floorSide;
       const widthPx = roundDim(s.widthM * pxPerM * wFactor, localMin, preset.maxSide);
       const heightPx = roundDim(s.heightM * pxPerM * wFactor, localMin, preset.maxSide);
       const bytes = Math.round(widthPx * heightPx * BYTES_PER_WALL_PX);
-      totalBytes += bytes;
+      wallBytes += bytes;
       return { key: s.key, widthPx, heightPx, bytes };
     });
-    return { items, totalBytes, pxPerMeter: pxPerM };
+    return { items, wallBytes, totalBytes: wallBytes + ILLUSTRATED_ART_BYTES, pxPerMeter: pxPerM };
   };
 
   let plan = measure(preset.pxPerMeter);
-  // Se passar do orçamento do perfil, reduz gradualmente até caber com folga abaixo do teto.
-  for (let pass = 0; pass < 5 && plan.totalBytes > budgetBytes && specs.length > 0; pass++) {
-    const ratio = Math.sqrt(budgetBytes / plan.totalBytes) * 0.94;
+  for (let pass = 0; pass < 6 && plan.wallBytes > wallBudgetBytes && specs.length > 0; pass++) {
+    const ratio = Math.sqrt(wallBudgetBytes / plan.wallBytes) * 0.94;
     const adjustedPx = Math.max(8, plan.pxPerMeter * ratio);
     const floorSide = pass >= 2 ? 64 : pass === 1 ? 96 : 128;
     const next = measure(adjustedPx, floorSide, pass === 0);
-    plan = { items: next.items, totalBytes: next.totalBytes, pxPerMeter: +adjustedPx.toFixed(1) };
+    plan = { items: next.items, wallBytes: next.wallBytes, totalBytes: next.totalBytes, pxPerMeter: +adjustedPx.toFixed(1) };
   }
 
   return {
@@ -216,21 +214,25 @@ export function createSubsoloMaterials(mapId = 'sandbox', { quality = null } = {
       materialKind,
       seed,
       excludePieceIds,
+      cleanBase: true,
     });
 
     let material;
-    if (generated.colorCanvas && generated.emissiveCanvas) {
-      material = new THREE.MeshStandardMaterial({
+    if (generated.colorCanvas) {
+      const matCfg = {
         map: makeUniqueTexture(generated.colorCanvas, true),
-        emissive: new THREE.Color(0xffffff),
-        emissiveMap: makeUniqueTexture(generated.emissiveCanvas, true),
-        emissiveIntensity: materialKind === 'brick' ? 0.54 : 0.50,
         roughness: materialKind === 'brick' ? 0.86 : 0.84,
         metalness: 0.04,
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
-      });
+      };
+      if (generated.emissiveCanvas) {
+        matCfg.emissive = new THREE.Color(0xffffff);
+        matCfg.emissiveMap = makeUniqueTexture(generated.emissiveCanvas, true);
+        matCfg.emissiveIntensity = materialKind === 'brick' ? 0.54 : 0.50;
+      }
+      material = new THREE.MeshStandardMaterial(matCfg);
     } else {
       material = new THREE.MeshStandardMaterial({ color: ESTETICA_PALETTE.baseMid, roughness: 0.85 });
     }

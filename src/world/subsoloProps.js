@@ -558,7 +558,7 @@ export function createSubsoloProps(map, mats) {
         { text: 'NIVEL -2', color: ESTETICA_PALETTE.lime, x: 0, y: 8.2, z: innerMinZ + 0.12, ry: 0 },
       ]
     : [
-        { text: 'SUBSOLO', color: ESTETICA_PALETTE.pink, x: 0, y: 12.2, z: innerMinZ + 0.12, ry: 0 },
+        { text: 'SUBSOLO', color: ESTETICA_PALETTE.pink, x: 0, y: 12.7, z: innerMinZ + 0.12, ry: 0 },
         { text: 'ZONA UV', color: ESTETICA_PALETTE.cyan, x: innerMaxX - 0.12, y: 9.8, z: -4, ry: -Math.PI / 2 },
         { text: 'SAIDA', color: ESTETICA_PALETTE.amber, x: innerMinX + 0.12, y: 9.8, z: 6, ry: Math.PI / 2 },
       ];

@@ -256,12 +256,12 @@ function paintWallBase(ctx, W, H, widthM, heightM, materialKind, rng) {
         const nx = c / cols;
         const bx = c * bw + offset;
         const by = r * bh;
-        // Ruído de baixa frequência + variação por tijolo
+        // Ruído de baixa frequência + variação por tijolo (concreto/tijolo neutro de galpão)
         const lowFreq = Math.sin(nx * 5.2 + driftPhaseX) * 14 + Math.cos(ny * 4.5 + driftPhaseY) * 12;
-        const base = 98 + lowFreq + (rng() - 0.5) * 32;
-        const rc = Math.max(58, Math.min(165, Math.round(base + (rng() - 0.35) * 18)));
-        const gc = Math.max(52, Math.min(155, Math.round(base - 6 + (rng() - 0.5) * 14)));
-        const bc = Math.max(66, Math.min(176, Math.round(base + 14 + (rng() - 0.5) * 18)));
+        const base = 96 + lowFreq + (rng() - 0.5) * 30;
+        const rc = Math.max(56, Math.min(162, Math.round(base + (rng() - 0.45) * 16)));
+        const gc = Math.max(54, Math.min(160, Math.round(base - 2 + (rng() - 0.5) * 14)));
+        const bc = Math.max(58, Math.min(168, Math.round(base + 4 + (rng() - 0.5) * 14)));
         ctx.fillStyle = `rgb(${rc},${gc},${bc})`;
         ctx.fillRect(bx + mortar, by + mortar, bw - mortar * 2, bh - mortar * 2);
         if (bh > 8) {
@@ -426,25 +426,31 @@ export function generateUniqueWallTextures({
   materialKind = 'concrete', // 'brick' | 'concrete'
   seed = 101,
   excludePieceIds = [],
+  cleanBase = true,
   makeCanvas = defaultMakeCanvas,
 }) {
   const plan = planWallComposition({ seed, widthM, heightM, excludePieceIds });
   const colorCanvas = makeCanvas(widthPx, heightPx);
+  if (!colorCanvas) return { colorCanvas: null, emissiveCanvas: null, plan };
+
+  const ctx = colorCanvas.getContext('2d');
+  const rng = createSeededRng(seed + 997);
+
+  // (i) Base limpa de tijolo/concreto arquitetonico (sem borrao nem rabisco procedural forcado)
+  paintWallBase(ctx, widthPx, heightPx, widthM, heightM, materialKind, rng);
+
+  if (cleanBase) {
+    return { colorCanvas, emissiveCanvas: null, plan };
+  }
+
   const emScale = 0.5;
   const emW = Math.max(64, Math.round(widthPx * emScale));
   const emH = Math.max(64, Math.round(heightPx * emScale));
   const emissiveCanvas = makeCanvas(emW, emH);
-  if (!colorCanvas || !emissiveCanvas) return { colorCanvas: null, emissiveCanvas: null, plan };
-
-  const ctx = colorCanvas.getContext('2d');
+  if (!emissiveCanvas) return { colorCanvas, emissiveCanvas: null, plan };
   const eCtx = emissiveCanvas.getContext('2d');
-  const rng = createSeededRng(seed + 997);
-
   eCtx.fillStyle = '#000000';
   eCtx.fillRect(0, 0, emW, emH);
-
-  // (i) Base de tijolo/concreto com variação em larga escala, umidade, sujeira e rachaduras
-  paintWallBase(ctx, widthPx, heightPx, widthM, heightM, materialKind, rng);
 
   const refDim = Math.min(widthPx, heightPx);
   const drawLayerPieces = (layerName, { alpha, mute, emAlpha }) => {

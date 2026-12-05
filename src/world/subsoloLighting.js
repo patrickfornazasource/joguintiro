@@ -120,11 +120,11 @@ function createGodRayTexture() {
 function zoneLightsForMap(mapId) {
   if (mapId === 'treino') {
     return [
-      { color: ART_PALETTE.CYAN, pos: [-25, 11, 77], intensity: 108, distance: 56, decay: 1.58 },
-      { color: ART_PALETTE.LIME, pos: [30, 11, 77], intensity: 100, distance: 56, decay: 1.58 },
-      { color: ART_PALETTE.CYAN, pos: [77, 10.5, 38], intensity: 122, distance: 48, decay: 1.65 },
-      { color: ART_PALETTE.PINK, pos: [77, 10.5, 4], intensity: 126, distance: 48, decay: 1.65 },
-      { color: ART_PALETTE.LIME, pos: [77, 10.5, -26], intensity: 108, distance: 50, decay: 1.65 },
+      { color: ART_PALETTE.CYAN, pos: [-25, 11, 77], intensity: 108, distance: 58, decay: 1.56 },
+      { color: ART_PALETTE.LIME, pos: [30, 11, 77], intensity: 102, distance: 58, decay: 1.56 },
+      { color: ART_PALETTE.CYAN, pos: [77, 10.5, 38], intensity: 122, distance: 50, decay: 1.62 },
+      { color: ART_PALETTE.PINK, pos: [77, 10.5, 2], intensity: 126, distance: 52, decay: 1.62 },
+      { color: ART_PALETTE.LIME, pos: [8, 10.5, -77], intensity: 120, distance: 66, decay: 1.52 },
       { color: ART_PALETTE.AMBER, pos: [-77, 9.5, -36], intensity: 118, distance: 58, decay: 1.55 },
     ];
   }

@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { BOX_TYPES as T, railSegment } from '../../shared/maps/format.js';
 import { createSubsoloMaterials, planWallResolutions } from './subsoloMaterials.js';
 import { createSubsoloProps } from './subsoloProps.js';
+import { createIllustratedGraffitiLayer } from './illustratedGraffiti.js';
 
 /** Contorno dos blocos de Tinta UV apagados com ?ver-uv=1 (F4-07). */
 const UV_OUTLINE = { color: 0x5b1cff, opacity: 0.45 };
@@ -411,7 +412,10 @@ export function createMapMeshes(map, { showUv = false, quality = null } = {}) {
     group.add(panelMesh);
   }
 
-  // 3. Frases pintadas à mão nos degraus das escadas detectadas (F5-03)
+  // 3. Pichacao ilustrada limpa (16 pecas WebP) + 2 murais aprovados (Etapa D, sem borrao)
+  group.add(createIllustratedGraffitiLayer(map.id ?? 'sandbox', wallPanels));
+
+  // 4. Frases pintadas à mão nos degraus das escadas detectadas (F5-03)
   for (const r of risers) {
     const riserMesh = new THREE.Mesh(
       createRiserGeometry(r.width, r.rise, r.stepIndex, mats.stairPhraseCount),

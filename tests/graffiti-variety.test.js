@@ -2,10 +2,19 @@
 // determinismo por semente e orçamento de memória de texturas (< 80 MB) em baixa/média/alta.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { PIECE_LIBRARY, WALL_DOMINANT_COLORS, planWallComposition } from '../src/world/graffiti.js';
 import { MAX_TEXTURE_BUDGET_BYTES, planWallResolutions } from '../src/world/subsoloMaterials.js';
 import { collectWallPanels, createMapMeshes } from '../src/world/mapRenderer.js';
 import { applySubsoloLighting } from '../src/world/subsoloLighting.js';
+import {
+  ILLUSTRATED_PIECES,
+  HERO_MURALS,
+  getCuratedMurals,
+  planIllustratedPlacements,
+} from '../src/world/illustratedGraffiti.js';
 import * as THREE from 'three';
 import {
   ART_PALETTE,
@@ -116,4 +125,46 @@ test('iluminacao Etapa C: no maximo 6 PointLights reais (2 em baixa), nevoa leve
     assert.ok(resLow.pointLights.length <= 2);
   }
   setArtQuality(prevQ);
+});
+
+test('16 pecas ilustradas e 2 murais aprovados existem em public/art, sem repetir peca lado a lado', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  assert.equal(ILLUSTRATED_PIECES.length, 16);
+  for (const p of ILLUSTRATED_PIECES) {
+    const abs = path.join(root, 'public', p.url.replace(/^\//, ''));
+    assert.ok(fs.existsSync(abs), `falta arquivo da peca: ${p.url}`);
+  }
+  for (const m of Object.values(HERO_MURALS)) {
+    const abs = path.join(root, 'public', m.url.replace(/^\//, ''));
+    assert.ok(fs.existsSync(abs), `falta arquivo do mural: ${m.url}`);
+  }
+
+  for (const map of [sandbox, treino]) {
+    const panels = collectWallPanels(map.boxes);
+    const placements = planIllustratedPlacements(panels, map.id);
+    assert.ok(placements.length >= 16, `${map.id}: poucas pecas ilustradas (${placements.length})`);
+    const uniqueUsed = new Set(placements.map((p) => p.pieceId));
+    assert.ok(uniqueUsed.size >= 12, `${map.id}: baixa variedade de pecas (${uniqueUsed.size}/16)`);
+
+    // Confere zero repeticao dentro do mesmo painel e em secoes vizinhas da mesma parede
+    const byPanel = new Map();
+    for (const pl of placements) {
+      if (!byPanel.has(pl.panelKey)) byPanel.set(pl.panelKey, []);
+      byPanel.get(pl.panelKey).push(pl.pieceId);
+    }
+    for (const [k, ids] of byPanel) {
+      assert.equal(new Set(ids).size, ids.length, `peca repetida no mesmo painel ${k}`);
+    }
+    const prevByWall = new Map();
+    for (const panel of panels) {
+      const cur = byPanel.get(panel.key) ?? [];
+      const prev = prevByWall.get(panel.wallGroupKey) ?? [];
+      const overlap = cur.filter((id) => prev.includes(id));
+      assert.deepEqual(overlap, [], `${map.id}: peca repetida lado a lado na parede ${panel.wallGroupKey}`);
+      prevByWall.set(panel.wallGroupKey, cur);
+    }
+
+    const murals = getCuratedMurals(map.id);
+    assert.ok(murals.length >= 2, `${map.id}: precisa ter os murais aprovados`);
+  }
 });
