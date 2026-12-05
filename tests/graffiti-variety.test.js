@@ -6,7 +6,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PIECE_LIBRARY, WALL_DOMINANT_COLORS, planWallComposition } from '../src/world/graffiti.js';
-import { MAX_TEXTURE_BUDGET_BYTES, planWallResolutions } from '../src/world/subsoloMaterials.js';
+import {
+  MAX_TEXTURE_BUDGET_BYTES,
+  MAX_HIGH_TEXTURE_BUDGET_BYTES,
+  planWallResolutions,
+} from '../src/world/subsoloMaterials.js';
+import { ALL_PBR_ASSET_URLS } from '../src/world/subsoloPbr.js';
 import { collectWallPanels, createMapMeshes } from '../src/world/mapRenderer.js';
 import { applySubsoloLighting } from '../src/world/subsoloLighting.js';
 import {
@@ -64,21 +69,35 @@ test('paredes do mapa variam densidade e cor dominante (não ficam todas iguais)
   assert.ok(colors.size >= 4, `esperava variedade de cores dominantes, achou ${colors.size}`);
 });
 
-test('orçamento de texturas únicas fica abaixo de 80 MB no Sandbox e no Treino em baixa, média e alta', () => {
+test('orcamento de texturas PBR e pichacao: baixa/media < 80 MB (1024) e alta < 250 MB (2048)', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  for (const url of ALL_PBR_ASSET_URLS) {
+    const abs = path.join(root, 'public', url.replace(/^\//, ''));
+    assert.ok(fs.existsSync(abs), `falta arquivo PBR WebP: ${url}`);
+  }
+  assert.ok(fs.existsSync(path.join(root, 'docs', 'CREDITOS-ARTE.md')), 'falta docs/CREDITOS-ARTE.md');
+
   for (const map of [sandbox, treino]) {
     const panels = collectWallPanels(map.boxes);
-    assert.ok(panels.length >= 16, `${map.id} precisa gerar vários painéis únicos`);
-    for (const q of ['baixa', 'media', 'alta']) {
+    assert.ok(panels.length >= 16, `${map.id} precisa gerar varios paineis unicos`);
+    for (const q of ['baixa', 'media']) {
       const budget = planWallResolutions(panels, q);
+      assert.equal(budget.basePbrSize, 1024);
       assert.ok(
         budget.totalBytes < MAX_TEXTURE_BUDGET_BYTES,
         `${map.id} (${q}): ${budget.totalMB} MB passou de 80 MB`,
       );
       assert.ok(
         budget.totalMB <= budget.budgetMB + 0.5,
-        `${map.id} (${q}): ${budget.totalMB} MB passou do orçamento do perfil (${budget.budgetMB} MB)`,
+        `${map.id} (${q}): ${budget.totalMB} MB passou do orcamento do perfil (${budget.budgetMB} MB)`,
       );
     }
+    const budgetHigh = planWallResolutions(panels, 'alta');
+    assert.equal(budgetHigh.basePbrSize, 2048);
+    assert.ok(
+      budgetHigh.totalBytes < MAX_HIGH_TEXTURE_BUDGET_BYTES,
+      `${map.id} (alta): ${budgetHigh.totalMB} MB passou de 250 MB`,
+    );
     const group = createMapMeshes(map, { quality: 'media' });
     assert.ok(group.userData.textureBudget.totalMB < 80);
   }
@@ -104,19 +123,24 @@ test('contrato artPalette.js: cores de Tinta UV e tiro não colidem com PLAYER_C
   setArtQuality(prev);
 });
 
-test('iluminacao Etapa C: no maximo 6 PointLights reais (2 em baixa), nevoa leve e ajuste de brilho ao vivo', () => {
+test('iluminacao Etapa C: ate 16 PointLights na alta, ate 6 na media e ate 2 na baixa, nevoa leve e ajuste de brilho ao vivo', () => {
   const prevQ = getArtQuality();
   for (const map of [sandbox, treino]) {
     setArtQuality('alta');
     const sceneHigh = new THREE.Scene();
     const resHigh = applySubsoloLighting(sceneHigh, map);
-    assert.ok(resHigh.pointLights.length >= 4 && resHigh.pointLights.length <= 6);
+    assert.ok(resHigh.pointLights.length >= 6 && resHigh.pointLights.length <= 16);
     assert.ok(sceneHigh.fog instanceof THREE.FogExp2);
 
     const baseSun = resHigh.sun.intensity;
     setArtAccessibility({ brightness: 1.2 });
     assert.ok(resHigh.sun.intensity > baseSun);
     setArtAccessibility({ brightness: 1.0 });
+
+    setArtQuality('media');
+    const sceneMid = new THREE.Scene();
+    const resMid = applySubsoloLighting(sceneMid, map);
+    assert.ok(resMid.pointLights.length >= 4 && resMid.pointLights.length <= 6);
 
     setArtQuality('baixa');
     const sceneLow = new THREE.Scene();

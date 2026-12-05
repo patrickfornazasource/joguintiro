@@ -6,6 +6,7 @@
 // ponto de nascimento fica breu.
 import * as THREE from 'three';
 import { ART_PALETTE, artSettings, getArtQuality, onArtSettingsChange } from '../config/artPalette.js';
+import { applyMaxAnisotropyToScene } from './subsoloPbr.js';
 
 /** Cria um envMap estatico 128x128 escuro com tubos neon super fortes para reflexos marcados no piso umido. */
 function createSubsoloEnvMap(renderer) {
@@ -120,19 +121,27 @@ function createGodRayTexture() {
   return tex;
 }
 
-/** Zonas de luz pontual reais (estritamente 6 no maximo por mapa, 2 em baixa) em contraste cyberpunk noturno. */
+/** Zonas de luz pontual reais: ate 12 na qualidade alta (novo limite 16), 6 na media e 2 na baixa. */
 function zoneLightsForMap(mapId) {
   if (mapId === 'treino') {
     return [
+      // 6 luzes principais (usadas em media e alta; 2 primeiras em baixa)
       { color: ART_PALETTE.CYAN, pos: [-35, 10.0, 77], intensity: 155, distance: 66, decay: 1.62 },
       { color: ART_PALETTE.LIME, pos: [28, 10.0, 77], intensity: 145, distance: 66, decay: 1.62 },
       { color: ART_PALETTE.CYAN, pos: [77, 9.6, 38], intensity: 165, distance: 56, decay: 1.72 },
       { color: ART_PALETTE.PINK, pos: [77, 9.6, 2], intensity: 170, distance: 58, decay: 1.72 },
       { color: ART_PALETTE.PINK, pos: [48, 10.0, -76], intensity: 168, distance: 68, decay: 1.56 },
       { color: ART_PALETTE.AMBER, pos: [-77, 9.0, -40], intensity: 160, distance: 62, decay: 1.64 },
+      // Luzes extras da qualidade alta (realcam o relevo PBR 2048 nos corredores, escada e spawns 7/11)
+      { color: ART_PALETTE.CYAN, pos: [77, 9.2, -62], intensity: 150, distance: 54, decay: 1.68 },
+      { color: ART_PALETTE.LIME, pos: [77, 9.4, -22], intensity: 135, distance: 52, decay: 1.72 },
+      { color: ART_PALETTE.UV_PURPLE, pos: [-16, 9.8, -77], intensity: 145, distance: 58, decay: 1.66 },
+      { color: ART_PALETTE.PINK, pos: [-77, 9.4, -14], intensity: 130, distance: 52, decay: 1.72 },
+      { color: ART_PALETTE.CYAN, pos: [-77, 9.4, 24], intensity: 135, distance: 54, decay: 1.70 },
+      { color: ART_PALETTE.AMBER, pos: [-56, 9.6, 77], intensity: 120, distance: 48, decay: 1.72 },
     ];
   }
-  // Sandbox: 6 focos neon bem localizados (decay 2.0) para criar sombras reais e contraste cyberpunk forte
+  // Sandbox: 6 focos neon principais + 4 focos adicionais na alta para acender o relevo 2048 em todas as paredes
   return [
     { color: ART_PALETTE.CYAN, pos: [-21, 8.2, -11], intensity: 175, distance: 30, decay: 1.95 },
     { color: ART_PALETTE.PINK, pos: [21, 8.2, -5], intensity: 175, distance: 30, decay: 1.95 },
@@ -140,6 +149,11 @@ function zoneLightsForMap(mapId) {
     { color: ART_PALETTE.AMBER, pos: [-9, 7.2, 15], intensity: 115, distance: 26, decay: 1.95 },
     { color: ART_PALETTE.LIME, pos: [17, 8.0, 17], intensity: 125, distance: 28, decay: 1.95 },
     { color: ART_PALETTE.CYAN, pos: [2, 8.2, 23], intensity: 82, distance: 26, decay: 1.95 },
+    // Extras da qualidade alta (localizadas, sem lavar a atmosfera noturna)
+    { color: ART_PALETTE.PINK, pos: [-24, 5.5, 6], intensity: 85, distance: 22, decay: 2.0 },
+    { color: ART_PALETTE.CYAN, pos: [24, 5.5, -18], intensity: 88, distance: 22, decay: 2.0 },
+    { color: ART_PALETTE.AMBER, pos: [-16, 4.8, -24], intensity: 82, distance: 22, decay: 2.0 },
+    { color: ART_PALETTE.LIME, pos: [14, 4.8, 4], intensity: 76, distance: 22, decay: 2.0 },
   ];
 }
 
@@ -287,16 +301,17 @@ function applyNightNeonMaterials(scene, isTreino) {
     if (!role) return;
 
     if (role === 'ceiling') {
-      mat.emissive?.setHex(isTreino ? 0x0e111b : 0x090b12);
-      mat.emissiveIntensity = isTreino ? 0.10 : 0.06;
+      mat.emissive?.setHex(isTreino ? 0x101422 : 0x0b0e18);
+      mat.emissiveIntensity = isTreino ? 0.11 : 0.07;
+      mat.envMapIntensity = 1.65;
     } else if (role === 'beam' || role === 'pipe') {
       mat.emissive?.setHex(0x080a10);
       mat.emissiveIntensity = 0.06;
       mat.envMapIntensity = 2.4;
     } else if (role === 'floor') {
-      mat.color?.setHex(isTreino ? 0x767c8c : 0x6a7080);
-      mat.metalness = isTreino ? 0.32 : 0.34;
-      mat.envMapIntensity = isTreino ? 2.65 : 2.85;
+      mat.color?.setHex(isTreino ? 0x868ea0 : 0x788092);
+      mat.metalness = isTreino ? 0.30 : 0.32;
+      mat.envMapIntensity = isTreino ? 2.55 : 2.75;
     } else if (role === 'windowGlass') {
       mat.color?.setHex(0x5288ff);
     } else if (role === 'ledTube' && mat.userData.ledColor === 'purple') {
@@ -344,6 +359,7 @@ export function applySubsoloLighting(scene, map, renderer = null) {
   if (envMap) scene.environment = envMap;
 
   applyNightNeonMaterials(scene, isTreino);
+  const maxAnisotropy = applyMaxAnisotropyToScene(scene, renderer);
 
   const hemi = new THREE.HemisphereLight(hemiSky, hemiGround, hemiBase * artSettings.brightness);
   const sun = new THREE.DirectionalLight(dirColor, dirBase * artSettings.brightness);
@@ -351,7 +367,7 @@ export function applySubsoloLighting(scene, map, renderer = null) {
   scene.add(hemi, sun);
 
   const specs = zoneLightsForMap(mapId);
-  const maxPoints = quality === 'baixa' ? 2 : specs.length;
+  const maxPoints = quality === 'baixa' ? 2 : quality === 'media' ? Math.min(6, specs.length) : Math.min(16, specs.length);
   const pointLights = [];
   for (let i = 0; i < maxPoints; i++) {
     const s = specs[i];
@@ -372,5 +388,5 @@ export function applySubsoloLighting(scene, map, renderer = null) {
   };
   onArtSettingsChange(updateBrightness);
 
-  return { hemi, sun, pointLights, atmosphere, envMap };
+  return { hemi, sun, pointLights, atmosphere, envMap, maxAnisotropy };
 }

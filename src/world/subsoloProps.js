@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { BOX_TYPES as T } from '../../shared/maps/format.js';
 import { ESTETICA_PALETTE, createSeededRng } from './graffiti.js';
 import { drawHandSprayedWord } from './graffitiPieces.js';
+import { applyWorldMacroVertexColors } from './subsoloPbr.js';
 
 const DUMMY = new THREE.Object3D();
 
@@ -249,12 +250,29 @@ export function createSubsoloProps(map, mats) {
   const spanZ = innerMaxZ - innerMinZ;
   const isTreino = map.id === 'treino';
 
-  // Materiais compartilhados em tons neutros (respondem a cada variacao de iluminacao)
-  const ceilMat = createCeilingMaterial();
+  // Materiais compartilhados PBR em tons neutros (respondem ao neon com normal + roughness reais)
+  const ceilMat = mats.ceilingConcrete ?? createCeilingMaterial();
   const steelMat = mats.darkMetal;
-  const beamMat = new THREE.MeshStandardMaterial({ color: '#6b6f78', emissive: new THREE.Color(0x282b34), emissiveIntensity: 0.28, roughness: 0.44, metalness: 0.52, envMapIntensity: 1.15 });
+  const metalPbr = mats.pbr?.metal ?? null;
+  const beamMat = new THREE.MeshStandardMaterial({
+    color: metalPbr ? '#8a909d' : '#6b6f78',
+    ...(metalPbr ? { map: metalPbr.cor, normalMap: metalPbr.normal, normalScale: new THREE.Vector2(0.9, 0.9), roughnessMap: metalPbr.rugosidade } : {}),
+    emissive: new THREE.Color(0x282b34),
+    emissiveIntensity: 0.28,
+    roughness: metalPbr ? 0.85 : 0.44,
+    metalness: 0.62,
+    envMapIntensity: 1.45,
+  });
   beamMat.userData.artRole = 'beam';
-  const pipeMat = new THREE.MeshStandardMaterial({ color: '#757983', emissive: new THREE.Color(0x2c303a), emissiveIntensity: 0.24, roughness: 0.38, metalness: 0.58, envMapIntensity: 1.2 });
+  const pipeMat = new THREE.MeshStandardMaterial({
+    color: metalPbr ? '#949aa8' : '#757983',
+    ...(metalPbr ? { map: metalPbr.cor, normalMap: metalPbr.normal, normalScale: new THREE.Vector2(0.85, 0.85), roughnessMap: metalPbr.rugosidade } : {}),
+    emissive: new THREE.Color(0x2c303a),
+    emissiveIntensity: 0.24,
+    roughness: metalPbr ? 0.80 : 0.38,
+    metalness: 0.68,
+    envMapIntensity: 1.55,
+  });
   pipeMat.userData.artRole = 'pipe';
   const concreteTrimMat = new THREE.MeshStandardMaterial({ color: '#6a6d76', roughness: 0.86, metalness: 0.05 });
   const crateMat = new THREE.MeshStandardMaterial({ color: '#5c5864', roughness: 0.82, metalness: 0.15 });
@@ -297,15 +315,37 @@ export function createSubsoloProps(map, mats) {
   }
 
   // =========================================================================
-  // 1. TETO REAL DE CONCRETO (troca o breu preto por laje arquitetônica)
+  // 1. TETO REAL DE CONCRETO PBR (uv1 em metros: 6.5 m/ciclo + vertexColors anti-repeticao)
   // =========================================================================
-  const ceilingSlab = new THREE.Mesh(new THREE.PlaneGeometry(spanX + 2, spanZ + 2), ceilMat);
+  const ceilW = spanX + 2;
+  const ceilD = spanZ + 2;
+  const ceilCx = (innerMinX + innerMaxX) / 2;
+  const ceilCz = (innerMinZ + innerMaxZ) / 2;
+  const ceilSegX = Math.max(8, Math.min(28, Math.round(ceilW / 6)));
+  const ceilSegZ = Math.max(8, Math.min(28, Math.round(ceilD / 6)));
+  const ceilGeom = new THREE.PlaneGeometry(ceilW, ceilD, ceilSegX, ceilSegZ);
+  const ceilUv = ceilGeom.attributes.uv;
+  const ceilUv1 = new Float32Array(ceilUv.count * 2);
+  const ceilTileM = 6.5;
+  for (let i = 0; i < ceilUv.count; i++) {
+    ceilUv1[i * 2] = ceilUv.getX(i) * (ceilW / ceilTileM);
+    ceilUv1[i * 2 + 1] = ceilUv.getY(i) * (ceilD / ceilTileM);
+  }
+  ceilGeom.setAttribute('uv1', new THREE.BufferAttribute(ceilUv1, 2));
+  applyWorldMacroVertexColors(ceilGeom, {
+    worldOffset: [ceilCx, ceilY, ceilCz],
+    rotX: Math.PI / 2,
+    strength: 0.20,
+    floorAo: false,
+  });
+  const ceilingSlab = new THREE.Mesh(ceilGeom, ceilMat);
   ceilingSlab.rotation.x = Math.PI / 2; // face visível voltada para baixo
-  ceilingSlab.position.set((innerMinX + innerMaxX) / 2, ceilY, (innerMinZ + innerMaxZ) / 2);
+  ceilingSlab.position.set(ceilCx, ceilY, ceilCz);
   group.add(ceilingSlab);
 
   // Listas de instâncias para InstancedMesh
   const beamBoxes = [];
+  const fixtureBoxes = [];
   const pipeCyls = [];
   const pipeRings = [];
   const columnBoxes = [];
@@ -338,8 +378,11 @@ export function createSubsoloProps(map, mats) {
       const zone = z < -8 ? 'cyan' : z > 8 ? 'amber' : 'cyan';
       const altZone = z < -8 ? 'blue' : z > 8 ? 'purple' : 'pink';
       ledByColor[zone].push({ x: -13.5, y: ledY, z: z + 0.6, rz: Math.PI / 2, ry: 0.16, sx: 0.095, sy: 10.5, sz: 0.095 });
+      fixtureBoxes.push({ x: -13.5, y: ledY + 0.14, z: z + 0.6, ry: 0.16, sx: 10.8, sy: 0.12, sz: 0.30 });
       ledByColor[altZone].push({ x: 13.5, y: ledY, z: z - 0.6, rz: Math.PI / 2, ry: -0.16, sx: 0.095, sy: 10.5, sz: 0.095 });
+      fixtureBoxes.push({ x: 13.5, y: ledY + 0.14, z: z - 0.6, ry: -0.16, sx: 10.8, sy: 0.12, sz: 0.30 });
       ledByColor[z < 0 ? 'pink' : 'cyan'].push({ x: 0, y: ledY - 0.12, z, rz: Math.PI / 2, ry: 0, sx: 0.085, sy: 7.5, sz: 0.085 });
+      fixtureBoxes.push({ x: 0, y: ledY + 0.02, z, ry: 0, sx: 7.8, sy: 0.12, sz: 0.28 });
     }
     // 3 linhas de canos industriais correndo ao longo de Z no teto
     for (const px of [-20, 0, 20]) {
@@ -358,7 +401,9 @@ export function createSubsoloProps(map, mats) {
       for (let x = -88; x <= 88; x += beamStep) {
         beamBoxes.push({ x, y: beamY, z: zBand, sx: 0.55, sy: 0.85, sz: 44 });
         ledByColor[zoneColor].push({ x: x + 2, y: ledY, z: zBand - 8, rx: Math.PI / 2, ry: 0.15, sx: 0.09, sy: 10, sz: 0.09 });
+        fixtureBoxes.push({ x: x + 2, y: ledY + 0.14, z: zBand - 8, ry: 0.15, sx: 0.30, sy: 0.12, sz: 10.3 });
         ledByColor[zoneAlt].push({ x: x - 2, y: ledY, z: zBand + 8, rx: Math.PI / 2, ry: -0.15, sx: 0.09, sy: 10, sz: 0.09 });
+        fixtureBoxes.push({ x: x - 2, y: ledY + 0.14, z: zBand + 8, ry: -0.15, sx: 0.30, sy: 0.12, sz: 10.3 });
       }
       pipeCyls.push({ x: 0, y: ceilY - 1.2, z: zBand - 14, rz: Math.PI / 2, sx: 0.24, sy: 196, sz: 0.24 });
       pipeCyls.push({ x: 0, y: ceilY - 1.2, z: zBand + 14, rz: Math.PI / 2, sx: 0.16, sy: 196, sz: 0.16 });
@@ -370,7 +415,9 @@ export function createSubsoloProps(map, mats) {
       for (let z = -50; z <= 50; z += beamStep) {
         beamBoxes.push({ x: xBand, y: beamY, z, sx: 44, sy: 0.85, sz: 0.55 });
         ledByColor[zoneColor].push({ x: xBand - 7, y: ledY, z: z + 2, rz: Math.PI / 2, ry: 0.15, sx: 0.09, sy: 10, sz: 0.09 });
+        fixtureBoxes.push({ x: xBand - 7, y: ledY + 0.14, z: z + 2, ry: 0.15, sx: 10.3, sy: 0.12, sz: 0.30 });
         ledByColor[zoneAlt].push({ x: xBand + 7, y: ledY, z: z - 2, rz: Math.PI / 2, ry: -0.15, sx: 0.09, sy: 10, sz: 0.09 });
+        fixtureBoxes.push({ x: xBand + 7, y: ledY + 0.14, z: z - 2, ry: -0.15, sx: 10.3, sy: 0.12, sz: 0.30 });
       }
       pipeCyls.push({ x: xBand - 14, y: ceilY - 1.2, z: 0, rx: Math.PI / 2, sx: 0.24, sy: 196, sz: 0.24 });
       pipeCyls.push({ x: xBand + 14, y: ceilY - 1.2, z: 0, rx: Math.PI / 2, sx: 0.16, sy: 196, sz: 0.16 });
@@ -700,6 +747,7 @@ export function createSubsoloProps(map, mats) {
 
   const batches = [
     makeInstanced(unitBox, beamMat, beamBoxes),
+    makeInstanced(unitBox, steelMat, fixtureBoxes),
     makeInstanced(unitCyl, pipeMat, pipeCyls),
     makeInstanced(unitCyl, beamMat, pipeRings),
     makeInstanced(unitBox, concreteTrimMat, columnBoxes),

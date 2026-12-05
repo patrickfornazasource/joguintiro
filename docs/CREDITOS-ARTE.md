@@ -1,0 +1,10 @@
+# Creditos de Arte e Materiais Base (CC0)
+
+Todos os materiais PBR base abaixo tem licenca **CC0 1.0 Universal (Dominio Publico)**, baixados diretamente da Poly Haven sem necessidade de conta ou pagamento, e adaptados (ajuste de cor noturna, juntas de dilatacao, faixas organicas de umidade, compressao WebP em 2048/1024/512 e pichacao/decalques por cima) para o visual "Neon Abandonado" do LUZ NEGRA.
+
+| Uso no jogo | Arquivos em `public/art/superficies/` | Material original | Autor(es) | Fonte e licenca |
+| :--- | :--- | :--- | :--- | :--- |
+| Paredes de tijolo de subsolo | `tijolo-cor-2048.webp`, `tijolo-cor-1024.webp`, `tijolo-normal-2048.webp`, `tijolo-normal-1024.webp`, `tijolo-normal-512.webp`, `tijolo-rugosidade-1024.webp`, `tijolo-rugosidade-512.webp` | Factory Brick (`factory_brick`) | Rob Tuytel | [Poly Haven - Factory Brick](https://polyhaven.com/a/factory_brick) (CC0 1.0) |
+| Piso de concreto industrial | `concreto-cor-2048.webp`, `concreto-cor-1024.webp`, `concreto-normal-2048.webp`, `concreto-normal-1024.webp`, `concreto-normal-512.webp`, `concreto-rugosidade-1024.webp`, `concreto-rugosidade-512.webp` | Concrete Floor Worn 001 (`concrete_floor_worn_001`) | Dimitrios Savva, Rico Cilliers | [Poly Haven - Concrete Floor Worn 001](https://polyhaven.com/a/concrete_floor_worn_001) (CC0 1.0) |
+| Teto de laje e paredes de concreto moldado | `teto-cor-2048.webp`, `teto-cor-1024.webp`, `teto-normal-2048.webp`, `teto-normal-1024.webp`, `teto-normal-512.webp`, `teto-rugosidade-1024.webp`, `teto-rugosidade-512.webp` | Concrete Wall 007 (`concrete_wall_007`) | Dario Barresi, Rico Cilliers, Charlotte Baglioni | [Poly Haven - Concrete Wall 007](https://polyhaven.com/a/concrete_wall_007) (CC0 1.0) |
+| Metal industrial (vigas, canos, carcacas das luminarias, batentes e corrimoes) | `metal-cor-1024.webp`, `metal-cor-512.webp`, `metal-normal-512.webp`, `metal-rugosidade-512.webp` | Blue Metal Plate (`blue_metal_plate`) | Rob Tuytel | [Poly Haven - Blue Metal Plate](https://polyhaven.com/a/blue_metal_plate) (CC0 1.0) |

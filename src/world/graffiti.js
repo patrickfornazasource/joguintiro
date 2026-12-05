@@ -428,6 +428,7 @@ export function generateUniqueWallTextures({
   seed = 101,
   excludePieceIds = [],
   cleanBase = false,
+  transparentBase = false,
   makeCanvas = defaultMakeCanvas,
 }) {
   const plan = planWallComposition({ seed, widthM, heightM, excludePieceIds });
@@ -437,8 +438,26 @@ export function generateUniqueWallTextures({
   const ctx = colorCanvas.getContext('2d');
   const rng = createSeededRng(seed + 997);
 
-  // (i) Base de tijolo/concreto arquitetonico
-  paintWallBase(ctx, widthPx, heightPx, widthM, heightM, materialKind, rng);
+  // (i) Base de tijolo/concreto: quando transparentBase=true, o shader PBR 2048/1024 fornece
+  //     a alvenaria/concreto nitido por baixo e este canvas guarda apenas sujeira/escorridos e pichacao.
+  if (transparentBase) {
+    ctx.clearRect(0, 0, widthPx, heightPx);
+    // Infiltracoes discretas no topo e sujeira no rodape (sem apagar o relevo do tijolo/concreto PBR)
+    const streakCount = 4 + Math.floor(rng() * 6);
+    for (let i = 0; i < streakCount; i++) {
+      const sx = rng() * widthPx;
+      const slen = heightPx * (0.10 + rng() * 0.28);
+      const sw = 2 + rng() * 9;
+      const g = ctx.createLinearGradient(sx, 0, sx, slen);
+      g.addColorStop(0, 'rgba(18,16,26,0.38)');
+      g.addColorStop(0.6, 'rgba(18,16,26,0.12)');
+      g.addColorStop(1, 'rgba(18,16,26,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(sx - sw * 0.5, 0, sw, slen);
+    }
+  } else {
+    paintWallBase(ctx, widthPx, heightPx, widthM, heightM, materialKind, rng);
+  }
 
   if (cleanBase) {
     return { colorCanvas, emissiveCanvas: null, plan };

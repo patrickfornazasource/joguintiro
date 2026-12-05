@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { BOX_TYPES as T, railSegment } from '../../shared/maps/format.js';
 import { createSubsoloMaterials, planWallResolutions } from './subsoloMaterials.js';
+import { applyWorldMacroVertexColors } from './subsoloPbr.js';
 import { createSubsoloProps } from './subsoloProps.js';
 import { createIllustratedGraffitiLayer } from './illustratedGraffiti.js';
 import { createFloorDetails } from './subsoloFloorDetails.js';
@@ -21,32 +22,75 @@ const STRIPE_HEIGHT = 0.15;
 /** Largura máxima (m) de um único painel contínuo de parede antes de virar seções únicas vizinhas. */
 const MAX_SECTION_W = 20;
 
-/** Escala real da malha de 4x4 placas de concreto do piso (3.5 m por placa -> 14 m por ciclo). */
-const FLOOR_TILE_M = 14.0;
+/** Escala real da malha de 2x2 placas de concreto PBR do piso (3.25 m por placa -> 6.5 m por ciclo). */
+const FLOOR_TILE_M = 6.5;
+
+/** Escala metrica real dos materiais PBR base nas paredes (tijolo 3.0 m/ciclo, concreto 3.8 m/ciclo). */
+const WALL_BRICK_TILE_M = 3.0;
+const WALL_CONCRETE_TILE_M = 3.8;
+
+/**
+ * Cria PlaneGeometry de parede com uv0 [0..1] (pichacao unica) e uv1 em metros (PBR 2048/1024 nitido).
+ * Quando subdivide=true, gera malha leve subdividida com vertexColors em mundo para evitar repeticao.
+ */
+function createWallPanelGeometry(widthM, heightM, tileM, offsetU = 0, offsetV = 0, {
+  subdivide = false,
+  worldOffset = [0, 0, 0],
+  rotY = 0,
+} = {}) {
+  const segX = subdivide ? Math.max(2, Math.min(12, Math.round(widthM / 2.2))) : 1;
+  const segY = subdivide ? Math.max(2, Math.min(8, Math.round(heightM / 2.2))) : 1;
+  const geom = new THREE.PlaneGeometry(widthM, heightM, segX, segY);
+  const uv = geom.attributes.uv;
+  const arr = new Float32Array(uv.count * 2);
+  const su = widthM / tileM;
+  const sv = heightM / tileM;
+  for (let i = 0; i < uv.count; i++) {
+    arr[i * 2] = offsetU + uv.getX(i) * su;
+    arr[i * 2 + 1] = offsetV + uv.getY(i) * sv;
+  }
+  geom.setAttribute('uv1', new THREE.BufferAttribute(arr, 2));
+  if (subdivide) {
+    applyWorldMacroVertexColors(geom, { worldOffset, rotY, strength: 0.24, floorAo: true });
+  }
+  return geom;
+}
 
 /** Deslocamento visual minúsculo (m) para o painel da face ficar limpo sobre a caixa base sem z-fighting. */
 const PANEL_EPS = 0.014;
 
-/** Cria uma BoxGeometry com UVs de concreto limpo no topo e chão. */
-function createFloorBoxGeometry(sx, sy, sz) {
-  const geom = new THREE.BoxGeometry(sx, sy, sz);
+/** Cria uma BoxGeometry com UVs metricos PBR e vertexColors anti-repeticao no topo/chao. */
+function createFloorBoxGeometry(sx, sy, sz, center = null, isFloor = false) {
+  const segX = isFloor ? Math.max(2, Math.min(20, Math.round(sx / 4.0))) : 1;
+  const segZ = isFloor ? Math.max(2, Math.min(20, Math.round(sz / 4.0))) : 1;
+  const geom = new THREE.BoxGeometry(sx, sy, sz, segX, 1, segZ);
+  const pos = geom.attributes.position;
+  const norm = geom.attributes.normal;
   const uv = geom.attributes.uv;
-  const faceDims = [
-    [sz / FLOOR_TILE_M, sy / FLOOR_TILE_M],
-    [sz / FLOOR_TILE_M, sy / FLOOR_TILE_M],
-    [sx / FLOOR_TILE_M, sz / FLOOR_TILE_M],
-    [sx / FLOOR_TILE_M, sz / FLOOR_TILE_M],
-    [sx / FLOOR_TILE_M, sy / FLOOR_TILE_M],
-    [sx / FLOOR_TILE_M, sy / FLOOR_TILE_M],
-  ];
-  for (let face = 0; face < 6; face++) {
-    const [su, sv] = faceDims[face];
-    const base = face * 4;
-    for (let v = 0; v < 4; v++) {
-      uv.setXY(base + v, uv.getX(base + v) * su, uv.getY(base + v) * sv);
+  const cx = center ? center.x : 0;
+  const cy = center ? center.y : 0;
+  const cz = center ? center.z : 0;
+  for (let i = 0; i < pos.count; i++) {
+    const nx = Math.abs(norm.getX(i));
+    const ny = Math.abs(norm.getY(i));
+    const px = pos.getX(i) + cx;
+    const py = pos.getY(i) + cy;
+    const pz = pos.getZ(i) + cz;
+    if (ny > 0.5) {
+      // Mapeamento em metros reais de mundo para placas continuas sem costura entre caixas vizinhas
+      uv.setXY(i, px / FLOOR_TILE_M, pz / FLOOR_TILE_M);
+    } else if (nx > 0.5) {
+      uv.setXY(i, pz / FLOOR_TILE_M, py / FLOOR_TILE_M);
+    } else {
+      uv.setXY(i, px / FLOOR_TILE_M, py / FLOOR_TILE_M);
     }
   }
   uv.needsUpdate = true;
+  applyWorldMacroVertexColors(geom, {
+    worldOffset: [cx, cy, cz],
+    strength: isFloor ? 0.22 : 0.12,
+    floorAo: false,
+  });
   return geom;
 }
 
@@ -326,6 +370,7 @@ export function createMapMeshes(map, { showUv = false, quality = null } = {}) {
 
     let meshMat;
     let edgeMat = mats.edgeSolid;
+    let isFloorBox = false;
     if (b.type === T.WALLRUN) {
       meshMat = [mats.baseConcrete, mats.baseConcrete, mats.floorConcrete, mats.baseConcrete, mats.baseConcrete, mats.baseConcrete];
       edgeMat = mats.edgeWallrun;
@@ -336,13 +381,13 @@ export function createMapMeshes(map, { showUv = false, quality = null } = {}) {
       meshMat = mats.darkMetal;
       edgeMat = mats.edgeRail;
     } else {
-      const isFloor = b.max.y <= 0.05 && sx * sz >= 16;
-      meshMat = isFloor
+      isFloorBox = b.max.y <= 0.05 && sx * sz >= 16;
+      meshMat = isFloorBox
         ? mats.floorConcrete
         : [mats.baseConcrete, mats.baseConcrete, mats.floorConcrete, mats.baseConcrete, mats.baseConcrete, mats.baseConcrete];
     }
 
-    const mesh = new THREE.Mesh(createFloorBoxGeometry(sx, sy, sz), meshMat);
+    const mesh = new THREE.Mesh(createFloorBoxGeometry(sx, sy, sz, center, isFloorBox), meshMat);
     mesh.position.copy(center);
     mesh.userData.boxType = b.type;
     group.add(mesh);
@@ -380,12 +425,15 @@ export function createMapMeshes(map, { showUv = false, quality = null } = {}) {
     }
   }
 
-  // 2. Painéis ÚNICOS de parede (ETAPA A): cada trecho recebe textura própria dentro do orçamento < 80 MB
+  // 2. Painéis ÚNICOS de parede (ETAPA A + PBR 2048/1024): cada trecho combina base PBR nitida + pichacao unica
   const wallPanels = collectWallPanels(map.boxes, stairBoxIndices);
   const budget = planWallResolutions(wallPanels, mats.quality);
   group.userData.textureBudget = {
     quality: budget.quality,
+    basePbrSize: budget.basePbrSize,
     panelCount: budget.panelCount,
+    pbrBaseMB: budget.pbrBaseMB,
+    wallGraffitiMB: budget.wallGraffitiMB,
     totalMB: budget.totalMB,
     budgetMB: budget.budgetMB,
     pxPerMeter: budget.pxPerMeter,
@@ -396,7 +444,7 @@ export function createMapMeshes(map, { showUv = false, quality = null } = {}) {
   for (const p of wallPanels) {
     const res = budget.byKey.get(p.key);
     const excludePieceIds = prevPiecesByWall.get(p.wallGroupKey) ?? [];
-    const { material, plan } = mats.getUniqueWallMaterial({
+    const { material, plan, isOverlay } = mats.getUniqueWallMaterial({
       key: p.key,
       widthM: p.widthM,
       heightM: p.heightM,
@@ -407,10 +455,49 @@ export function createMapMeshes(map, { showUv = false, quality = null } = {}) {
     });
     prevPiecesByWall.set(p.wallGroupKey, plan.pieceIds);
 
-    const panelMesh = new THREE.Mesh(new THREE.PlaneGeometry(p.widthM, p.heightM), material);
-    panelMesh.position.set(p.x, p.y, p.z);
-    panelMesh.rotation.y = p.rotY;
-    group.add(panelMesh);
+    const tileM = p.materialKind === 'brick' ? WALL_BRICK_TILE_M : WALL_CONCRETE_TILE_M;
+    // Alinha uv1 pelas coordenadas continuas de mundo para fiadas de tijolo e placas nunca quebrarem entre secoes
+    const cosR = Math.cos(p.rotY);
+    const sinR = Math.sin(p.rotY);
+    const leftX = p.x - (p.widthM * 0.5) * cosR;
+    const leftZ = p.z + (p.widthM * 0.5) * sinR;
+    const horizOrigin = Math.abs(cosR) >= Math.abs(sinR) ? leftX * Math.sign(cosR) : -leftZ * Math.sign(sinR);
+    const offU = horizOrigin / tileM;
+    const offV = (p.y - p.heightM * 0.5) / tileM;
+
+    if (isOverlay) {
+      // Camada 1: parede PBR 2048/1024 compartilhada com relevo real e vertexColors anti-repeticao (WebGPU-safe)
+      const baseMat = p.materialKind === 'brick' ? mats.wallBrickBase : mats.wallConcreteBase;
+      const baseGeom = createWallPanelGeometry(p.widthM, p.heightM, tileM, offU, offV, {
+        subdivide: true,
+        worldOffset: [p.x, p.y, p.z],
+        rotY: p.rotY,
+      });
+      const baseMesh = new THREE.Mesh(baseGeom, baseMat);
+      baseMesh.position.set(p.x, p.y, p.z);
+      baseMesh.rotation.y = p.rotY;
+      group.add(baseMesh);
+
+      // Camada 2: pichacao unica por cima compartilhando normalMap/roughnessMap em uv1
+      const graffGeom = createWallPanelGeometry(p.widthM, p.heightM, tileM, offU, offV, { subdivide: false });
+      const graffMesh = new THREE.Mesh(graffGeom, material);
+      const normalShift = 0.008;
+      graffMesh.position.set(
+        p.x + Math.sin(p.rotY) * normalShift,
+        p.y,
+        p.z + Math.cos(p.rotY) * normalShift,
+      );
+      graffMesh.rotation.y = p.rotY;
+      group.add(graffMesh);
+    } else {
+      const panelMesh = new THREE.Mesh(
+        createWallPanelGeometry(p.widthM, p.heightM, tileM, offU, offV),
+        material,
+      );
+      panelMesh.position.set(p.x, p.y, p.z);
+      panelMesh.rotation.y = p.rotY;
+      group.add(panelMesh);
+    }
   }
 
   // 3. Pichacao ilustrada limpa (16 pecas WebP) + 2 murais aprovados (Etapa D, sem borrao)
