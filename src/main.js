@@ -13,7 +13,7 @@ import { attachInput, ACTIONS } from './core/input.js';
 import { createDebugPanel, createRateCounter } from './ui/debug.js';
 import { getMap } from '../shared/maps/index.js';
 import { validateMap } from '../shared/maps/format.js';
-import { createUvPaint, stepUvPaint, resetUvPaint, uvPaintSummary } from '../shared/uv/paint.js';
+import { createUvPaint, stepUvPaint, resetUvPaint, uvPaintSummary, lightAllUv, uvWarnState } from '../shared/uv/paint.js';
 import { playerAura } from '../shared/uv/aura.js';
 import { createUvPaintLayer } from './world/uvPaint.js';
 import { createMapMeshes } from './world/mapRenderer.js';
@@ -280,6 +280,15 @@ if (new URLSearchParams(window.location.search).get('teste') === '1') {
     auras: () => auras.visibleCount,
     /** Quantos blocos de Tinta UV acesos aparecem (F4-02, npm run shot -- --conferir-uv). */
     uvLit: () => uvLayer.visibleCount,
+    /**
+     * Prende todos os blocos de Tinta UV acesos com `time` segundos para apagar (F4-04, npm run
+     * shot -- --conferir-aviso-uv): congela o piscar numa fase para a foto. `null` solta.
+     */
+    uvHold: (time) => {
+      uvHoldTime = time;
+    },
+    /** Quantos blocos de Tinta UV acesos aparecem na parte fraca do piscar (F4-04). */
+    uvDim: () => uvLayer.dimCount,
   };
 }
 let lastFrame = performance.now();
@@ -310,6 +319,8 @@ const keyText = (k) => (k ? `${k.code || '(sem código)'} / ${k.key === ' ' ? 'E
 let lastDamageTaken = null;
 // F4-02: renascer no jogo sozinho volta com toda a Tinta UV apagada.
 let uvRespawns = me.respawns;
+// F4-04: só para a captura automática (?teste=1, window.__teste.uvHold): tempo fixo para apagar.
+let uvHoldTime = null;
 
 /**
  * Auras de luz negra que acendem a Tinta UV neste passo (F4-02): a do jogador, a dos alvos de
@@ -339,6 +350,7 @@ const loop = createLoop({
     // Na sala cada jogo calcula com as auras de todos (as mesmas para todos); o servidor passa a
     // decidir na F4-03.
     stepUvPaint(uvPaint, uvAuras(), dt);
+    if (uvHoldTime !== null) lightAllUv(uvPaint, uvHoldTime);
     me.step(input, dt);
     if (me.respawns !== uvRespawns) {
       uvRespawns = me.respawns;
@@ -458,7 +470,7 @@ const loop = createLoop({
     debug.set('velocidade (m/s)', Math.hypot(p.vel.x, p.vel.z));
     debug.set('aura de luz negra (F4-01)', myAura.radius > 0 ? `raio ${myAura.radius.toFixed(1)} m` : `sem aura (abaixo de ${UV.UV_AURA_MIN_SPEED} m/s)`);
     const uvInfo = uvPaintSummary(uvPaint, p.pos);
-    debug.set('Tinta UV acesa (F4-02)', uvInfo.total ? `${uvInfo.lit} de ${uvInfo.total}${uvInfo.nearestTime !== null ? `, a mais perto apaga em ${uvInfo.nearestTime.toFixed(1)} s` : ''}` : 'sem Tinta UV neste mapa');
+    debug.set('Tinta UV acesa (F4-02)', uvInfo.total ? `${uvInfo.lit} de ${uvInfo.total}${uvInfo.nearestTime !== null ? `, a mais perto apaga em ${uvInfo.nearestTime.toFixed(1)} s${uvWarnState(uvInfo.nearestTime).warning ? ' (piscando, F4-04)' : ''}` : ''}` : 'sem Tinta UV neste mapa');
     debug.set('queda (m/s)', p.vel.y);
     debug.set('no chão', p.onGround ? 'sim' : 'não');
     const SIDES = { left: 'esquerda', right: 'direita', front: 'frente', back: 'trás' };

@@ -102,6 +102,32 @@ export function stepUvPaint(state, auras, dt, cfg = UV) {
 }
 
 /**
+ * Aviso antes de apagar (F4-04, GDD seção 11): em que ponto do piscar está um bloco, a partir do
+ * tempo que falta para ele apagar. Só imagem: o bloco continua aceso e sólido até o tempo acabar
+ * (a colisão lê `active`, que não muda aqui). Como sai só do tempo que falta, o piscar é o mesmo no
+ * jogo sozinho e na sala, sem mensagem nova de rede. Se uma aura volta a encostar, o tempo
+ * recomeça (stepUvPaint) e o piscar para sozinho.
+ *
+ * Nos últimos UV_WARN_TIME segundos, cada piscada (1 / UV_WARN_BLINK_RATE s) começa fraca e termina
+ * forte: o primeiro instante do aviso já é fraco, para a mudança ser notada logo.
+ * @param {number} timeLeft tempo que falta para apagar (s); 0 = apagado
+ * @param {typeof UV} [cfg]
+ * @returns {{ warning: boolean, dim: boolean, level: number }} `warning`: está no aviso; `dim`: está
+ *   na parte fraca do piscar; `level`: brilho de 0 (apagado) a 1 (aceso normal)
+ */
+export function uvWarnState(timeLeft, cfg = UV) {
+  if (!(timeLeft > 0)) return { warning: false, dim: false, level: 0 };
+  if (timeLeft > cfg.UV_WARN_TIME) return { warning: false, dim: false, level: 1 };
+  const rate = cfg.UV_WARN_BLINK_RATE;
+  if (!(rate > 0)) return { warning: true, dim: false, level: 1 };
+  const t = (cfg.UV_WARN_TIME - timeLeft) * rate; // piscadas desde o começo do aviso
+  // Folga contra erro de arredondamento (ex.: 0,5 virar 0,4999...).
+  const frac = t - Math.floor(t + 1e-9);
+  const dim = frac < 0.5 - 1e-9;
+  return { warning: true, dim, level: dim ? cfg.UV_WARN_MIN_LEVEL : 1 };
+}
+
+/**
  * Resumo para o painel F3: quantos blocos acesos e o tempo que falta no aceso mais perto de `pos`.
  * @returns {{ lit: number, total: number, nearestTime: number | null }}
  */
