@@ -11,7 +11,7 @@ import { createWeaponEnvMap, captureMapEnvMap } from './weaponMaterials.js';
 
 const MAX_WORLD_POINT_LIGHTS = 6;
 
-// Modelos .glb com PBR completo e mãos em primeira pessoa, posicionados retos como FPS moderno.
+// Modelos .glb com PBR 2K (Poly Haven CC0), decalques 2K nítidos e mãos cyberpunk em primeira pessoa.
 // O holder já tem VIEWMODEL.YAW (+0.05 rad), então rot.y = -0.035 deixa o cano quase reto para frente.
 const GLB_WEAPONS = Object.freeze({
   rifle: Object.freeze({
@@ -19,6 +19,24 @@ const GLB_WEAPONS = Object.freeze({
     pos: [-0.015, 0.035, 0.14],
     rot: [0.0, -0.035, 0.0],
     scale: 0.94,
+  }),
+  spray: Object.freeze({
+    url: '/models/spray.glb',
+    pos: [-0.015, 0.038, 0.16],
+    rot: [0.0, -0.035, 0.0],
+    scale: 0.96,
+  }),
+  can: Object.freeze({
+    url: '/models/can.glb',
+    pos: [-0.012, 0.024, 0.15],
+    rot: [0.0, -0.035, 0.0],
+    scale: 0.92,
+  }),
+  sniper: Object.freeze({
+    url: '/models/sniper.glb',
+    pos: [-0.015, 0.030, 0.12],
+    rot: [0.0, -0.035, 0.0],
+    scale: 0.90,
   }),
 });
 
@@ -123,6 +141,15 @@ export function createViewmodel(cfg = VIEWMODEL) {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     toneMapped: false,
+  });
+  const opticGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x1a5c88,
+    roughness: 0.06,
+    metalness: 0.2,
+    transparent: true,
+    opacity: 0.24,
+    depthWrite: false,
+    envMapIntensity: 1.75,
   });
 
   function cacheWorldLights(worldScene) {
@@ -295,15 +322,7 @@ export function createViewmodel(cfg = VIEWMODEL) {
       } else if (matName.includes('CyberArmLED') || o.name.includes('CyberArmLED')) {
         o.material = armLedMat;
       } else if (matName.includes('Glass') || o.name.includes('Glass')) {
-        o.material = new THREE.MeshStandardMaterial({
-          color: 0x1a5c88,
-          roughness: 0.06,
-          metalness: 0.2,
-          transparent: true,
-          opacity: 0.24,
-          depthWrite: false,
-          envMapIntensity: 1.75,
-        });
+        o.material = opticGlassMat;
       } else if (matName.includes('Decal') || o.name.includes('Decal')) {
         // Grafites e adesivos em malha própria de alta nitidez (tinta acetinada sobre o metal).
         if (o.material) {
@@ -408,6 +427,14 @@ export function createViewmodel(cfg = VIEWMODEL) {
         m.visible = true;
       }
       renderer.compile(scene, camera);
+      // Pré-envia geometrias e texturas das 4 armas à GPU na abertura (zero upload ou travadinha na troca 1..4).
+      if (typeof renderer.render === 'function') {
+        const auto = renderer.autoClear;
+        renderer.autoClear = false;
+        renderer.clearDepth?.();
+        renderer.render(scene, camera);
+        renderer.autoClear = auto;
+      }
       for (const [id, m] of Object.entries(models)) m.visible = prev[id];
     },
     /** Carrega os modelos .glb uma única vez na abertura e prepara os shaders. */
