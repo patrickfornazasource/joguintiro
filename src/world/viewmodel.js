@@ -8,13 +8,14 @@ import { VIEWMODEL } from '../config/camera.js';
 import { createWeaponMaterials, buildPunkWeapon } from './weaponModels.js';
 import { createWeaponEnvMap } from './weaponMaterials.js';
 
-// Modelos .glb estilizados pintados à mão (gerados no Blender) e enquadramento amplo em primeira pessoa.
+// Modelos .glb com PBR completo e mãos em primeira pessoa, posicionados retos como FPS moderno.
+// O holder já tem VIEWMODEL.YAW (+0.05 rad), então rot.y = -0.035 deixa o cano quase reto para frente.
 const GLB_WEAPONS = Object.freeze({
   rifle: Object.freeze({
     url: '/models/rifle.glb',
-    pos: [-0.025, 0.045, 0.27],
-    rot: [0.02, 0.14, -0.02],
-    scale: 1.18,
+    pos: [-0.015, 0.035, 0.14],
+    rot: [0.0, -0.035, 0.0],
+    scale: 0.94,
   }),
 });
 
@@ -113,15 +114,27 @@ export function createViewmodel(cfg = VIEWMODEL) {
       const matName = o.material?.name ?? '';
       if (matName.includes('Neon') || o.name.includes('Neon')) {
         o.material = neons[id];
+      } else if (matName.includes('Glass') || o.name.includes('Glass')) {
+        o.material = new THREE.MeshStandardMaterial({
+          color: 0x1a5c88,
+          roughness: 0.06,
+          metalness: 0.2,
+          transparent: true,
+          opacity: 0.24,
+          depthWrite: false,
+          envMapIntensity: 1.6,
+        });
       } else if (o.material) {
-        // Mantém o material PBR real do .glb (BaseColor + Roughness/Metallic) com filtragem nítida.
+        // Mantém o material PBR completo do .glb (BaseColor + Normal + ORM [AO/Roughness/Metallic]).
         if (o.material.map) {
           o.material.map.colorSpace = THREE.SRGBColorSpace;
           o.material.map.anisotropy = 4;
         }
+        if (o.material.normalMap) o.material.normalMap.anisotropy = 4;
         if (o.material.roughnessMap) o.material.roughnessMap.anisotropy = 4;
         if (o.material.metalnessMap) o.material.metalnessMap.anisotropy = 4;
-        o.material.envMapIntensity = 1.1;
+        if (o.material.aoMap) o.material.aoMapIntensity = 0.85;
+        o.material.envMapIntensity = 1.25;
         o.material.needsUpdate = true;
       }
     });

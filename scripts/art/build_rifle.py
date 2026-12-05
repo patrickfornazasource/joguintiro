@@ -1,9 +1,11 @@
-# Gera o Rifle Cinético no Blender 5.3 (headless): base tática realista em PBR
-# (metal escovado, aço usinado, polímero, borracha, cobre) + pinturas, grafites,
-# respingos e adesivos neon aplicados por cima usando as peças ilustradas do Artista.
+# Gera o Rifle Cinético v5 (acabamento de FPS moderno + customização punk) no Blender 5.3 headless.
+# - Base sóbria e realista em PBR: alumínio/metal anodizado grafite escuro com edge wear metálico,
+#   aço usinado no cano canelado e parafusos, polímero texturizado com poros, borracha fosca,
+#   cobre polido na bobina, lente translúcida real na mira holográfica.
+# - Mapas PBR assados no Cycles: BaseColor 2048x2048 + Normal Map (Tangent) 1024x1024 (microdetalhes
+#   de riscos, poros, ranhuras, vincos e chanfros suaves) + ORM 1024x1024 (AO + Roughness + Metallic).
+# - Pinturas/grafites e adesivos por cima usando as peças ilustradas do Artista + adesivo "UV!".
 # Uso: blender -b --python scripts/art/build_rifle.py
-# Eixos no Blender: +X = direita, +Y = frente (cano), +Z = cima.
-# O exportador glTF converte para Three.js (+X direita, +Y cima, -Z frente).
 
 import math
 import os
@@ -25,7 +27,7 @@ def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def set_smooth_weighted(obj):
+def set_smooth_polys(obj):
     mesh = obj.data
     n_polys = len(mesh.polygons)
     if n_polys:
@@ -33,18 +35,18 @@ def set_smooth_weighted(obj):
     mesh.update()
 
 
-def add_bevel_mod(obj, width=0.0022, segments=2):
+def add_bevel_mod(obj, width=0.0020, segments=2):
     mod = obj.modifiers.new(name='Bevel', type='BEVEL')
     mod.width = width
     mod.segments = segments
     mod.limit_method = 'ANGLE'
-    mod.angle_limit = math.radians(30.0)
+    mod.angle_limit = math.radians(28.0)
     mod.use_clamp_overlap = True
     bpy.context.view_layer.objects.active = obj
     bpy.ops.object.modifier_apply(modifier=mod.name)
 
 
-def make_mesh_obj(name, bm, mat, bevel=0.0022, bevel_segs=2):
+def make_mesh_obj(name, bm, mat, bevel=0.0020, bevel_segs=2):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
@@ -54,11 +56,11 @@ def make_mesh_obj(name, bm, mat, bevel=0.0022, bevel_segs=2):
     obj.data.materials.append(mat)
     if bevel > 0:
         add_bevel_mod(obj, width=bevel, segments=bevel_segs)
-    set_smooth_weighted(obj)
+    set_smooth_polys(obj)
     return obj
 
 
-def extrude_profile_yz(name, pts_yz, width_x, mat, x_offset=0.0, bevel=0.0024, bevel_segs=2):
+def extrude_profile_yz(name, pts_yz, width_x, mat, x_offset=0.0, bevel=0.0022, bevel_segs=2):
     bm = bmesh.new()
     verts = [bm.verts.new((-width_x / 2.0 + x_offset, y, z)) for (y, z) in pts_yz]
     face = bm.faces.new(verts)
@@ -68,7 +70,7 @@ def extrude_profile_yz(name, pts_yz, width_x, mat, x_offset=0.0, bevel=0.0024, b
     return make_mesh_obj(name, bm, mat, bevel=bevel, bevel_segs=bevel_segs)
 
 
-def make_box(name, size_xyz, loc_xyz, mat, rot_xyz=(0, 0, 0), bevel=0.002, bevel_segs=2):
+def make_box(name, size_xyz, loc_xyz, mat, rot_xyz=(0, 0, 0), bevel=0.0018, bevel_segs=2):
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     bmesh.ops.scale(bm, verts=bm.verts, vec=Vector(size_xyz))
@@ -80,7 +82,7 @@ def make_box(name, size_xyz, loc_xyz, mat, rot_xyz=(0, 0, 0), bevel=0.002, bevel
     return obj
 
 
-def make_cyl_y(name, r1, r2, length, segs, loc_xyz, mat, bevel=0.0012):
+def make_cyl_axis(name, r1, r2, length, segs, loc_xyz, mat, axis='Y', bevel=0.0010):
     bm = bmesh.new()
     bmesh.ops.create_cone(
         bm,
@@ -91,7 +93,10 @@ def make_cyl_y(name, r1, r2, length, segs, loc_xyz, mat, bevel=0.0012):
         radius2=r2,
         depth=length,
     )
-    bmesh.ops.rotate(bm, verts=bm.verts, matrix=Matrix.Rotation(math.radians(-90.0), 3, 'X'))
+    if axis == 'Y':
+        bmesh.ops.rotate(bm, verts=bm.verts, matrix=Matrix.Rotation(math.radians(-90.0), 3, 'X'))
+    elif axis == 'X':
+        bmesh.ops.rotate(bm, verts=bm.verts, matrix=Matrix.Rotation(math.radians(90.0), 3, 'Y'))
     bmesh.ops.translate(bm, verts=bm.verts, vec=Vector(loc_xyz))
     return make_mesh_obj(name, bm, mat, bevel=bevel, bevel_segs=2)
 
@@ -103,6 +108,33 @@ def make_lathe_y(name, profile_ry, segs, loc_xyz, mat):
         ring = []
         for i in range(segs):
             a = 2.0 * math.pi * i / segs
+            ring.append(bm.verts.new((math.cos(a) * r, y, math.sin(a) * r)))
+        rings.append(ring)
+    for k in range(len(rings) - 1):
+        r0, r1 = rings[k], rings[k + 1]
+        for i in range(segs):
+            ni = (i + 1) % segs
+            bm.faces.new((r0[i], r0[ni], r1[ni], r1[i]))
+    bm.faces.new(list(reversed(rings[0])))
+    bm.faces.new(rings[-1])
+    bmesh.ops.translate(bm, verts=bm.verts, vec=Vector(loc_xyz))
+    return make_mesh_obj(name, bm, mat, bevel=0.0)
+
+
+def make_fluted_barrel(name, length, base_r, flute_depth, flutes, loc_xyz, mat):
+    """Cano de aço usinado com canais longitudinais (fluted barrel) para reflexos realistas."""
+    bm = bmesh.new()
+    segs = flutes * 6
+    y_steps = [0.0, 0.015, 0.025, length - 0.025, length - 0.015, length]
+    rings = []
+    for yi, y in enumerate(y_steps):
+        in_flute = 2 <= yi <= 3
+        ring = []
+        for i in range(segs):
+            a = 2.0 * math.pi * i / segs
+            # Onda suave criando canais longitudinais reais
+            groove = max(0.0, math.cos(flutes * a) - 0.35) / 0.65 if in_flute else 0.0
+            r = base_r - groove * flute_depth
             ring.append(bm.verts.new((math.cos(a) * r, y, math.sin(a) * r)))
         rings.append(ring)
     for k in range(len(rings) - 1):
@@ -139,7 +171,7 @@ def make_torus_y(name, major_r, minor_r, maj_segs, min_segs, loc_xyz, mat):
     return make_mesh_obj(name, bm, mat, bevel=0.0)
 
 
-def make_tube_curve(name, pts, radius, mat, res=10, bev_res=4):
+def make_tube_curve(name, pts, radius, mat, res=12, bev_res=4):
     curve = bpy.data.curves.new(name + '_curve', type='CURVE')
     curve.dimensions = '3D'
     curve.bevel_depth = radius
@@ -158,12 +190,21 @@ def make_tube_curve(name, pts, radius, mat, res=10, bev_res=4):
     obj.select_set(True)
     bpy.ops.object.convert(target='MESH')
     obj.select_set(False)
-    set_smooth_weighted(obj)
+    set_smooth_polys(obj)
     return obj
 
 
+def make_socket_screw_x(name, loc_xyz, mat_steel, mat_bore, r_outer=0.0044, depth=0.0036):
+    """Parafuso Allen / sextavado realista com miolo rebaixado escuro."""
+    head = make_cyl_axis(name, r_outer, r_outer * 0.90, depth, 10, loc_xyz, mat_steel, axis='X', bevel=0.0005)
+    # Cavidade hexagonal escura no centro do parafuso
+    sx = loc_xyz[0] - depth * 0.45 if loc_xyz[0] < 0 else loc_xyz[0] + depth * 0.45
+    socket = make_cyl_axis(name + '_hex', r_outer * 0.46, r_outer * 0.46, 0.0014, 6, (sx, loc_xyz[1], loc_xyz[2]), mat_bore, axis='X', bevel=0.0)
+    return [head, socket]
+
+
 # ============================================================================
-# CARREGAMENTO DAS PEÇAS ILUSTRADAS DO ARTISTA (decalques de grafite e adesivos)
+# PEÇAS ILUSTRADAS DO ARTISTA + ADESIVO "UV!" (decalques PBR sobre o metal)
 # ============================================================================
 ART_CACHE = {}
 
@@ -177,99 +218,146 @@ def load_art_image(filename):
     return ART_CACHE[filename]
 
 
-# Decalques projetados sobre o corpo do Rifle (lado esquerdo -X, topo +Z, lado direito +X)
-# Cada decalque tem: arquivo .webp do Artista, lado ('left', 'right', 'top'),
-# retângulo (u_min, u_max, v_min, v_max) no espaço do objeto, ângulo e estilo ('spray' ou 'sticker').
+def get_uv_sticker_image():
+    """Gera o adesivo vinil punk 'UV!' em alta resolução (256x128) com borda branca e leve desgaste."""
+    if '__uv_sticker__' in ART_CACHE:
+        return ART_CACHE['__uv_sticker__']
+    w, h = 256, 128
+    arr = np.zeros((h, w, 4), dtype=np.float32)
+    yy, xx = np.mgrid[0:h, 0:w]
+    # Fundo rosa choque vibrante + faixa diagonal escura
+    arr[:, :, 0] = 0.98
+    arr[:, :, 1] = 0.07
+    arr[:, :, 2] = 0.62
+    arr[:, :, 3] = 1.0
+    # Cantos levemente arredondados (alpha=0 fora)
+    cx = np.maximum(0, np.abs(xx - w / 2.0) - (w / 2.0 - 10))
+    cy = np.maximum(0, np.abs(yy - h / 2.0) - (h / 2.0 - 10))
+    outside = (cx * cx + cy * cy) > 100
+    arr[outside, 3] = 0.0
+    border = ((xx < 11) | (xx >= w - 11) | (yy < 11) | (yy >= h - 11)) & ~outside
+    arr[border, :3] = [0.96, 0.96, 0.98]
+    diag = (np.abs((yy - 64) + 0.18 * (xx - 128)) < 28) & ~border & ~outside
+    arr[diag, :3] = [0.06, 0.05, 0.11]
+    # Letras grossas "UV!" em amarelo-ciano vivo
+    ink = np.zeros((h, w), dtype=bool)
+    ink[(xx >= 38) & (xx <= 54) & (yy >= 32) & (yy <= 94)] = True
+    ink[(xx >= 82) & (xx <= 98) & (yy >= 32) & (yy <= 94)] = True
+    ink[(xx >= 38) & (xx <= 98) & (yy >= 32) & (yy <= 48)] = True
+    for t in range(62):
+        cy_i = 32 + t
+        c1 = int(136 - t * 0.34)
+        c2 = int(146 + t * 0.34)
+        ink[(yy == cy_i) & (xx >= c1 - 8) & (xx <= c1 + 8)] = True
+        ink[(yy == cy_i) & (xx >= c2 - 8) & (xx <= c2 + 8)] = True
+    ink[(xx >= 198) & (xx <= 214) & (yy >= 54) & (yy <= 96)] = True
+    ink[(xx >= 198) & (xx <= 214) & (yy >= 30) & (yy <= 44)] = True
+    arr[ink & ~border & ~outside, :3] = [1.0, 0.92, 0.25]
+
+    img = bpy.data.images.new('UVStickerDecal', width=w, height=h, alpha=True)
+    img.colorspace_settings.name = 'sRGB'
+    img.pixels.foreach_set(arr.ravel())
+    img.pack()
+    ART_CACHE['__uv_sticker__'] = img
+    return img
+
+
 RIFLE_DECALS = [
     # Lado esquerdo (-X, hero side em primeira pessoa!):
-    # 1. Grafite "RUSH" azul/ciano escorrendo pelo corpo principal
+    # 1. Grafite "RUSH" azul/ciano escorrendo pelo corpo anodizado escuro
     {
         'file': '04-rush-subway.webp',
         'side': 'left',
-        'u_bounds': (0.115, -0.105),  # +Y -> esquerda na vista lateral esquerda
-        'v_bounds': (-0.040, 0.056),
+        'u_bounds': (0.112, -0.102),
+        'v_bounds': (-0.036, 0.054),
         'kind': 'spray',
     },
     # 2. Tag "ZERO 99" laranja/rosa escorrendo pelo guarda-mão frontal
     {
         'file': '08-tag-zero-99.webp',
         'side': 'left',
-        'u_bounds': (0.295, 0.120),
-        'v_bounds': (-0.032, 0.050),
+        'u_bounds': (0.295, 0.125),
+        'v_bounds': (-0.028, 0.048),
         'kind': 'spray',
     },
-    # 3. Pantera neon ciano/rosa como adesivo principal na coronha (proporção natural, bem visível em FPS!)
+    # 3. Pantera neon como decalque principal na coronha tática
     {
         'file': '21-pantera-neon.webp',
         'side': 'left',
-        'u_bounds': (-0.145, -0.245),
-        'v_bounds': (-0.044, 0.046),
+        'u_bounds': (-0.155, -0.252),
+        'v_bounds': (-0.042, 0.046),
         'kind': 'sticker',
     },
-    # 4. Coroa neon rosa/âmbar pintada só na face externa esquerda da mira reflex (x < -0.015)
+    # 4. Coroa neon rosa/âmbar só na face externa esquerda da mira holográfica
     {
         'file': '13-coroa-neon.webp',
         'side': 'left',
-        'u_bounds': (-0.072, -0.140),
+        'u_bounds': (-0.072, -0.138),
         'v_bounds': (0.062, 0.114),
-        'x_max': -0.015,
+        'x_max': -0.016,
         'kind': 'spray',
     },
-    # Topo (+Z): setas e raios ciano/verde-limão pintados sobre o guarda-mão e corpo
+    # 5. Adesivo vinil "UV!" no poço do carregador (bem legível de perto e em FPS!)
+    {
+        'file': '__uv_sticker__',
+        'side': 'left',
+        'u_bounds': (0.095, 0.028),
+        'v_bounds': (-0.050, -0.018),
+        'kind': 'sticker',
+    },
+    # Topo (+Z): setas e raios ciano/verde-limão sobre o guarda-mão
     {
         'file': '15-setas-raios.webp',
         'side': 'top',
-        'u_bounds': (0.125, 0.295),
-        'v_bounds': (-0.042, 0.042),
+        'u_bounds': (0.130, 0.300),
+        'v_bounds': (-0.036, 0.036),
         'kind': 'spray',
     },
     # Lado direito (+X): "VELOCIDADE" e "V1B3"
     {
         'file': '17-velocidade-wildstyle.webp',
         'side': 'right',
-        'u_bounds': (-0.125, 0.115),
-        'v_bounds': (-0.030, 0.048),
+        'u_bounds': (-0.120, 0.115),
+        'v_bounds': (-0.028, 0.048),
         'kind': 'spray',
     },
     {
         'file': '05-tag-v1b3.webp',
         'side': 'right',
         'u_bounds': (0.130, 0.285),
-        'v_bounds': (-0.028, 0.046),
+        'v_bounds': (-0.026, 0.046),
         'kind': 'spray',
     },
 ]
 
 
-def add_decal_projection_nodes(nt, texcoord, geom, decal, base_col_sock, base_rough_sock, base_metal_sock):
-    """Projeta uma peça ilustrada .webp do Artista sobre o metal/polímero respeitando normal, alpha e PBR."""
+def add_decal_projection_nodes(nt, texcoord, geom, decal, base_col_sock, base_rough_sock, base_metal_sock, wear_mask_sock):
+    """Projeta pintura/adesivo respeitando normal, alpha, PBR e deixando o desgaste das quinas aparecer levemente."""
     sep_pos = nt.nodes.new('ShaderNodeSeparateXYZ')
     nt.links.new(texcoord.outputs['Object'], sep_pos.inputs['Vector'])
 
     sep_nrm = nt.nodes.new('ShaderNodeSeparateXYZ')
     nt.links.new(geom.outputs['Normal'], sep_nrm.inputs['Vector'])
 
-    # Máscara direcional suave pela normal (para o decalque não atravessar para o lado oposto)
     nrm_mask = nt.nodes.new('ShaderNodeMapRange')
     nrm_mask.clamp = True
     if decal['side'] == 'left':
-        # Normal aponta para -X
         neg = nt.nodes.new('ShaderNodeMath')
         neg.operation = 'MULTIPLY'
         neg.inputs[1].default_value = -1.0
         nt.links.new(sep_nrm.outputs['X'], neg.inputs[0])
-        nrm_mask.inputs['From Min'].default_value = 0.25
-        nrm_mask.inputs['From Max'].default_value = 0.65
+        nrm_mask.inputs['From Min'].default_value = 0.28
+        nrm_mask.inputs['From Max'].default_value = 0.68
         nt.links.new(neg.outputs['Value'], nrm_mask.inputs['Value'])
         u_src, v_src = sep_pos.outputs['Y'], sep_pos.outputs['Z']
     elif decal['side'] == 'right':
-        nrm_mask.inputs['From Min'].default_value = 0.25
-        nrm_mask.inputs['From Max'].default_value = 0.65
+        nrm_mask.inputs['From Min'].default_value = 0.28
+        nrm_mask.inputs['From Max'].default_value = 0.68
         nt.links.new(sep_nrm.outputs['X'], nrm_mask.inputs['Value'])
         u_src, v_src = sep_pos.outputs['Y'], sep_pos.outputs['Z']
-    else:  # 'top'
-        nrm_mask.inputs['From Min'].default_value = 0.45
-        nrm_mask.inputs['From Max'].default_value = 0.80
+    else:
+        nrm_mask.inputs['From Min'].default_value = 0.48
+        nrm_mask.inputs['From Max'].default_value = 0.82
         nt.links.new(sep_nrm.outputs['Z'], nrm_mask.inputs['Value'])
         u_src, v_src = sep_pos.outputs['Y'], sep_pos.outputs['X']
 
@@ -290,11 +378,10 @@ def add_decal_projection_nodes(nt, texcoord, geom, decal, base_col_sock, base_ro
     nt.links.new(v_map.outputs['Result'], comb.inputs['Y'])
 
     tex = nt.nodes.new('ShaderNodeTexImage')
-    tex.image = load_art_image(decal['file'])
+    tex.image = get_uv_sticker_image() if decal['file'] == '__uv_sticker__' else load_art_image(decal['file'])
     tex.extension = 'CLIP'
     nt.links.new(comb.outputs['Vector'], tex.inputs['Vector'])
 
-    # Alpha final = Alpha da imagem * máscara de orientação da face (e recorte opcional em X)
     alpha_mul = nt.nodes.new('ShaderNodeMath')
     alpha_mul.operation = 'MULTIPLY'
     nt.links.new(tex.outputs['Alpha'], alpha_mul.inputs[0])
@@ -306,21 +393,32 @@ def add_decal_projection_nodes(nt, texcoord, geom, decal, base_col_sock, base_ro
         x_lt.operation = 'LESS_THAN'
         x_lt.inputs[1].default_value = decal['x_max']
         nt.links.new(sep_pos.outputs['X'], x_lt.inputs[0])
-        alpha_clip = nt.nodes.new('ShaderNodeMath')
-        alpha_clip.operation = 'MULTIPLY'
-        nt.links.new(alpha_sock, alpha_clip.inputs[0])
-        nt.links.new(x_lt.outputs['Value'], alpha_clip.inputs[1])
-        alpha_sock = alpha_clip.outputs['Value']
+        clip = nt.nodes.new('ShaderNodeMath')
+        clip.operation = 'MULTIPLY'
+        nt.links.new(alpha_sock, clip.inputs[0])
+        nt.links.new(x_lt.outputs['Value'], clip.inputs[1])
+        alpha_sock = clip.outputs['Value']
 
-    # Mistura BaseColor (a pintura cobre o metal por cima)
+    # Tinta spray lasca levemente nas quinas gastas (mostrando o metal vivo embaixo!)
+    if wear_mask_sock is not None and decal['kind'] == 'spray':
+        inv_wear = nt.nodes.new('ShaderNodeMath')
+        inv_wear.operation = 'SUBTRACT'
+        inv_wear.inputs[0].default_value = 1.0
+        nt.links.new(wear_mask_sock, inv_wear.inputs[1])
+        chipped = nt.nodes.new('ShaderNodeMath')
+        chipped.operation = 'MULTIPLY'
+        nt.links.new(alpha_sock, chipped.inputs[0])
+        nt.links.new(inv_wear.outputs['Value'], chipped.inputs[1])
+        alpha_sock = chipped.outputs['Value']
+
     col_mix = nt.nodes.new('ShaderNodeMix')
     col_mix.data_type = 'RGBA'
     nt.links.new(alpha_sock, col_mix.inputs['Factor'])
     nt.links.new(base_col_sock, col_mix.inputs['A'])
     nt.links.new(tex.outputs['Color'], col_mix.inputs['B'])
 
-    # Onde há tinta spray/adesivo: metalicidade cai para ~0.04 e rugosidade vira acetinada/vinil!
-    target_rough = 0.28 if decal['kind'] == 'sticker' else 0.44
+    # Tinta spray é acetinada (rough 0.42), adesivo vinil é mais liso (rough 0.24), ambos não-metálicos
+    target_rough = 0.24 if decal['kind'] == 'sticker' else 0.42
     rough_mix = nt.nodes.new('ShaderNodeMix')
     rough_mix.data_type = 'FLOAT'
     rough_mix.inputs['B'].default_value = target_rough
@@ -337,17 +435,17 @@ def add_decal_projection_nodes(nt, texcoord, geom, decal, base_col_sock, base_ro
 
 
 # ============================================================================
-# MATERIAIS PBR REALISTAS (metal escovado com desgaste, polímero, borracha,
-# cobre, fita isolante) + DECALQUES DE GRAFITE E ADESIVOS POR CIMA
+# MATERIAIS PBR DE FPS MODERNO (com microdetalhes no Normal Map + Edge Wear + AO)
 # ============================================================================
-def build_pbr_material(
+def build_modern_pbr_material(
     name,
     base_color,
     edge_wear_color,
-    metallic=0.82,
-    roughness=0.38,
-    edge_wear_strength=0.45,
-    grain_scale=65.0,
+    metallic=0.88,
+    roughness=0.34,
+    edge_wear_strength=0.65,
+    bump_kind='brushed_metal',
+    bump_strength=0.32,
     receive_decals=False,
     tape_mode=None,
 ):
@@ -363,72 +461,114 @@ def build_pbr_material(
     texcoord = nt.nodes.new('ShaderNodeTexCoord')
     geom = nt.nodes.new('ShaderNodeNewGeometry')
 
-    # Granulação de aço escovado / polímero (esticada ao longo do eixo Y do cano)
-    brush_map = nt.nodes.new('ShaderNodeMapping')
-    brush_map.inputs['Scale'].default_value = (4.0, 0.6, 4.0)
-    nt.links.new(texcoord.outputs['Object'], brush_map.inputs['Vector'])
+    # --- 1. Microdetalhe procedural de superfície (para Cor, Rugosidade E Normal Map!) ---
+    micro_map = nt.nodes.new('ShaderNodeMapping')
+    if bump_kind == 'brushed_metal':
+        micro_map.inputs['Scale'].default_value = (5.0, 0.55, 5.0)
+        scale_val = 90.0
+    elif bump_kind == 'polymer_stipple':
+        micro_map.inputs['Scale'].default_value = (1.0, 1.0, 1.0)
+        scale_val = 280.0
+    elif bump_kind == 'rubber_rib':
+        micro_map.inputs['Scale'].default_value = (1.0, 1.0, 4.0)
+        scale_val = 190.0
+    else:  # tape / copper
+        micro_map.inputs['Scale'].default_value = (2.5, 0.8, 2.5)
+        scale_val = 70.0
+    nt.links.new(texcoord.outputs['Object'], micro_map.inputs['Vector'])
 
     noise = nt.nodes.new('ShaderNodeTexNoise')
-    noise.inputs['Scale'].default_value = grain_scale
-    noise.inputs['Detail'].default_value = 8.0
-    noise.inputs['Roughness'].default_value = 0.65
-    nt.links.new(brush_map.outputs['Vector'], noise.inputs['Vector'])
+    noise.inputs['Scale'].default_value = scale_val
+    noise.inputs['Detail'].default_value = 10.0
+    noise.inputs['Roughness'].default_value = 0.68
+    nt.links.new(micro_map.outputs['Vector'], noise.inputs['Vector'])
 
-    # Cor base com microvariação metálica realista
+    # Riscos finos metálicos (arranhões direcionais)
+    scratch_map = nt.nodes.new('ShaderNodeMapping')
+    scratch_map.inputs['Scale'].default_value = (14.0, 1.4, 14.0)
+    scratch_map.inputs['Rotation'].default_value = (0.25, 0.12, 0.35)
+    nt.links.new(texcoord.outputs['Object'], scratch_map.inputs['Vector'])
+    scratches = nt.nodes.new('ShaderNodeTexNoise')
+    scratches.inputs['Scale'].default_value = 26.0
+    scratches.inputs['Detail'].default_value = 6.0
+    nt.links.new(scratch_map.outputs['Vector'], scratches.inputs['Vector'])
+
+    scratch_ramp = nt.nodes.new('ShaderNodeValToRGB')
+    scratch_ramp.color_ramp.elements[0].position = 0.68
+    scratch_ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+    scratch_ramp.color_ramp.elements[1].position = 0.78
+    scratch_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
+    nt.links.new(scratches.outputs['Fac'], scratch_ramp.inputs['Fac'])
+
+    # Cor base sóbria com microvariação de usinagem
     col_var = nt.nodes.new('ShaderNodeMix')
     col_var.data_type = 'RGBA'
-    col_var.inputs['A'].default_value = (
-        base_color[0] * 0.78,
-        base_color[1] * 0.78,
-        base_color[2] * 0.80,
-        1.0,
-    )
-    col_var.inputs['B'].default_value = (
-        min(1.0, base_color[0] * 1.22),
-        min(1.0, base_color[1] * 1.22),
-        min(1.0, base_color[2] * 1.24),
-        1.0,
-    )
+    col_var.inputs['A'].default_value = (base_color[0] * 0.80, base_color[1] * 0.80, base_color[2] * 0.82, 1.0)
+    col_var.inputs['B'].default_value = (min(1.0, base_color[0] * 1.24), min(1.0, base_color[1] * 1.24), min(1.0, base_color[2] * 1.26), 1.0)
     nt.links.new(noise.outputs['Fac'], col_var.inputs['Factor'])
     col_sock = col_var.outputs['Result']
 
-    # Fita de perigo ou fita isolante preta com textura real de voltas
+    # Bump height source
+    bump_height_sock = noise.outputs['Fac']
+    if bump_kind == 'polymer_stipple':
+        vor = nt.nodes.new('ShaderNodeTexVoronoi')
+        vor.inputs['Scale'].default_value = 340.0
+        nt.links.new(texcoord.outputs['Object'], vor.inputs['Vector'])
+        bump_height_sock = vor.outputs['Distance']
+    elif bump_kind == 'brushed_metal':
+        comb_h = nt.nodes.new('ShaderNodeMix')
+        comb_h.data_type = 'FLOAT'
+        comb_h.inputs['Factor'].default_value = 0.45
+        nt.links.new(noise.outputs['Fac'], comb_h.inputs['A'])
+        nt.links.new(scratch_ramp.outputs['Color'], comb_h.inputs['B'])
+        bump_height_sock = comb_h.outputs['Result']
+
+    # Fita de perigo ou fita isolante com relevo real de voltas no Normal Map
     if tape_mode == 'hazard':
-        mapping = nt.nodes.new('ShaderNodeMapping')
-        mapping.inputs['Rotation'].default_value = (0.65, 0.0, 0.35)
-        nt.links.new(texcoord.outputs['Object'], mapping.inputs['Vector'])
+        tmap = nt.nodes.new('ShaderNodeMapping')
+        tmap.inputs['Rotation'].default_value = (0.62, 0.0, 0.35)
+        nt.links.new(texcoord.outputs['Object'], tmap.inputs['Vector'])
         wave = nt.nodes.new('ShaderNodeTexWave')
         wave.wave_type = 'BANDS'
         wave.bands_direction = 'DIAGONAL'
         wave.inputs['Scale'].default_value = 24.0
-        wave.inputs['Distortion'].default_value = 0.8
-        nt.links.new(mapping.outputs['Vector'], wave.inputs['Vector'])
+        wave.inputs['Distortion'].default_value = 0.7
+        nt.links.new(tmap.outputs['Vector'], wave.inputs['Vector'])
         ramp = nt.nodes.new('ShaderNodeValToRGB')
         ramp.color_ramp.elements[0].position = 0.46
-        ramp.color_ramp.elements[0].color = (0.025, 0.025, 0.032, 1.0)
+        ramp.color_ramp.elements[0].color = (0.018, 0.018, 0.022, 1.0)
         ramp.color_ramp.elements[1].position = 0.52
-        ramp.color_ramp.elements[1].color = (0.88, 0.56, 0.03, 1.0)
-        nt.links.new(wave.outputs['Fac'], ramp.inputs['Fac'])
-        col_sock = ramp.outputs['Color']
-    elif tape_mode == 'black_tape':
-        wave = nt.nodes.new('ShaderNodeTexWave')
-        wave.wave_type = 'BANDS'
-        wave.bands_direction = 'Z'
-        wave.inputs['Scale'].default_value = 38.0
-        wave.inputs['Distortion'].default_value = 1.1
-        nt.links.new(texcoord.outputs['Object'], wave.inputs['Vector'])
-        ramp = nt.nodes.new('ShaderNodeValToRGB')
-        ramp.color_ramp.elements[0].position = 0.2
-        ramp.color_ramp.elements[0].color = (0.020, 0.020, 0.026, 1.0)
-        ramp.color_ramp.elements[1].position = 0.85
-        ramp.color_ramp.elements[1].color = (0.055, 0.055, 0.068, 1.0)
+        ramp.color_ramp.elements[1].color = (0.86, 0.55, 0.025, 1.0)
         nt.links.new(wave.outputs['Fac'], ramp.inputs['Fac'])
         col_sock = ramp.outputs['Color']
 
-    # Rugosidade e metalicidade base variadas pelo ruído de uso/arranhões
+        wrap_wave = nt.nodes.new('ShaderNodeTexWave')
+        wrap_wave.wave_type = 'BANDS'
+        wrap_wave.bands_direction = 'Z'
+        wrap_wave.inputs['Scale'].default_value = 42.0
+        wrap_wave.inputs['Distortion'].default_value = 1.2
+        nt.links.new(texcoord.outputs['Object'], wrap_wave.inputs['Vector'])
+        bump_height_sock = wrap_wave.outputs['Fac']
+    elif tape_mode == 'black_tape':
+        wrap_wave = nt.nodes.new('ShaderNodeTexWave')
+        wrap_wave.wave_type = 'BANDS'
+        wrap_wave.bands_direction = 'Z'
+        wrap_wave.inputs['Scale'].default_value = 45.0
+        wrap_wave.inputs['Distortion'].default_value = 1.1
+        nt.links.new(texcoord.outputs['Object'], wrap_wave.inputs['Vector'])
+        ramp = nt.nodes.new('ShaderNodeValToRGB')
+        ramp.color_ramp.elements[0].position = 0.18
+        ramp.color_ramp.elements[0].color = (0.014, 0.014, 0.018, 1.0)
+        ramp.color_ramp.elements[1].position = 0.84
+        ramp.color_ramp.elements[1].color = (0.042, 0.042, 0.050, 1.0)
+        nt.links.new(wrap_wave.outputs['Fac'], ramp.inputs['Fac'])
+        col_sock = ramp.outputs['Color']
+        bump_height_sock = wrap_wave.outputs['Fac']
+
+    # --- 2. Rugosidade e metalicidade variadas por microdesgaste ---
     rough_map = nt.nodes.new('ShaderNodeMapRange')
     rough_map.clamp = True
-    rough_map.inputs['To Min'].default_value = max(0.14, roughness - 0.12)
+    rough_map.inputs['To Min'].default_value = max(0.12, roughness - 0.12)
     rough_map.inputs['To Max'].default_value = min(0.95, roughness + 0.14)
     nt.links.new(noise.outputs['Fac'], rough_map.inputs['Value'])
     rough_sock = rough_map.outputs['Result']
@@ -437,11 +577,13 @@ def build_pbr_material(
     metal_val.outputs[0].default_value = metallic
     metal_sock = metal_val.outputs[0]
 
-    # Desgaste metálico sutil nas quinas chanfradas (edge wear realista de arma usada)
+    # --- 3. Edge Wear metálico realista nas bordas + chanfros suaves no Normal Map ---
+    bevel_node = nt.nodes.new('ShaderNodeBevel')
+    bevel_node.samples = 8
+    bevel_node.inputs['Radius'].default_value = 0.0032
+
+    wear_mask_sock = None
     if edge_wear_strength > 0.0:
-        bevel_node = nt.nodes.new('ShaderNodeBevel')
-        bevel_node.samples = 8
-        bevel_node.inputs['Radius'].default_value = 0.0045
         dot = nt.nodes.new('ShaderNodeVectorMath')
         dot.operation = 'DOT_PRODUCT'
         nt.links.new(bevel_node.outputs['Normal'], dot.inputs[0])
@@ -453,8 +595,8 @@ def build_pbr_material(
         nt.links.new(dot.outputs['Value'], inv.inputs[1])
 
         wear_noise = nt.nodes.new('ShaderNodeTexNoise')
-        wear_noise.inputs['Scale'].default_value = 75.0
-        wear_noise.inputs['Detail'].default_value = 5.0
+        wear_noise.inputs['Scale'].default_value = 95.0
+        wear_noise.inputs['Detail'].default_value = 6.0
         nt.links.new(texcoord.outputs['Object'], wear_noise.inputs['Vector'])
 
         wear_mul = nt.nodes.new('ShaderNodeMath')
@@ -463,9 +605,9 @@ def build_pbr_material(
         nt.links.new(wear_noise.outputs['Fac'], wear_mul.inputs[1])
 
         wear_ramp = nt.nodes.new('ShaderNodeValToRGB')
-        wear_ramp.color_ramp.elements[0].position = 0.015
+        wear_ramp.color_ramp.elements[0].position = 0.010
         wear_ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
-        wear_ramp.color_ramp.elements[1].position = 0.075
+        wear_ramp.color_ramp.elements[1].position = 0.055
         wear_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
         nt.links.new(wear_mul.outputs['Value'], wear_ramp.inputs['Fac'])
 
@@ -473,44 +615,60 @@ def build_pbr_material(
         wear_scale.operation = 'MULTIPLY'
         wear_scale.inputs[1].default_value = edge_wear_strength
         nt.links.new(wear_ramp.outputs['Color'], wear_scale.inputs[0])
+        wear_mask_sock = wear_scale.outputs['Value']
 
-        wear_col_mix = nt.nodes.new('ShaderNodeMix')
-        wear_col_mix.data_type = 'RGBA'
-        wear_col_mix.inputs['B'].default_value = edge_wear_color
-        nt.links.new(wear_scale.outputs['Value'], wear_col_mix.inputs['Factor'])
-        nt.links.new(col_sock, wear_col_mix.inputs['A'])
-        col_sock = wear_col_mix.outputs['Result']
+        # Borda gasta revela alumínio/aço vivo brilhante
+        wear_col = nt.nodes.new('ShaderNodeMix')
+        wear_col.data_type = 'RGBA'
+        wear_col.inputs['B'].default_value = edge_wear_color
+        nt.links.new(wear_mask_sock, wear_col.inputs['Factor'])
+        nt.links.new(col_sock, wear_col.inputs['A'])
+        col_sock = wear_col.outputs['Result']
 
-        # Quinas gastas ficam mais lisas (metal exposto brilha mais)
-        wear_r_mix = nt.nodes.new('ShaderNodeMix')
-        wear_r_mix.data_type = 'FLOAT'
-        wear_r_mix.inputs['B'].default_value = 0.22
-        nt.links.new(wear_scale.outputs['Value'], wear_r_mix.inputs['Factor'])
-        nt.links.new(rough_sock, wear_r_mix.inputs['A'])
-        rough_sock = wear_r_mix.outputs['Result']
+        wear_r = nt.nodes.new('ShaderNodeMix')
+        wear_r.data_type = 'FLOAT'
+        wear_r.inputs['B'].default_value = 0.18
+        nt.links.new(wear_mask_sock, wear_r.inputs['Factor'])
+        nt.links.new(rough_sock, wear_r.inputs['A'])
+        rough_sock = wear_r.outputs['Result']
 
-    # Camada de grafite, respingos e adesivos do Artista aplicados POR CIMA do material realista!
+        wear_m = nt.nodes.new('ShaderNodeMix')
+        wear_m.data_type = 'FLOAT'
+        wear_m.inputs['B'].default_value = 0.96
+        nt.links.new(wear_mask_sock, wear_m.inputs['Factor'])
+        nt.links.new(metal_sock, wear_m.inputs['A'])
+        metal_sock = wear_m.outputs['Result']
+
+    # --- 4. Grafites, respingos e adesivos ("UV!" + peças do Artista) por cima ---
     if receive_decals:
         for decal in RIFLE_DECALS:
             col_sock, rough_sock, metal_sock = add_decal_projection_nodes(
-                nt, texcoord, geom, decal, col_sock, rough_sock, metal_sock
+                nt, texcoord, geom, decal, col_sock, rough_sock, metal_sock, wear_mask_sock
             )
 
-    # Sombra sutil de cavidade (Ambient Occlusion realista nas frestas e parafusos)
+    # --- 5. Normal Map combinando chanfro suave (Bevel) + micro-relevo (Bump) ---
+    bump_node = nt.nodes.new('ShaderNodeBump')
+    bump_node.inputs['Strength'].default_value = bump_strength
+    bump_node.inputs['Distance'].default_value = 0.0018
+    nt.links.new(bump_height_sock, bump_node.inputs['Height'])
+    nt.links.new(bevel_node.outputs['Normal'], bump_node.inputs['Normal'])
+    nt.links.new(bump_node.outputs['Normal'], bsdf.inputs['Normal'])
+
+    # --- 6. Ambient Occlusion sutil no BaseColor (e também será assado separado no ORM Red!) ---
     ao = nt.nodes.new('ShaderNodeAmbientOcclusion')
-    ao.samples = 16
-    ao.inputs['Distance'].default_value = 0.038
+    ao.samples = 20
+    ao.inputs['Distance'].default_value = 0.042
     ao_ramp = nt.nodes.new('ShaderNodeValToRGB')
-    ao_ramp.color_ramp.elements[0].position = 0.15
-    ao_ramp.color_ramp.elements[0].color = (0.30, 0.30, 0.34, 1.0)
-    ao_ramp.color_ramp.elements[1].position = 0.85
+    ao_ramp.color_ramp.elements[0].position = 0.12
+    ao_ramp.color_ramp.elements[0].color = (0.36, 0.36, 0.40, 1.0)
+    ao_ramp.color_ramp.elements[1].position = 0.88
     ao_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
     nt.links.new(ao.outputs['AO'], ao_ramp.inputs['Fac'])
 
     ao_col = nt.nodes.new('ShaderNodeMix')
     ao_col.data_type = 'RGBA'
     ao_col.blend_type = 'MULTIPLY'
-    ao_col.inputs['Factor'].default_value = 0.82
+    ao_col.inputs['Factor'].default_value = 0.65
     nt.links.new(col_sock, ao_col.inputs['A'])
     nt.links.new(ao_ramp.outputs['Color'], ao_col.inputs['B'])
 
@@ -527,195 +685,236 @@ def build_neon_material():
     if bsdf:
         bsdf.inputs['Base Color'].default_value = (0.04, 0.04, 0.05, 1.0)
         bsdf.inputs['Emission Color'].default_value = (0.0, 0.9, 1.0, 1.0)
-        bsdf.inputs['Emission Strength'].default_value = 2.2
-        bsdf.inputs['Roughness'].default_value = 0.30
+        bsdf.inputs['Emission Strength'].default_value = 2.4
+        bsdf.inputs['Roughness'].default_value = 0.25
+    return mat
+
+
+def build_optic_glass_material():
+    mat = bpy.data.materials.new(name='OpticGlass')
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes.get('Principled BSDF')
+    if bsdf:
+        bsdf.inputs['Base Color'].default_value = (0.08, 0.32, 0.48, 1.0)
+        bsdf.inputs['Roughness'].default_value = 0.06
+        bsdf.inputs['Metallic'].default_value = 0.15
+        bsdf.inputs['Alpha'].default_value = 0.26
     return mat
 
 
 # ============================================================================
-# GEOMETRIA REALISTA + PUNK DO RIFLE CINÉTICO (chanfros precisos, nada de brinquedo)
+# GEOMETRIA DE FPS MODERNO DO RIFLE CINÉTICO
 # ============================================================================
 def build_rifle_geometry():
-    # Materiais base realistas (com receive_decals=True nas peças que recebem grafite/adesivos)
-    m_gunmetal = build_pbr_material(
-        'GunmetalPainted',
-        base_color=(0.045, 0.048, 0.062, 1.0),
-        edge_wear_color=(0.36, 0.38, 0.46, 1.0),
-        metallic=0.86,
-        roughness=0.38,
-        edge_wear_strength=0.55,
-        receive_decals=True,
-    )
-    m_alloy = build_pbr_material(
-        'AlloyPainted',
-        base_color=(0.11, 0.115, 0.145, 1.0),
-        edge_wear_color=(0.52, 0.55, 0.64, 1.0),
+    # Paleta sóbria: preto/grafite anodizado escuro, aço usinado, polímero fosco, borracha, cobre polido
+    m_gunmetal = build_modern_pbr_material(
+        'AnodizedGraphite',
+        base_color=(0.022, 0.024, 0.030, 1.0),
+        edge_wear_color=(0.48, 0.50, 0.56, 1.0),
         metallic=0.88,
-        roughness=0.34,
-        edge_wear_strength=0.60,
+        roughness=0.36,
+        edge_wear_strength=0.72,
+        bump_kind='brushed_metal',
+        bump_strength=0.28,
         receive_decals=True,
     )
-    m_steel = build_pbr_material(
+    m_alloy = build_modern_pbr_material(
+        'DarkTitaniumAlloy',
+        base_color=(0.058, 0.062, 0.074, 1.0),
+        edge_wear_color=(0.64, 0.67, 0.74, 1.0),
+        metallic=0.90,
+        roughness=0.32,
+        edge_wear_strength=0.75,
+        bump_kind='brushed_metal',
+        bump_strength=0.26,
+        receive_decals=True,
+    )
+    m_steel = build_modern_pbr_material(
         'MachinedSteel',
-        base_color=(0.32, 0.34, 0.40, 1.0),
-        edge_wear_color=(0.74, 0.77, 0.84, 1.0),
-        metallic=0.94,
-        roughness=0.26,
-        edge_wear_strength=0.45,
+        base_color=(0.34, 0.36, 0.41, 1.0),
+        edge_wear_color=(0.82, 0.85, 0.90, 1.0),
+        metallic=0.96,
+        roughness=0.24,
+        edge_wear_strength=0.50,
+        bump_kind='brushed_metal',
+        bump_strength=0.22,
         receive_decals=False,
     )
-    m_polymer = build_pbr_material(
-        'TacticalPolymer',
-        base_color=(0.028, 0.028, 0.036, 1.0),
-        edge_wear_color=(0.14, 0.14, 0.18, 1.0),
+    m_polymer = build_modern_pbr_material(
+        'TexturedPolymer',
+        base_color=(0.016, 0.017, 0.021, 1.0),
+        edge_wear_color=(0.12, 0.12, 0.15, 1.0),
         metallic=0.04,
-        roughness=0.76,
-        edge_wear_strength=0.25,
-        grain_scale=110.0,
+        roughness=0.78,
+        edge_wear_strength=0.28,
+        bump_kind='polymer_stipple',
+        bump_strength=0.45,
         receive_decals=True,
     )
-    m_rubber = build_pbr_material(
-        'MatteRubber',
-        base_color=(0.018, 0.018, 0.022, 1.0),
-        edge_wear_color=(0.08, 0.08, 0.10, 1.0),
+    m_rubber = build_modern_pbr_material(
+        'GripRubber',
+        base_color=(0.012, 0.012, 0.015, 1.0),
+        edge_wear_color=(0.06, 0.06, 0.08, 1.0),
         metallic=0.02,
         roughness=0.88,
         edge_wear_strength=0.10,
-        grain_scale=140.0,
+        bump_kind='rubber_rib',
+        bump_strength=0.42,
         receive_decals=False,
     )
-    m_bore = build_pbr_material(
+    m_bore = build_modern_pbr_material(
         'BoreDark',
-        base_color=(0.005, 0.005, 0.007, 1.0),
-        edge_wear_color=(0.02, 0.02, 0.03, 1.0),
+        base_color=(0.004, 0.004, 0.005, 1.0),
+        edge_wear_color=(0.01, 0.01, 0.01, 1.0),
         metallic=0.2,
-        roughness=0.92,
+        roughness=0.94,
         edge_wear_strength=0.0,
+        bump_strength=0.05,
     )
-    m_copper = build_pbr_material(
-        'CopperCoil',
-        base_color=(0.68, 0.24, 0.06, 1.0),
-        edge_wear_color=(0.95, 0.62, 0.28, 1.0),
-        metallic=0.92,
-        roughness=0.28,
-        edge_wear_strength=0.45,
+    m_copper = build_modern_pbr_material(
+        'PolishedCopper',
+        base_color=(0.76, 0.28, 0.07, 1.0),
+        edge_wear_color=(1.0, 0.72, 0.38, 1.0),
+        metallic=0.96,
+        roughness=0.20,
+        edge_wear_strength=0.40,
+        bump_kind='copper',
+        bump_strength=0.18,
     )
-    m_hazard = build_pbr_material(
+    m_brass = build_modern_pbr_material(
+        'MachinedBrass',
+        base_color=(0.74, 0.54, 0.14, 1.0),
+        edge_wear_color=(0.98, 0.84, 0.42, 1.0),
+        metallic=0.94,
+        roughness=0.24,
+        edge_wear_strength=0.35,
+        bump_kind='brushed_metal',
+        bump_strength=0.16,
+    )
+    m_hazard = build_modern_pbr_material(
         'HazardTape',
         base_color=(0.5, 0.5, 0.5, 1.0),
-        edge_wear_color=(0.75, 0.65, 0.45, 1.0),
-        metallic=0.04,
-        roughness=0.52,
-        edge_wear_strength=0.15,
-        tape_mode='hazard',
-    )
-    m_black_tape = build_pbr_material(
-        'BlackTape',
-        base_color=(0.03, 0.03, 0.04, 1.0),
-        edge_wear_color=(0.14, 0.14, 0.18, 1.0),
+        edge_wear_color=(0.80, 0.68, 0.40, 1.0),
         metallic=0.04,
         roughness=0.50,
         edge_wear_strength=0.15,
+        bump_strength=0.48,
+        tape_mode='hazard',
+    )
+    m_black_tape = build_modern_pbr_material(
+        'ElectricalTape',
+        base_color=(0.02, 0.02, 0.025, 1.0),
+        edge_wear_color=(0.12, 0.12, 0.15, 1.0),
+        metallic=0.04,
+        roughness=0.46,
+        edge_wear_strength=0.15,
+        bump_strength=0.52,
         tape_mode='black_tape',
     )
-    m_glass = build_pbr_material(
-        'OpticGlass',
-        base_color=(0.03, 0.06, 0.14, 1.0),
-        edge_wear_color=(0.15, 0.35, 0.55, 1.0),
-        metallic=0.18,
-        roughness=0.08,
-        edge_wear_strength=0.0,
-    )
+    m_glass = build_optic_glass_material()
     m_neon = build_neon_material()
 
     body_objs = []
+    glass_objs = []
     neon_objs = []
 
-    # --- 1. UPPER RECEIVER USINADO (perfil tático real com facetas precisas) ---
+    # --- 1. UPPER RECEIVER USINADO CNC (grafite anodizado escuro) ---
     body_objs.append(
         extrude_profile_yz(
             'UpperReceiver',
             [
-                (-0.165, 0.004),
-                (-0.152, 0.048),
+                (-0.168, 0.002),
+                (-0.154, 0.048),
                 (-0.085, 0.056),
-                (0.120, 0.054),
-                (0.130, 0.040),
-                (0.130, -0.008),
-                (-0.148, -0.012),
+                (0.122, 0.054),
+                (0.132, 0.040),
+                (0.132, -0.008),
+                (-0.150, -0.012),
             ],
-            0.054,
+            0.052,
             m_gunmetal,
-            bevel=0.0028,
+            bevel=0.0024,
         )
     )
+    # Alavanca traseira de manejo (T-handle) sob o trilho
+    body_objs.append(make_box('RearChargingLatch', (0.036, 0.016, 0.010), (0.0, -0.162, 0.044), m_steel, bevel=0.0015))
 
-    # --- 2. LOWER RECEIVER + POÇO DO CARREGADOR CHANFRADO ---
+    # --- 2. LOWER RECEIVER + POÇO DO CARREGADOR + PINOS E SELETOR ---
     body_objs.append(
         extrude_profile_yz(
             'LowerReceiver',
             [
-                (-0.142, -0.008),
+                (-0.144, -0.008),
                 (0.118, -0.006),
                 (0.122, -0.034),
-                (0.092, -0.054),
-                (0.022, -0.052),
-                (-0.005, -0.032),
-                (-0.132, -0.032),
+                (0.095, -0.055),
+                (0.022, -0.053),
+                (-0.004, -0.032),
+                (-0.134, -0.032),
             ],
             0.046,
             m_alloy,
-            bevel=0.0024,
+            bevel=0.0022,
         )
     )
-
-    # Placa lateral chanfrada reforçada no lado esquerdo (-X) — tela principal do grafite "RUSH"!
+    # Borda alargada (flared magwell lip) + trava do carregador
+    body_objs.append(make_box('MagwellLip', (0.051, 0.078, 0.009), (0.0, 0.059, -0.053), m_gunmetal, bevel=0.0018))
+    # Chapa lateral usinada esquerda (-X) com rebaixos — onde entra o grafite "RUSH"
     body_objs.append(
         extrude_profile_yz(
             'SideArmorPlateL',
             [
-                (-0.125, -0.004),
+                (-0.126, -0.004),
                 (-0.118, 0.044),
-                (0.105, 0.042),
+                (0.106, 0.042),
                 (0.112, -0.010),
-                (-0.095, -0.014),
+                (-0.096, -0.014),
             ],
             0.007,
             m_alloy,
-            x_offset=-0.029,
-            bevel=0.0018,
+            x_offset=-0.0285,
+            bevel=0.0016,
         )
     )
-    # Defletor de cápsulas e janela de ejeção no lado direito (+X)
-    body_objs.append(make_box('EjectionRecess', (0.006, 0.068, 0.022), (0.026, -0.005, 0.022), m_bore, bevel=0.001))
-    body_objs.append(make_box('ShellDeflector', (0.012, 0.018, 0.022), (0.030, -0.050, 0.022), m_gunmetal, bevel=0.002))
+    # Lado direito: janela de ejeção com ferrolho prateado interno + defletor + forward assist
+    body_objs.append(make_box('EjectionRecess', (0.006, 0.070, 0.022), (0.025, -0.002, 0.022), m_bore, bevel=0.0008))
+    body_objs.append(make_box('BoltCarrier', (0.004, 0.058, 0.016), (0.023, 0.002, 0.022), m_steel, bevel=0.001))
+    body_objs.append(make_box('ShellDeflector', (0.013, 0.018, 0.022), (0.030, -0.050, 0.022), m_gunmetal, bevel=0.002))
+    body_objs.append(make_cyl_axis('ForwardAssist', 0.007, 0.0085, 0.024, 12, (0.028, -0.095, 0.014), m_steel, axis='Y', bevel=0.001))
 
-    # --- 3. GUARDA-MÃO TÁTICO VENTILADO (M-LOK + grafite "ZERO 99" e raios no topo) ---
+    # Pinos de desmontagem (takedown/pivot) + seletor de tiro + alavanca lateral esquerda
+    body_objs.append(make_cyl_axis('PivotPinFront', 0.0052, 0.0052, 0.052, 12, (0.0, 0.098, -0.014), m_steel, axis='X', bevel=0.0008))
+    body_objs.append(make_cyl_axis('TakedownPinRear', 0.0052, 0.0052, 0.052, 12, (0.0, -0.118, -0.014), m_steel, axis='X', bevel=0.0008))
+    body_objs.append(make_box('FireSelector', (0.008, 0.020, 0.007), (-0.031, -0.074, -0.014), m_steel, rot_xyz=(0.42, 0.0, 0.0), bevel=0.0012))
+    body_objs.append(make_box('SideChargingHandle', (0.028, 0.013, 0.010), (-0.038, 0.074, 0.032), m_steel, bevel=0.0016))
+
+    # --- 3. GUARDA-MÃO TÁTICO M-LOK COM TUBO DE GÁS INTERNO VISÍVEL ---
     body_objs.append(
         extrude_profile_yz(
             'HandguardMain',
             [
-                (0.115, -0.018),
+                (0.116, -0.018),
                 (0.122, 0.046),
-                (0.300, 0.044),
-                (0.320, 0.024),
-                (0.305, -0.018),
-                (0.220, -0.026),
-                (0.125, -0.024),
+                (0.304, 0.044),
+                (0.324, 0.024),
+                (0.308, -0.018),
+                (0.222, -0.026),
+                (0.126, -0.024),
             ],
-            0.058,
+            0.056,
             m_gunmetal,
-            bevel=0.0028,
+            bevel=0.0024,
         )
     )
-    # Rasgos M-LOK escuros ao longo do guarda-mão + batente frontal de mão
+    # Rasgos M-LOK escuros + bloco e tubo de gás prateados aparecendo dentro dos rasgos
     for i in range(4):
-        yy = 0.148 + i * 0.038
-        body_objs.append(make_box(f'MLokSlot_{i}', (0.062, 0.022, 0.008), (0.0, yy, 0.010), m_bore, bevel=0.0008))
+        yy = 0.148 + i * 0.039
+        body_objs.append(make_box(f'MLokSlot_{i}', (0.060, 0.023, 0.0085), (0.0, yy, 0.010), m_bore, bevel=0.0006))
+    body_objs.append(make_cyl_axis('InnerGasTube', 0.0055, 0.0055, 0.21, 10, (0.0, 0.215, 0.030), m_steel, axis='Y', bevel=0.0))
     body_objs.append(
         extrude_profile_yz(
-            'Handstop',
-            [(0.245, -0.024), (0.285, -0.024), (0.278, -0.046), (0.258, -0.046)],
+            'AngledHandstop',
+            [(0.244, -0.024), (0.290, -0.024), (0.280, -0.048), (0.260, -0.048)],
             0.026,
             m_polymer,
             bevel=0.002,
@@ -723,107 +922,99 @@ def build_rifle_geometry():
     )
     # Fita isolante preta enrolada firme na junção do guarda-mão
     body_objs.append(
-        make_box('HandguardTape', (0.063, 0.028, 0.068), (0.0, 0.120, 0.012), m_black_tape, rot_xyz=(0.04, 0.03, 0.0), bevel=0.003)
+        make_box('HandguardTape', (0.061, 0.028, 0.066), (0.0, 0.122, 0.012), m_black_tape, rot_xyz=(0.04, 0.03, 0.0), bevel=0.0026)
     )
 
-    # --- 4. CANO DE AÇO USINADO + BLOCO DE GÁS + COMPENSADOR TÁTICO DE 2 CÂMARAS ---
-    body_objs.append(
-        make_lathe_y(
-            'PrecisionBarrel',
-            [
-                (0.016, 0.0),
-                (0.015, 0.05),
-                (0.013, 0.12),
-                (0.018, 0.126),
-                (0.018, 0.148),
-                (0.014, 0.154),
-                (0.014, 0.180),
-            ],
-            18,
-            (0.0, 0.285, 0.014),
-            m_steel,
-        )
-    )
-    # Compensador tático chanfrado com 2 câmaras laterais e boca oca
+    # --- 4. CANO DE AÇO CANELADO (FLUTED BARREL) + BLOCO DE GÁS + COMPENSADOR TÁTICO ---
+    body_objs.append(make_fluted_barrel('FlutedBarrel', 0.165, 0.0145, 0.0026, 6, (0.0, 0.305, 0.014), m_steel))
+    body_objs.append(make_cyl_axis('GasBlockCollar', 0.019, 0.019, 0.024, 16, (0.0, 0.335, 0.014), m_gunmetal, axis='Y', bevel=0.0012))
+    body_objs.append(make_cyl_axis('MuzzleThreadCollar', 0.0165, 0.0165, 0.014, 16, (0.0, 0.464, 0.014), m_brass, axis='Y', bevel=0.0010))
+    # Compensador CNC de 2 câmaras com rasgos laterais e topo perfurado
     body_objs.append(
         extrude_profile_yz(
             'MuzzleBrake',
             [
-                (0.455, -0.004),
-                (0.460, 0.032),
-                (0.530, 0.030),
-                (0.536, 0.020),
-                (0.536, 0.006),
-                (0.530, -0.002),
+                (0.468, -0.004),
+                (0.473, 0.032),
+                (0.542, 0.030),
+                (0.548, 0.020),
+                (0.548, 0.006),
+                (0.542, -0.002),
             ],
-            0.036,
+            0.035,
             m_gunmetal,
-            bevel=0.0022,
+            bevel=0.0020,
         )
     )
-    for py in (0.478, 0.506):
-        body_objs.append(make_box(f'MuzzlePort_{py}', (0.040, 0.013, 0.015), (0.0, py, 0.014), m_bore, bevel=0.0008))
-    body_objs.append(make_cyl_y('MuzzleBore', 0.010, 0.010, 0.024, 14, (0.0, 0.530, 0.014), m_bore, bevel=0.0))
+    for py in (0.490, 0.518):
+        body_objs.append(make_box(f'MuzzlePort_{py}', (0.039, 0.013, 0.015), (0.0, py, 0.014), m_bore, bevel=0.0006))
+        body_objs.append(make_cyl_axis(f'MuzzleTopVent_{py}', 0.004, 0.004, 0.010, 8, (0.0, py, 0.030), m_bore, axis='Z', bevel=0.0))
+    body_objs.append(make_cyl_axis('MuzzleBore', 0.010, 0.010, 0.024, 16, (0.0, 0.542, 0.014), m_bore, axis='Y', bevel=0.0))
 
-    # --- 5. CORONHA TÁTICA COM APOIO DE BOCHECHA (tela perfeita para a Pantera Neon!) ---
+    # --- 5. CORONHA TÁTICA COM APOIO DE BOCHECHA, TRAVA E SOLEIRA EMBORRACHADA ---
     body_objs.append(
         extrude_profile_yz(
             'TacticalStock',
             [
-                (-0.150, 0.046),
-                (-0.268, 0.042),
-                (-0.286, -0.058),
-                (-0.242, -0.062),
-                (-0.228, -0.016),
-                (-0.150, -0.008),
+                (-0.152, 0.046),
+                (-0.274, 0.042),
+                (-0.292, -0.058),
+                (-0.246, -0.062),
+                (-0.232, -0.016),
+                (-0.152, -0.008),
             ],
-            0.046,
+            0.044,
             m_polymer,
-            bevel=0.003,
+            bevel=0.0026,
         )
     )
-    # Apoio de bochecha + reforço inferior + soleira emborrachada
-    body_objs.append(make_box('CheekRiser', (0.048, 0.100, 0.014), (0.0, -0.206, 0.050), m_gunmetal, bevel=0.003))
-    body_objs.append(make_box('StockStrut', (0.026, 0.105, 0.016), (0.0, -0.195, -0.036), m_steel, rot_xyz=(0.24, 0.0, 0.0), bevel=0.002))
-    body_objs.append(make_box('RubberButtpad', (0.050, 0.018, 0.102), (0.0, -0.286, -0.009), m_rubber, bevel=0.0035))
-    # Fita de perigo enrolada atrás da pantera
-    body_objs.append(make_box('StockTape', (0.051, 0.032, 0.052), (0.0, -0.262, 0.012), m_hazard, rot_xyz=(-0.06, 0.04, 0.0), bevel=0.0025))
+    body_objs.append(make_box('CheekRiser', (0.046, 0.104, 0.013), (0.0, -0.212, 0.050), m_rubber, bevel=0.0026))
+    body_objs.append(make_box('StockStrut', (0.024, 0.106, 0.015), (0.0, -0.198, -0.036), m_steel, rot_xyz=(0.24, 0.0, 0.0), bevel=0.0018))
+    body_objs.append(make_box('StockLatch', (0.018, 0.042, 0.012), (0.0, -0.215, -0.048), m_alloy, rot_xyz=(0.24, 0.0, 0.0), bevel=0.0015))
+    body_objs.append(make_box('RubberButtpad', (0.048, 0.018, 0.104), (0.0, -0.292, -0.009), m_rubber, bevel=0.0030))
+    body_objs.append(make_box('StockTape', (0.049, 0.030, 0.052), (0.0, -0.268, 0.012), m_hazard, rot_xyz=(-0.06, 0.04, 0.0), bevel=0.0022))
 
-    # --- 6. TRILHO PICATINNY CONTÍNUO + MIRA HOLOGRÁFICA REALISTA (com Coroa Neon pintada!) ---
-    body_objs.append(make_box('TopRailBase', (0.024, 0.430, 0.007), (0.0, 0.080, 0.057), m_gunmetal, bevel=0.0012))
-    for i in range(21):
-        yy = -0.125 + i * 0.020
-        body_objs.append(make_box(f'PicTooth_{i}', (0.027, 0.010, 0.0055), (0.0, yy, 0.062), m_gunmetal, bevel=0.0008))
+    # --- 6. TRILHO PICATINNY CONTÍNUO + MIRA HOLOGRÁFICA REALISTA COM LENTE TRANSLÚCIDA ---
+    body_objs.append(make_box('TopRailBase', (0.024, 0.436, 0.007), (0.0, 0.082, 0.057), m_gunmetal, bevel=0.0010))
+    for i in range(22):
+        yy = -0.128 + i * 0.0195
+        body_objs.append(make_box(f'PicTooth_{i}', (0.027, 0.0095, 0.0055), (0.0, yy, 0.062), m_gunmetal, bevel=0.0007))
 
-    # Mira holográfica tipo EOTech (capuz chanfrado aberto + lente escura + dial lateral)
-    body_objs.append(make_box('OpticMount', (0.038, 0.088, 0.012), (0.0, -0.104, 0.068), m_alloy, bevel=0.002))
-    body_objs.append(make_box('OpticHoodL', (0.007, 0.068, 0.042), (-0.020, -0.106, 0.092), m_gunmetal, rot_xyz=(0.0, 0.08, 0.0), bevel=0.0018))
-    body_objs.append(make_box('OpticHoodR', (0.007, 0.068, 0.042), (0.020, -0.106, 0.092), m_gunmetal, rot_xyz=(0.0, -0.08, 0.0), bevel=0.0018))
-    body_objs.append(make_box('OpticHoodTop', (0.040, 0.064, 0.007), (0.0, -0.106, 0.114), m_alloy, bevel=0.0018))
-    body_objs.append(make_box('OpticLens', (0.032, 0.003, 0.032), (0.0, -0.104, 0.092), m_glass, bevel=0.0))
-    # Alça de manejo e seletor de tiro na lateral esquerda
-    body_objs.append(make_box('ChargingHandle', (0.028, 0.014, 0.010), (-0.038, 0.072, 0.032), m_steel, bevel=0.0018))
-    body_objs.append(make_box('FireSelector', (0.008, 0.018, 0.007), (-0.032, -0.072, -0.010), m_steel, rot_xyz=(0.35, 0.0, 0.0), bevel=0.0012))
+    # Mira holográfica com capuz chanfrado, torres de ajuste de aço/latão e trava rápida QD
+    body_objs.append(make_box('OpticMount', (0.038, 0.088, 0.012), (0.0, -0.104, 0.068), m_alloy, bevel=0.0018))
+    body_objs.append(make_box('OpticQDLever', (0.007, 0.028, 0.009), (-0.022, -0.104, 0.067), m_steel, bevel=0.0012))
+    body_objs.append(make_box('OpticHoodL', (0.007, 0.068, 0.042), (-0.020, -0.106, 0.092), m_gunmetal, rot_xyz=(0.0, 0.07, 0.0), bevel=0.0016))
+    body_objs.append(make_box('OpticHoodR', (0.007, 0.068, 0.042), (0.020, -0.106, 0.092), m_gunmetal, rot_xyz=(0.0, -0.07, 0.0), bevel=0.0016))
+    body_objs.append(make_box('OpticHoodTop', (0.040, 0.064, 0.007), (0.0, -0.106, 0.114), m_alloy, bevel=0.0016))
+    # Torres de ajuste na lateral direita e topo
+    body_objs.append(make_cyl_axis('OpticDialTop', 0.0065, 0.0065, 0.007, 12, (0.0, -0.095, 0.120), m_brass, axis='Z', bevel=0.0008))
+    body_objs.append(make_cyl_axis('OpticDialSide', 0.0065, 0.0065, 0.007, 12, (0.025, -0.095, 0.090), m_brass, axis='X', bevel=0.0008))
+    # Lente de vidro translúcido separada (material OpticGlass)
+    glass_objs.append(make_box('OpticGlassLens', (0.032, 0.0025, 0.032), (0.0, -0.104, 0.092), m_glass, bevel=0.0))
 
-    # --- 7. BOBINA DE COBRE CINÉTICA ENCAIXADA + CABO TRANÇADO + SUPORTES DO TRILHO NEON ---
-    body_objs.append(make_box('CoilHousing', (0.038, 0.082, 0.014), (0.0, -0.002, 0.064), m_alloy, bevel=0.002))
-    for i in range(5):
-        body_objs.append(make_torus_y(f'CopperCoil_{i}', 0.0155, 0.0046, 18, 8, (0.0, -0.030 + i * 0.0135, 0.075), m_copper))
+    # --- 7. BOBINA DE COBRE POLIDO + NÚCLEO + CONECTORES DE LATÃO + CABO TRANÇADO ---
+    body_objs.append(make_box('CoilCradle', (0.038, 0.088, 0.013), (0.0, -0.002, 0.064), m_alloy, bevel=0.0018))
+    body_objs.append(make_cyl_axis('CoilInnerCore', 0.0095, 0.0095, 0.082, 14, (0.0, -0.002, 0.076), m_gunmetal, axis='Y', bevel=0.001))
+    for i in range(6):
+        body_objs.append(make_torus_y(f'CopperCoil_{i}', 0.0145, 0.0040, 20, 10, (0.0, -0.032 + i * 0.0118, 0.076), m_copper))
+    # Terminais de latão + cabo grosso de borracha entrando na lateral esquerda
+    body_objs.append(make_cyl_axis('CableFittingA', 0.007, 0.007, 0.012, 8, (-0.018, -0.028, 0.075), m_brass, axis='X', bevel=0.0008))
+    body_objs.append(make_cyl_axis('CableFittingB', 0.007, 0.007, 0.012, 8, (-0.032, 0.080, 0.038), m_brass, axis='X', bevel=0.0008))
     body_objs.append(
         make_tube_curve(
             'PowerCable',
             [
-                (-0.016, -0.024, 0.074),
-                (-0.040, -0.010, 0.062),
-                (-0.042, 0.038, 0.036),
-                (-0.032, 0.078, 0.038),
+                (-0.018, -0.028, 0.075),
+                (-0.041, -0.012, 0.064),
+                (-0.043, 0.038, 0.036),
+                (-0.032, 0.080, 0.038),
             ],
             0.0046,
             m_rubber,
         )
     )
-    body_objs.append(make_box('NeonClampRear', (0.026, 0.016, 0.022), (0.0, 0.072, 0.071), m_steel, bevel=0.002))
-    body_objs.append(make_box('NeonClampFront', (0.026, 0.016, 0.022), (0.0, 0.278, 0.069), m_steel, bevel=0.002))
+    body_objs.append(make_box('NeonClampRear', (0.026, 0.016, 0.022), (0.0, 0.072, 0.071), m_steel, bevel=0.0018))
+    body_objs.append(make_box('NeonClampFront', (0.026, 0.016, 0.022), (0.0, 0.280, 0.069), m_steel, bevel=0.0018))
 
     # --- 8. CARREGADOR CURVO COM NERVURAS + EMPUNHADURA ERGONÔMICA + GUARDA-MATO ---
     body_objs.append(
@@ -832,34 +1023,40 @@ def build_rifle_geometry():
             [
                 (0.032, -0.040),
                 (0.090, -0.040),
-                (0.112, -0.150),
-                (0.052, -0.160),
+                (0.112, -0.152),
+                (0.052, -0.162),
             ],
             0.032,
             m_polymer,
-            bevel=0.0028,
+            bevel=0.0024,
         )
     )
-    body_objs.append(make_box('MagTape', (0.037, 0.064, 0.030), (0.0, 0.074, -0.108), m_hazard, rot_xyz=(-0.18, 0.0, 0.0), bevel=0.0025))
-    body_objs.append(make_box('MagFloorplate', (0.038, 0.066, 0.011), (0.0, 0.083, -0.155), m_alloy, rot_xyz=(-0.15, 0.0, 0.0), bevel=0.002))
+    # Nervuras horizontais reais no carregador
+    for i in range(3):
+        rz = -0.070 - i * 0.024
+        ry = 0.066 + i * 0.005
+        body_objs.append(make_box(f'MagRib_{i}', (0.035, 0.056, 0.0055), (0.0, ry, rz), m_polymer, rot_xyz=(-0.18, 0.0, 0.0), bevel=0.0012))
+    body_objs.append(make_box('MagTape', (0.037, 0.064, 0.028), (0.0, 0.078, -0.118), m_hazard, rot_xyz=(-0.18, 0.0, 0.0), bevel=0.0022))
+    body_objs.append(make_box('MagFloorplate', (0.038, 0.066, 0.011), (0.0, 0.084, -0.157), m_alloy, rot_xyz=(-0.15, 0.0, 0.0), bevel=0.0018))
 
-    # Empunhadura tática ergonômica
+    # Empunhadura tática + lombada emborrachada traseira
     body_objs.append(
         extrude_profile_yz(
             'PistolGrip',
             [
                 (-0.064, -0.024),
                 (-0.106, -0.024),
-                (-0.136, -0.140),
-                (-0.094, -0.146),
+                (-0.136, -0.142),
+                (-0.094, -0.148),
                 (-0.072, -0.066),
             ],
             0.036,
             m_polymer,
-            bevel=0.0035,
+            bevel=0.0032,
         )
     )
-    body_objs.append(make_box('GripTape', (0.041, 0.044, 0.036), (0.0, -0.104, -0.088), m_hazard, rot_xyz=(-0.22, 0.0, 0.0), bevel=0.0028))
+    body_objs.append(make_box('GripBackstrap', (0.032, 0.012, 0.095), (0.0, -0.123, -0.084), m_rubber, rot_xyz=(-0.22, 0.0, 0.0), bevel=0.0024))
+    body_objs.append(make_box('GripTape', (0.041, 0.044, 0.034), (0.0, -0.104, -0.088), m_hazard, rot_xyz=(-0.22, 0.0, 0.0), bevel=0.0025))
     body_objs.append(
         make_tube_curve(
             'TriggerGuard',
@@ -869,42 +1066,294 @@ def build_rifle_geometry():
                 (0.0, -0.004, -0.068),
                 (0.0, 0.016, -0.032),
             ],
-            0.0036,
+            0.0035,
             m_alloy,
         )
     )
     body_objs.append(make_box('Trigger', (0.007, 0.008, 0.024), (0.0, -0.036, -0.045), m_steel, rot_xyz=(0.28, 0.0, 0.0), bevel=0.0012))
 
-    # --- 9. PARAFUSOS SEXTAVADOS DE AÇO USINADO ---
-    bolt_locs = [
-        (-0.034, -0.114, 0.036),
-        (-0.034, -0.114, -0.004),
-        (-0.034, 0.096, 0.036),
-        (-0.034, 0.096, -0.004),
-        (-0.031, 0.160, 0.038),
-        (-0.031, 0.275, 0.036),
-        (-0.029, -0.146, 0.036),
-        (-0.029, -0.146, 0.002),
+    # --- 9. PARAFUSOS ALLEN METÁLICOS REAIS COM MIOLO VAZADO ---
+    screw_locs = [
+        (-0.033, -0.114, 0.036),
+        (-0.033, -0.114, -0.004),
+        (-0.033, 0.096, 0.036),
+        (-0.033, 0.096, -0.004),
+        (-0.030, 0.160, 0.038),
+        (-0.030, 0.278, 0.036),
+        (-0.028, -0.146, 0.036),
+        (-0.028, -0.146, 0.002),
     ]
-    for idx, (rx, ry, rz) in enumerate(bolt_locs):
-        bm = bmesh.new()
-        bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=0.0042, radius2=0.0036, depth=0.0045)
-        bmesh.ops.rotate(bm, verts=bm.verts, matrix=Matrix.Rotation(math.radians(90.0), 3, 'Y'))
-        bmesh.ops.translate(bm, verts=bm.verts, vec=Vector((rx, ry, rz)))
-        body_objs.append(make_mesh_obj(f'HexBolt_{idx}', bm, m_steel, bevel=0.0005, bevel_segs=1))
+    for idx, loc in enumerate(screw_locs):
+        body_objs.extend(make_socket_screw_x(f'AllenScrew_{idx}', loc, m_steel, m_bore))
 
     # --- 10. PEÇAS NEON CIANO (material separado NeonCharge, acende com a Carga!) ---
-    neon_objs.append(make_cyl_y('NeonTopTube', 0.0082, 0.0082, 0.242, 12, (0.0, 0.176, 0.077), m_neon, bevel=0.0015))
-    neon_objs.append(make_box('NeonSideStripL', (0.006, 0.160, 0.0075), (-0.031, 0.206, 0.036), m_neon, bevel=0.0015))
-    neon_objs.append(make_box('NeonSideStripR', (0.006, 0.160, 0.0075), (0.031, 0.206, 0.036), m_neon, bevel=0.0015))
-    neon_objs.append(make_box('NeonSightBar', (0.020, 0.006, 0.0055), (0.0, -0.142, 0.074), m_neon, bevel=0.001))
-    neon_objs.append(make_box('NeonReticleDot', (0.004, 0.004, 0.004), (0.0, -0.104, 0.092), m_neon, bevel=0.0008))
+    neon_objs.append(make_cyl_axis('NeonTopTube', 0.0080, 0.0080, 0.244, 14, (0.0, 0.176, 0.077), m_neon, axis='Y', bevel=0.0014))
+    neon_objs.append(make_box('NeonSideStripL', (0.006, 0.162, 0.007), (-0.0305, 0.208, 0.036), m_neon, bevel=0.0014))
+    neon_objs.append(make_box('NeonSideStripR', (0.006, 0.162, 0.007), (0.0305, 0.208, 0.036), m_neon, bevel=0.0014))
+    neon_objs.append(make_box('NeonSightBar', (0.020, 0.006, 0.0055), (0.0, -0.142, 0.074), m_neon, bevel=0.0010))
+    neon_objs.append(make_box('NeonReticleDot', (0.0036, 0.0036, 0.0036), (0.0, -0.104, 0.092), m_neon, bevel=0.0006))
 
-    return body_objs, neon_objs
+    return body_objs, glass_objs, neon_objs
 
 
 # ============================================================================
-# JUNÇÃO, SMART UV E BAKE PBR COMPLETO (BaseColor + MetallicRoughness ORM)
+# MÃOS E ANTEBRAÇOS EM PRIMEIRA PESSOA (luvas táticas punk sem dedos + manga)
+# ============================================================================
+def make_limb_segment(name, p0, p1, r0, r1, segs, mat, squash_x=1.0, squash_z=1.0):
+    """Segmento anatômico suave (dedo, palma ou antebraço) entre dois pontos 3D com extremidades arredondadas."""
+    v0 = Vector(p0)
+    v1 = Vector(p1)
+    dv = v1 - v0
+    length = dv.length
+    if length < 1e-5:
+        length = 1e-5
+    bm = bmesh.new()
+    # Perfil tipo cápsula suave para parecer dedo/braço orgânico e não cilindro cortado
+    rings_spec = [
+        (0.0, r0 * 0.35),
+        (0.08, r0 * 0.88),
+        (0.22, r0),
+        (0.78, r1),
+        (0.92, r1 * 0.88),
+        (1.0, r1 * 0.35),
+    ]
+    rings = []
+    for (t, r) in rings_spec:
+        y = t * length
+        ring = []
+        for i in range(segs):
+            a = 2.0 * math.pi * i / segs
+            ring.append(bm.verts.new((math.cos(a) * r * squash_x, y, math.sin(a) * r * squash_z)))
+        rings.append(ring)
+    for k in range(len(rings) - 1):
+        ra, rb = rings[k], rings[k + 1]
+        for i in range(segs):
+            ni = (i + 1) % segs
+            bm.faces.new((ra[i], ra[ni], rb[ni], rb[i]))
+    bm.faces.new(list(reversed(rings[0])))
+    bm.faces.new(rings[-1])
+
+    quat = Vector((0, 1, 0)).rotation_difference(dv.normalized())
+    rot_m = quat.to_matrix()
+    bmesh.ops.rotate(bm, verts=bm.verts, matrix=rot_m)
+    bmesh.ops.translate(bm, verts=bm.verts, vec=v0)
+    return make_mesh_obj(name, bm, mat, bevel=0.0)
+
+
+def add_articulated_finger(objs, prefix, joints, radii, m_glove, m_skin, segs=10):
+    """Dedo articulado em 3 falanges: base coberta pela luva sem dedos + ponta de pele exposta."""
+    for i in range(len(joints) - 1):
+        mat = m_glove if i == 0 else m_skin
+        objs.append(make_limb_segment(f'{prefix}_seg{i}', joints[i], joints[i + 1], radii[i], radii[i + 1], segs, mat))
+
+
+def make_jacket_sleeve(name, p0, p1, r0, r1, segs, mat, wrinkles=4):
+    """Manga de jaqueta/moletom realista com dobras naturais de tecido perto do punho."""
+    v0 = Vector(p0)
+    v1 = Vector(p1)
+    dv = v1 - v0
+    length = max(1e-5, dv.length)
+    bm = bmesh.new()
+    steps = 14
+    rings = []
+    for k in range(steps + 1):
+        t = k / float(steps)
+        base_r = r0 * (1.0 - t) + r1 * t
+        # Dobras sutis de tecido concentradas perto do punho (t de 0.55 a 0.95)
+        fold = 0.0
+        if 0.45 < t < 0.96:
+            env = math.sin((t - 0.45) / 0.51 * math.pi)
+            fold = math.sin(t * wrinkles * math.pi * 2.0) * 0.0028 * env
+        ring = []
+        for i in range(segs):
+            a = 2.0 * math.pi * i / segs
+            # Leve achatamento anatômico + dobra assimétrica
+            asym = 1.0 + 0.05 * math.cos(a * 2.0 + t * 5.0)
+            rx = (base_r + fold) * asym * 1.04
+            rz = (base_r + fold) * (2.0 - asym) * 0.94
+            ring.append(bm.verts.new((math.cos(a) * rx, t * length, math.sin(a) * rz)))
+        rings.append(ring)
+    for k in range(steps):
+        ra, rb = rings[k], rings[k + 1]
+        for i in range(segs):
+            ni = (i + 1) % segs
+            bm.faces.new((ra[i], ra[ni], rb[ni], rb[i]))
+    bm.faces.new(list(reversed(rings[0])))
+    bm.faces.new(rings[-1])
+
+    quat = Vector((0, 1, 0)).rotation_difference(dv.normalized())
+    bmesh.ops.rotate(bm, verts=bm.verts, matrix=quat.to_matrix())
+    bmesh.ops.translate(bm, verts=bm.verts, vec=v0)
+    return make_mesh_obj(name, bm, mat, bevel=0.0)
+
+
+def build_fps_hands():
+    """Constrói mão direita no cabo/gatilho + mão esquerda no guarda-mão, com luvas punk sem dedos e mangas."""
+    m_sleeve = build_modern_pbr_material(
+        'PunkJacketSleeve',
+        base_color=(0.026, 0.028, 0.036, 1.0),
+        edge_wear_color=(0.12, 0.13, 0.17, 1.0),
+        metallic=0.02,
+        roughness=0.88,
+        edge_wear_strength=0.18,
+        bump_kind='polymer_stipple',
+        bump_strength=0.52,
+        receive_decals=False,
+    )
+    m_cuff = build_modern_pbr_material(
+        'SleeveCuffAccent',
+        base_color=(0.015, 0.015, 0.020, 1.0),
+        edge_wear_color=(0.08, 0.09, 0.12, 1.0),
+        metallic=0.04,
+        roughness=0.82,
+        edge_wear_strength=0.15,
+        bump_kind='rubber_rib',
+        bump_strength=0.58,
+    )
+    m_glove = build_modern_pbr_material(
+        'TacticalGloveLeather',
+        base_color=(0.022, 0.021, 0.026, 1.0),
+        edge_wear_color=(0.16, 0.15, 0.19, 1.0),
+        metallic=0.06,
+        roughness=0.62,
+        edge_wear_strength=0.35,
+        bump_kind='polymer_stipple',
+        bump_strength=0.45,
+    )
+    m_knuckle = build_modern_pbr_material(
+        'CarbonKnuckleGuard',
+        base_color=(0.045, 0.048, 0.060, 1.0),
+        edge_wear_color=(0.35, 0.38, 0.44, 1.0),
+        metallic=0.72,
+        roughness=0.34,
+        edge_wear_strength=0.55,
+        bump_kind='brushed_metal',
+        bump_strength=0.28,
+    )
+    m_strap = build_modern_pbr_material(
+        'PunkWristStrap',
+        base_color=(0.5, 0.5, 0.5, 1.0),
+        edge_wear_color=(0.75, 0.65, 0.45, 1.0),
+        metallic=0.04,
+        roughness=0.54,
+        edge_wear_strength=0.15,
+        bump_strength=0.45,
+        tape_mode='hazard',
+    )
+    m_skin = build_modern_pbr_material(
+        'HandSkin',
+        base_color=(0.48, 0.28, 0.18, 1.0),
+        edge_wear_color=(0.62, 0.39, 0.27, 1.0),
+        metallic=0.0,
+        roughness=0.66,
+        edge_wear_strength=0.08,
+        bump_kind='polymer_stipple',
+        bump_strength=0.16,
+    )
+    m_stud = build_modern_pbr_material(
+        'PunkGloveStud',
+        base_color=(0.42, 0.45, 0.52, 1.0),
+        edge_wear_color=(0.86, 0.88, 0.94, 1.0),
+        metallic=0.95,
+        roughness=0.22,
+        edge_wear_strength=0.40,
+        bump_kind='brushed_metal',
+        bump_strength=0.15,
+    )
+
+    objs = []
+
+    # ========================================================================
+    # MÃO DIREITA (no cabo da pistola e dedo no gatilho)
+    # ========================================================================
+    # Antebraço direito + manga de jaqueta com dobras naturais e punho ajustado
+    objs.append(make_jacket_sleeve('R_ForearmSleeve', (0.20, -0.44, -0.24), (0.056, -0.175, -0.095), 0.050, 0.036, 16, m_sleeve, wrinkles=3))
+    objs.append(make_limb_segment('R_SleeveCuff', (0.066, -0.192, -0.102), (0.046, -0.158, -0.086), 0.038, 0.035, 16, m_cuff))
+    objs.append(make_limb_segment('R_WristBase', (0.048, -0.160, -0.088), (0.030, -0.125, -0.072), 0.032, 0.030, 14, m_glove))
+    # Faixa punk / velcro no pulso direito
+    objs.append(make_limb_segment('R_WristStrap', (0.046, -0.154, -0.085), (0.036, -0.136, -0.077), 0.0345, 0.0335, 14, m_strap))
+
+    # Palma / dorso da mão direita abraçando o lado direito do cabo
+    objs.append(make_limb_segment('R_Palm', (0.032, -0.128, -0.074), (0.025, -0.078, -0.078), 0.032, 0.030, 14, m_glove, squash_x=0.68, squash_z=1.18))
+    # Protetor de juntas em carbono no dorso da mão direita + rebites punk
+    objs.append(make_box('R_KnuckleGuard', (0.012, 0.030, 0.052), (0.038, -0.088, -0.078), m_knuckle, rot_xyz=(0.20, 0.0, 0.0), bevel=0.003))
+    for kz in (-0.062, -0.078, -0.094):
+        objs.append(make_cyl_axis(f'R_Stud_{kz}', 0.0035, 0.0022, 0.004, 6, (0.044, -0.088, kz), m_stud, axis='X', bevel=0.0004))
+
+    # Dedo indicador direito estendido até o gatilho!
+    add_articulated_finger(
+        objs, 'R_Index',
+        [(0.028, -0.080, -0.052), (0.024, -0.054, -0.046), (0.014, -0.038, -0.045), (0.002, -0.036, -0.045)],
+        [0.0095, 0.0085, 0.0076, 0.0066], m_glove, m_skin
+    )
+    # Dedos médio, anelar e mínimo curvados na frente do cabo
+    add_articulated_finger(
+        objs, 'R_Middle',
+        [(0.026, -0.082, -0.070), (0.020, -0.064, -0.073), (-0.002, -0.064, -0.076), (-0.020, -0.074, -0.078)],
+        [0.0096, 0.0088, 0.0080, 0.0070], m_glove, m_skin
+    )
+    add_articulated_finger(
+        objs, 'R_Ring',
+        [(0.026, -0.088, -0.088), (0.020, -0.070, -0.091), (-0.002, -0.070, -0.094), (-0.020, -0.080, -0.096)],
+        [0.0092, 0.0084, 0.0076, 0.0066], m_glove, m_skin
+    )
+    add_articulated_finger(
+        objs, 'R_Pinky',
+        [(0.025, -0.094, -0.105), (0.019, -0.078, -0.108), (0.000, -0.078, -0.111), (-0.017, -0.087, -0.113)],
+        [0.0084, 0.0076, 0.0068, 0.0060], m_glove, m_skin
+    )
+    # Polegar direito abraçando o lado esquerdo do cabo perto do seletor de tiro
+    add_articulated_finger(
+        objs, 'R_Thumb',
+        [(0.014, -0.116, -0.056), (-0.018, -0.106, -0.048), (-0.030, -0.084, -0.038), (-0.031, -0.068, -0.030)],
+        [0.0115, 0.0102, 0.0090, 0.0078], m_glove, m_skin
+    )
+
+    # ========================================================================
+    # MÃO ESQUERDA (apoio tático no guarda-mão / batente frontal, sem tapar os grafites!)
+    # ========================================================================
+    # Antebraço esquerdo + manga de jaqueta com dobras naturais, faixa tática e punho ajustado
+    objs.append(make_jacket_sleeve('L_ForearmSleeve', (-0.28, -0.22, -0.27), (-0.068, 0.145, -0.076), 0.050, 0.036, 16, m_sleeve, wrinkles=4))
+    objs.append(make_limb_segment('L_SleeveArmBand', (-0.178, -0.044, -0.178), (-0.154, -0.002, -0.156), 0.045, 0.044, 16, m_cuff))
+    objs.append(make_limb_segment('L_SleeveCuff', (-0.082, 0.120, -0.089), (-0.056, 0.162, -0.065), 0.038, 0.035, 16, m_cuff))
+    objs.append(make_limb_segment('L_WristBase', (-0.058, 0.160, -0.066), (-0.034, 0.194, -0.042), 0.032, 0.029, 14, m_glove))
+    # Faixa punk / munhequeira com fita de perigo no pulso esquerdo
+    objs.append(make_limb_segment('L_WristStrap', (-0.054, 0.166, -0.062), (-0.042, 0.184, -0.050), 0.0345, 0.0330, 14, m_strap))
+
+    # Palma esquerda apoiando por baixo e lateral esquerda do guarda-mão (atrás do handstop)
+    objs.append(make_limb_segment('L_Palm', (-0.032, 0.192, -0.042), (-0.010, 0.228, -0.032), 0.032, 0.031, 14, m_glove, squash_x=1.18, squash_z=0.68))
+    # Protetor de juntas em carbono no dorso/lateral esquerda da mão esquerda + rebites
+    objs.append(make_box('L_KnuckleGuard', (0.012, 0.050, 0.022), (-0.038, 0.214, -0.032), m_knuckle, rot_xyz=(0.0, 0.35, 0.15), bevel=0.003))
+    for ky in (0.198, 0.214, 0.230):
+        objs.append(make_cyl_axis(f'L_Stud_{ky}', 0.0035, 0.0022, 0.004, 6, (-0.044, ky, -0.032), m_stud, axis='X', bevel=0.0004))
+
+    # Polegar esquerdo apoiado ao longo da lateral baixa do guarda-mão (pegada tática sem tapar o ZERO 99!)
+    add_articulated_finger(
+        objs, 'L_Thumb',
+        [(-0.032, 0.198, -0.022), (-0.036, 0.224, -0.008), (-0.035, 0.250, 0.000), (-0.033, 0.268, 0.003)],
+        [0.0115, 0.0102, 0.0090, 0.0078], m_glove, m_skin
+    )
+    # 4 dedos esquerdos abraçando por baixo e subindo pelo lado direito (+X) do guarda-mão
+    finger_ys = [0.242, 0.224, 0.206, 0.189]
+    finger_names = ['L_Index', 'L_Middle', 'L_Ring', 'L_Pinky']
+    finger_rads = [
+        [0.0095, 0.0086, 0.0078, 0.0068],
+        [0.0098, 0.0090, 0.0080, 0.0070],
+        [0.0092, 0.0084, 0.0076, 0.0066],
+        [0.0084, 0.0076, 0.0068, 0.0060],
+    ]
+    for fname, fy, frad in zip(finger_names, finger_ys, finger_rads):
+        add_articulated_finger(
+            objs, fname,
+            [(-0.006, fy, -0.036), (0.022, fy, -0.032), (0.035, fy, -0.014), (0.033, fy, 0.008)],
+            frad, m_glove, m_skin
+        )
+
+    return objs
+
+
+# ============================================================================
+# JUNÇÃO, SMART UV E BAKE PBR COMPLETO (BaseColor 2K + Normal 1K + ORM 1K)
 # ============================================================================
 def join_objects(objs, name):
     bpy.ops.object.select_all(action='DESELECT')
@@ -917,8 +1366,36 @@ def join_objects(objs, name):
     return joined
 
 
+def configure_cycles_bake(samples=16, margin=6):
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    scene.cycles.device = 'CPU'
+    scene.cycles.samples = samples
+    scene.cycles.use_adaptive_sampling = False
+    scene.cycles.use_denoising = False
+    scene.render.bake.margin = margin
+    scene.render.bake.margin_type = 'EXTEND'
+    scene.view_settings.view_transform = 'Standard'
+
+
+def attach_bake_target(obj, img):
+    nodes = []
+    for slot in obj.material_slots:
+        nt = slot.material.node_tree
+        tex = nt.nodes.new('ShaderNodeTexImage')
+        tex.image = img
+        tex.select = True
+        nt.nodes.active = tex
+        nodes.append((nt, tex))
+    return nodes
+
+
+def detach_bake_target(nodes):
+    for (nt, tex) in nodes:
+        nt.nodes.remove(tex)
+
+
 def bake_socket_to_image(obj, img, socket_name, color_space='sRGB', samples=16):
-    """Conecta o socket escolhido do Principled BSDF a um Emission temporário e assa no Cycles."""
     saved = []
     for slot in obj.material_slots:
         mat = slot.material
@@ -929,84 +1406,88 @@ def bake_socket_to_image(obj, img, socket_name, color_space='sRGB', samples=16):
 
         inp = bsdf.inputs[socket_name]
         if inp.is_linked:
-            src_sock = inp.links[0].from_socket
-            nt.links.new(src_sock, emit.inputs['Color'])
+            nt.links.new(inp.links[0].from_socket, emit.inputs['Color'])
         else:
             v = inp.default_value
-            if isinstance(v, (float, int)):
-                emit.inputs['Color'].default_value = (v, v, v, 1.0)
-            else:
-                emit.inputs['Color'].default_value = tuple(v)
+            emit.inputs['Color'].default_value = (v, v, v, 1.0) if isinstance(v, (float, int)) else tuple(v)
 
         nt.links.new(emit.outputs['Emission'], out.inputs['Surface'])
+        tex = nt.nodes.new('ShaderNodeTexImage')
+        tex.image = img
+        tex.select = True
+        nt.nodes.active = tex
+        saved.append((nt, out, bsdf, emit, tex))
 
-        tex_node = nt.nodes.new('ShaderNodeTexImage')
-        tex_node.image = img
-        tex_node.select = True
-        nt.nodes.active = tex_node
-        saved.append((nt, out, bsdf, emit, tex_node))
-
-    scene = bpy.context.scene
-    scene.render.engine = 'CYCLES'
-    scene.cycles.device = 'CPU'
-    scene.cycles.samples = samples
-    scene.cycles.use_adaptive_sampling = False
-    scene.cycles.use_denoising = False
-    scene.render.bake.margin = 6
-    scene.render.bake.margin_type = 'EXTEND'
-    scene.view_settings.view_transform = 'Standard'
-
+    configure_cycles_bake(samples=samples)
     img.colorspace_settings.name = color_space
     bpy.ops.object.bake(type='EMIT')
 
-    # Restaura os nós originais
-    for (nt, out, bsdf, emit, tex_node) in saved:
+    for (nt, out, bsdf, emit, tex) in saved:
         nt.links.new(bsdf.outputs['BSDF'], out.inputs['Surface'])
         nt.nodes.remove(emit)
-        nt.nodes.remove(tex_node)
+        nt.nodes.remove(tex)
 
 
-def bake_pbr_atlases(body_obj, tex_size=1024):
+def bake_pbr_package(target_obj, prefix, col_size=2048, map_size=1024, ao_samples=20):
     bpy.ops.object.select_all(action='DESELECT')
-    body_obj.select_set(True)
-    bpy.context.view_layer.objects.active = body_obj
+    target_obj.select_set(True)
+    bpy.context.view_layer.objects.active = target_obj
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(52.0), island_margin=0.007, area_weight=0.6)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(52.0), island_margin=0.006, area_weight=0.65)
     bpy.ops.object.mode_set(mode='OBJECT')
 
-    # 1. BaseColor (sRGB, 1024x1024)
-    img_col = bpy.data.images.new('RifleBaseColor', width=tex_size, height=tex_size, alpha=False)
-    print('Assando BaseColor 1024x1024 (metal/polímero + grafites e adesivos do Artista)...')
-    bake_socket_to_image(body_obj, img_col, 'Base Color', color_space='sRGB', samples=20)
+    img_col = bpy.data.images.new(f'{prefix}BaseColor', width=col_size, height=col_size, alpha=False)
+    print(f'Assando {prefix} BaseColor {col_size}x{col_size}...')
+    bake_socket_to_image(target_obj, img_col, 'Base Color', color_space='sRGB', samples=14)
     img_col.pack()
 
-    # 2. Roughness + Metallic combinados em 1 mapa ORM (512x512, bem leve!)
-    orm_size = 512
-    img_r = bpy.data.images.new('TmpRough', width=orm_size, height=orm_size, alpha=False)
-    img_m = bpy.data.images.new('TmpMetal', width=orm_size, height=orm_size, alpha=False)
-    print('Assando mapas PBR de Roughness e Metallic (512x512)...')
-    bake_socket_to_image(body_obj, img_r, 'Roughness', color_space='Non-Color', samples=10)
-    bake_socket_to_image(body_obj, img_m, 'Metallic', color_space='Non-Color', samples=10)
+    img_nrm = bpy.data.images.new(f'{prefix}Normal', width=map_size, height=map_size, alpha=False)
+    img_nrm.colorspace_settings.name = 'Non-Color'
+    print(f'Assando {prefix} Normal Map (Tangent) {map_size}x{map_size}...')
+    configure_cycles_bake(samples=14)
+    bpy.context.scene.render.bake.normal_space = 'TANGENT'
+    nrm_targets = attach_bake_target(target_obj, img_nrm)
+    bpy.ops.object.bake(type='NORMAL')
+    detach_bake_target(nrm_targets)
+    img_nrm.pack()
 
-    # Junta em uma única imagem glTF MetallicRoughness (R=1, G=Roughness, B=Metallic)
-    pr = np.empty(orm_size * orm_size * 4, dtype=np.float32)
-    pm = np.empty(orm_size * orm_size * 4, dtype=np.float32)
+    img_ao = bpy.data.images.new(f'{prefix}TmpAO', width=map_size, height=map_size, alpha=False)
+    img_ao.colorspace_settings.name = 'Non-Color'
+    print(f'Assando {prefix} Ambient Occlusion {map_size}x{map_size}...')
+    configure_cycles_bake(samples=ao_samples)
+    ao_targets = attach_bake_target(target_obj, img_ao)
+    bpy.ops.object.bake(type='AO')
+    detach_bake_target(ao_targets)
+
+    img_r = bpy.data.images.new(f'{prefix}TmpRough', width=map_size, height=map_size, alpha=False)
+    img_m = bpy.data.images.new(f'{prefix}TmpMetal', width=map_size, height=map_size, alpha=False)
+    print(f'Assando {prefix} Roughness e Metallic {map_size}x{map_size}...')
+    bake_socket_to_image(target_obj, img_r, 'Roughness', color_space='Non-Color', samples=10)
+    bake_socket_to_image(target_obj, img_m, 'Metallic', color_space='Non-Color', samples=10)
+
+    pao = np.empty(map_size * map_size * 4, dtype=np.float32)
+    pr = np.empty(map_size * map_size * 4, dtype=np.float32)
+    pm = np.empty(map_size * map_size * 4, dtype=np.float32)
+    img_ao.pixels.foreach_get(pao)
     img_r.pixels.foreach_get(pr)
     img_m.pixels.foreach_get(pm)
-    ar = pr.reshape((orm_size, orm_size, 4))
-    am = pm.reshape((orm_size, orm_size, 4))
-    orm = np.ones((orm_size, orm_size, 4), dtype=np.float32)
-    orm[:, :, 1] = np.clip(ar[:, :, 0], 0.06, 0.96)  # G = Roughness
-    orm[:, :, 2] = np.clip(am[:, :, 0], 0.0, 1.0)    # B = Metallic
 
-    img_orm = bpy.data.images.new('RifleORM', width=orm_size, height=orm_size, alpha=False)
+    aao = pao.reshape((map_size, map_size, 4))
+    ar = pr.reshape((map_size, map_size, 4))
+    am = pm.reshape((map_size, map_size, 4))
+
+    orm = np.ones((map_size, map_size, 4), dtype=np.float32)
+    orm[:, :, 0] = np.clip(aao[:, :, 0], 0.15, 1.0)
+    orm[:, :, 1] = np.clip(ar[:, :, 0], 0.08, 0.96)
+    orm[:, :, 2] = np.clip(am[:, :, 0], 0.0, 1.0)
+
+    img_orm = bpy.data.images.new(f'{prefix}ORM', width=map_size, height=map_size, alpha=False)
     img_orm.colorspace_settings.name = 'Non-Color'
     img_orm.pixels.foreach_set(orm.ravel())
     img_orm.pack()
 
-    # Monta o material PBR final limpo para exportação glTF 2.0
-    final_mat = bpy.data.materials.new('RiflePBRGraffiti')
+    final_mat = bpy.data.materials.new(f'{prefix}ModernPBR')
     final_mat.use_nodes = True
     nt = final_mat.node_tree
     bsdf = nt.nodes.get('Principled BSDF')
@@ -1022,8 +1503,23 @@ def bake_pbr_atlases(body_obj, tex_size=1024):
     nt.links.new(sep_orm.outputs['Green'], bsdf.inputs['Roughness'])
     nt.links.new(sep_orm.outputs['Blue'], bsdf.inputs['Metallic'])
 
-    body_obj.data.materials.clear()
-    body_obj.data.materials.append(final_mat)
+    gltf_group = bpy.data.node_groups.get('glTF Settings')
+    if gltf_group is None:
+        gltf_group = bpy.data.node_groups.new('glTF Settings', 'ShaderNodeTree')
+        gltf_group.interface.new_socket(name='Occlusion', in_out='INPUT', socket_type='NodeSocketFloat')
+    gltf_node = nt.nodes.new('ShaderNodeGroup')
+    gltf_node.node_tree = gltf_group
+    nt.links.new(sep_orm.outputs['Red'], gltf_node.inputs['Occlusion'])
+
+    tex_n = nt.nodes.new('ShaderNodeTexImage')
+    tex_n.image = img_nrm
+    nrm_node = nt.nodes.new('ShaderNodeNormalMap')
+    nrm_node.inputs['Strength'].default_value = 0.85
+    nt.links.new(tex_n.outputs['Color'], nrm_node.inputs['Color'])
+    nt.links.new(nrm_node.outputs['Normal'], bsdf.inputs['Normal'])
+
+    target_obj.data.materials.clear()
+    target_obj.data.materials.append(final_mat)
 
 
 def export_glb(objs, out_path):
@@ -1038,24 +1534,31 @@ def export_glb(objs, out_path):
         export_yup=True,
         export_apply=True,
         export_image_format='WEBP',
-        export_image_quality=65,
+        export_image_quality=62,
         export_materials='EXPORT',
     )
 
 
 def main():
     clear_scene()
-    body_objs, neon_objs = build_rifle_geometry()
+    body_objs, glass_objs, neon_objs = build_rifle_geometry()
+    hand_objs = build_fps_hands()
+
     body_mesh = join_objects(body_objs, 'RifleBody')
+    hands_mesh = join_objects(hand_objs, 'RifleHands')
+    glass_mesh = join_objects(glass_objs, 'RifleGlass')
     neon_mesh = join_objects(neon_objs, 'RifleNeon')
 
-    tri_count = sum(len(p.vertices) - 2 for o in (body_mesh, neon_mesh) for p in o.data.polygons)
-    print(f'Rifle modelado: {tri_count} triângulos')
+    tri_count = sum(len(p.vertices) - 2 for o in (body_mesh, hands_mesh, glass_mesh, neon_mesh) for p in o.data.polygons)
+    print(f'Rifle v5 + Mãos modelado: {tri_count} triângulos')
 
-    bake_pbr_atlases(body_mesh, tex_size=1024)
-    export_glb([body_mesh, neon_mesh], OUT_GLB)
+    # Rifle: BaseColor 1280x1280 + Normal/ORM 768x768; Mãos: 512x512 + 512x512 (total abaixo de 1 MB!)
+    bake_pbr_package(body_mesh, 'Rifle', col_size=1280, map_size=768, ao_samples=20)
+    bake_pbr_package(hands_mesh, 'Hands', col_size=512, map_size=512, ao_samples=16)
+
+    export_glb([body_mesh, hands_mesh, glass_mesh, neon_mesh], OUT_GLB)
     size_kb = os.path.getsize(OUT_GLB) / 1024.0
-    print(f'GLB PBR exportado em {OUT_GLB} ({size_kb:.1f} KB)')
+    print(f'GLB PBR v5 (Rifle + Mãos) exportado em {OUT_GLB} ({size_kb:.1f} KB)')
 
 
 if __name__ == '__main__':
