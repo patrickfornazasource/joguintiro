@@ -22,6 +22,7 @@ import { addUvChargeBonus } from '../shared/combat/charge.js';
 import { createUvPaintLayer } from './world/uvPaint.js';
 import { iniciarEfeitosVisuais } from './world/visualFx.js';
 import { createMapMeshes } from './world/mapRenderer.js';
+import { applySubsoloLighting } from './world/subsoloLighting.js';
 import { createLocalPlayer, resolveSensitivity, resolveFov } from './player/localPlayer.js';
 import { createStartScreen } from './ui/startScreen.js';
 import { createHud } from './ui/hud.js';
@@ -83,11 +84,8 @@ const cube = new THREE.Mesh(
 cube.position.set(0, 3, 0);
 scene.add(cube);
 
-// Luzes
-scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1));
-const sun = new THREE.DirectionalLight(0xffffff, 1.5);
-sun.position.set(5, 10, 7);
-scene.add(sun);
+// Luzes de subsolo, zonas de cor LED e claridade base (F5-05 / Etapa C)
+applySubsoloLighting(scene, map, renderer);
 
 function onResize() {
   camera.aspect = window.innerWidth / window.innerHeight;
