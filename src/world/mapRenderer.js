@@ -1,14 +1,12 @@
-// Desenha um mapa (shared/maps) com materiais de subsolo (F5-04: tijolo, concreto e metal escuro
-// com pichação procedural à mão da F5-02), frases pintadas nos degraus (F5-03) e marcação
-// fluorescente consistente nas superfícies de movimento (ESTETICA.md). Só visual: não muda física.
+// Desenha um mapa (shared/maps) com materiais de subsolo e texturas ÚNICAS por parede/trecho
+// (ETAPA A: zero repetição de azulejo nas paredes, 6 camadas, 48 peças à mão, orçamento < 80 MB),
+// frases pintadas nos degraus (F5-03) e marcação fluorescente consistente nas superfícies de movimento.
+// Só visual: não altera colisão nem shared/maps.
 import * as THREE from 'three';
 import { BOX_TYPES as T, railSegment } from '../../shared/maps/format.js';
-import { createSubsoloMaterials } from './subsoloMaterials.js';
+import { createSubsoloMaterials, planWallResolutions } from './subsoloMaterials.js';
 
-/**
- * Contorno dos blocos de Tinta UV apagados com ?ver-uv=1 (F4-07): luz ambiente UV da
- * docs/ESTETICA.md, fraco, só para quem monta o mapa.
- */
+/** Contorno dos blocos de Tinta UV apagados com ?ver-uv=1 (F4-07). */
 const UV_OUTLINE = { color: 0x5b1cff, opacity: 0.45 };
 
 /** Espessura da barra do corrimão inclinado (m). */
@@ -17,25 +15,26 @@ const RAIL_BAR = 0.12;
 /** Altura da faixa fluorescente de corrida na parede (m). */
 const STRIPE_HEIGHT = 0.15;
 
-/** Tamanho de repetição de textura em metros (evita esticar tijolo/pichação em paredes grandes). */
-const WALL_TILE_M = 4.6;
+/** Largura máxima (m) de um único painel contínuo de parede antes de virar seções únicas vizinhas. */
+const MAX_SECTION_W = 20;
+
+/** Repetição de laje de concreto apenas no chão/topos limpos (sem pichação repetida). */
 const FLOOR_TILE_M = 4.0;
 
-/**
- * Cria uma BoxGeometry com UVs proporcionais às medidas reais em metros, para tijolos e pichações
- * manterem a mesma escala tanto numa parede de 60 m quanto num bloco de 2 m.
- */
-function createWorldBoxGeometry(sx, sy, sz, tileU = WALL_TILE_M, tileV = WALL_TILE_M) {
+/** Deslocamento visual minúsculo (m) para o painel da face ficar limpo sobre a caixa base sem z-fighting. */
+const PANEL_EPS = 0.014;
+
+/** Cria uma BoxGeometry com UVs de concreto limpo no topo e chão. */
+function createFloorBoxGeometry(sx, sy, sz) {
   const geom = new THREE.BoxGeometry(sx, sy, sz);
   const uv = geom.attributes.uv;
-  // Ordem das 6 faces do BoxGeometry no Three.js: +x, -x, +y, -y, +z, -z (4 vértices por face)
   const faceDims = [
-    [sz / tileU, sy / tileV], // +x
-    [sz / tileU, sy / tileV], // -x
-    [sx / FLOOR_TILE_M, sz / FLOOR_TILE_M], // +y (topo)
-    [sx / FLOOR_TILE_M, sz / FLOOR_TILE_M], // -y (base)
-    [sx / tileU, sy / tileV], // +z
-    [sx / tileU, sy / tileV], // -z
+    [sz / FLOOR_TILE_M, sy / FLOOR_TILE_M],
+    [sz / FLOOR_TILE_M, sy / FLOOR_TILE_M],
+    [sx / FLOOR_TILE_M, sz / FLOOR_TILE_M],
+    [sx / FLOOR_TILE_M, sz / FLOOR_TILE_M],
+    [sx / FLOOR_TILE_M, sy / FLOOR_TILE_M],
+    [sx / FLOOR_TILE_M, sy / FLOOR_TILE_M],
   ];
   for (let face = 0; face < 6; face++) {
     const [su, sv] = faceDims[face];
@@ -48,10 +47,7 @@ function createWorldBoxGeometry(sx, sy, sz, tileU = WALL_TILE_M, tileV = WALL_TI
   return geom;
 }
 
-/**
- * Detecta automaticamente os degraus de escadas sólidas no mapa (sem mexer em shared/maps)
- * para aplicar as frases pintadas à mão nos espelhos dos degraus (F5-03).
- */
+/** Detecta automaticamente escadas sólidas no mapa para aplicar frases nos degraus (F5-03). */
 function detectStairRisers(boxes) {
   const eps = 0.03;
   const approx = (a, b) => Math.abs(a - b) <= eps;
@@ -70,9 +66,8 @@ function detectStairRisers(boxes) {
   }
 
   const risers = [];
-  const used = new Set();
+  const stairBoxIndices = new Set();
 
-  // Agrupa degraus consecutivos em Z (mesmo min.x e max.x) e em X (mesmo min.z e max.z)
   for (const axis of ['z', 'x']) {
     const groups = new Map();
     for (const c of candidates) {
@@ -87,10 +82,8 @@ function detectStairRisers(boxes) {
 
     for (const list of groups.values()) {
       if (list.length < 3) continue;
-      // Ordena pela coordenada ao longo da escada
       list.sort((a, b) => (axis === 'z' ? a.b.min.z - b.b.min.z : a.b.min.x - b.b.min.x));
 
-      // Quebra em sequências contíguas de degraus que sobem ou descem regularmente
       let run = [list[0]];
       const flushRun = (seq) => {
         if (seq.length < 3) return;
@@ -98,15 +91,14 @@ function detectStairRisers(boxes) {
         const ordered = risingPositive ? seq : [...seq].reverse();
         for (let idx = 0; idx < ordered.length; idx++) {
           const cur = ordered[idx];
-          if (used.has(cur.i)) continue;
+          if (stairBoxIndices.has(cur.i)) continue;
           const prevH = idx > 0 ? ordered[idx - 1].sy : 0;
           const rise = cur.sy - prevH;
           if (rise < 0.14 || rise > 0.6) continue;
-          used.add(cur.i);
+          stairBoxIndices.add(cur.i);
           const cx = (cur.b.min.x + cur.b.max.x) / 2;
           const cz = (cur.b.min.z + cur.b.max.z) / 2;
           const cy = cur.b.max.y - rise * 0.5;
-          // Se sobe em +z, o espelho olha para -z (rotY = Math.PI). Se sobe em -z, olha para +z (rotY = 0).
           let x = cx;
           let z = cz;
           let rotY = 0;
@@ -149,14 +141,12 @@ function detectStairRisers(boxes) {
     }
   }
 
-  return risers;
+  return { risers, stairBoxIndices };
 }
 
-/** Cria um plano de espelho de degrau mapeado para uma faixa específica do atlas de frases. */
 function createRiserGeometry(width, height, phraseIndex, phraseCount) {
   const geom = new THREE.PlaneGeometry(Math.max(0.4, width - 0.08), Math.max(0.1, height * 0.92));
   const uv = geom.attributes.uv;
-  // No CanvasTexture (flipY = true), a linha 0 (topo do canvas) fica em v de (1 - 1/N) até 1.
   const row = phraseIndex % phraseCount;
   const vTop = 1 - row / phraseCount;
   const vBot = 1 - (row + 1) / phraseCount;
@@ -169,26 +159,125 @@ function createRiserGeometry(width, height, phraseIndex, phraseCount) {
 }
 
 /**
+ * Calcula os limites horizontais do mapa (para pular faces externas voltadas para fora do mapa,
+ * economizando memória e concentrando resolução nas faces que o jogador vê de verdade).
+ */
+function computeMapBounds(boxes) {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const b of boxes) {
+    if (b.type === T.UV) continue;
+    if (b.min.x < minX) minX = b.min.x;
+    if (b.max.x > maxX) maxX = b.max.x;
+    if (b.min.z < minZ) minZ = b.min.z;
+    if (b.max.z > maxZ) maxZ = b.max.z;
+  }
+  return { minX, maxX, minZ, maxZ };
+}
+
+/**
+ * Coleta todos os painéis verticais visíveis de parede do mapa, quebrando paredes longas em
+ * trechos únicos de até MAX_SECTION_W metros (nunca repetindo textura lado a lado).
+ */
+export function collectWallPanels(boxes, stairBoxIndices = new Set()) {
+  const bounds = computeMapBounds(boxes);
+  const panels = [];
+  const edgeTol = 1.5;
+
+  for (let i = 0; i < boxes.length; i++) {
+    const b = boxes[i];
+    if (b.type !== T.SOLID && b.type !== T.WALLRUN) continue;
+    if (stairBoxIndices.has(i)) continue;
+
+    const sx = b.max.x - b.min.x;
+    const sy = b.max.y - b.min.y;
+    const sz = b.max.z - b.min.z;
+    const isFloor = b.type === T.SOLID && b.max.y <= 0.05 && sx * sz >= 16;
+    if (isFloor || sy < 0.6) continue;
+
+    // Recorta apenas a faixa vertical visível (no Treino as paredes descem até y = -40 m no fosso)
+    const visMinY = Math.max(b.min.y, -2);
+    const visMaxY = b.max.y;
+    const visH = visMaxY - visMinY;
+    if (visH < 0.6) continue;
+    const cy = (visMinY + visMaxY) / 2;
+
+    const materialKind = b.type === T.SOLID && visH >= 3.5 ? 'brick' : 'concrete';
+
+    // Faces verticais (+z, -z, +x, -x), pulando faces que dão para fora do mapa ou muito finas (< 0.8 m)
+    const faces = [
+      { dir: '+z', span: sx, thick: sz, outOfBounds: b.max.z >= bounds.maxZ - edgeTol },
+      { dir: '-z', span: sx, thick: sz, outOfBounds: b.min.z <= bounds.minZ + edgeTol },
+      { dir: '+x', span: sz, thick: sx, outOfBounds: b.max.x >= bounds.maxX - edgeTol },
+      { dir: '-x', span: sz, thick: sx, outOfBounds: b.min.x <= bounds.minX + edgeTol },
+    ];
+
+    for (const f of faces) {
+      if (f.outOfBounds) continue;
+      // Em paredes finas de corrida (espessura 0,5 m), não desperdiça textura nas quinas de 0,5 m
+      if (f.span < 1.2) continue;
+
+      const sections = Math.max(1, Math.ceil(f.span / MAX_SECTION_W));
+      const secW = f.span / sections;
+
+      for (let s = 0; s < sections; s++) {
+        let px;
+        let pz;
+        let rotY;
+        if (f.dir === '+z' || f.dir === '-z') {
+          px = b.min.x + (s + 0.5) * secW;
+          pz = f.dir === '+z' ? b.max.z + PANEL_EPS : b.min.z - PANEL_EPS;
+          rotY = f.dir === '+z' ? 0 : Math.PI;
+        } else {
+          pz = b.min.z + (s + 0.5) * secW;
+          px = f.dir === '+x' ? b.max.x + PANEL_EPS : b.min.x - PANEL_EPS;
+          rotY = f.dir === '+x' ? Math.PI / 2 : -Math.PI / 2;
+        }
+
+        const key = `${f.dir}|${px.toFixed(1)},${cy.toFixed(1)},${pz.toFixed(1)}|${secW.toFixed(1)}x${visH.toFixed(1)}`;
+        panels.push({
+          key,
+          wallGroupKey: `${i}:${f.dir}`,
+          sectionIndex: s,
+          x: px,
+          y: cy,
+          z: pz,
+          rotY,
+          widthM: secW,
+          heightM: visH,
+          materialKind,
+        });
+      }
+    }
+  }
+
+  return panels;
+}
+
+/**
  * Cria um grupo com as malhas do mapa.
  * Blocos de Tinta UV apagados não aparecem; com `showUv` (?ver-uv=1) aparecem só como contorno roxo.
  * @param {{ id?: string, boxes: Array }} map
- * @param {{ showUv?: boolean }} [opts]
+ * @param {{ showUv?: boolean, quality?: 'baixa'|'media'|'alta' }} [opts]
  * @returns {THREE.Group}
  */
-export function createMapMeshes(map, { showUv = false } = {}) {
+export function createMapMeshes(map, { showUv = false, quality = null } = {}) {
   const group = new THREE.Group();
   group.name = `mapa:${map.id}`;
 
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
   const unitEdges = new THREE.EdgesGeometry(unitBox);
-  const mats = createSubsoloMaterials(map.id ?? 'sandbox');
+  const mats = createSubsoloMaterials(map.id ?? 'sandbox', { quality });
+  const { risers, stairBoxIndices } = detectStairRisers(map.boxes);
 
   let uvLine = null;
-  let solidVariant = 0;
 
-  for (const b of map.boxes) {
+  // 1. Caixas estruturais base (chão limpo, topos limpos, metal escuro em pads/corrimãos, marcações de movimento)
+  for (let i = 0; i < map.boxes.length; i++) {
+    const b = map.boxes[i];
     if (b.type === T.UV) {
-      // Tinta UV: o desenho aceso é a F4-02. Apagada, só o contorno de quem monta o mapa.
       if (!showUv) continue;
       uvLine ??= new THREE.LineBasicMaterial({ color: UV_OUTLINE.color, transparent: true, opacity: UV_OUTLINE.opacity });
       const outline = new THREE.LineSegments(unitEdges, uvLine);
@@ -200,7 +289,6 @@ export function createMapMeshes(map, { showUv = false } = {}) {
     }
 
     if (b.type === T.RAIL && b.from && b.to) {
-      // Corrimão inclinado: barra de metal escuro + faixa laranja fluorescente no topo (marca de movimento).
       const seg = railSegment(b);
       const a = new THREE.Vector3(seg.from.x, seg.from.y, seg.from.z);
       const c = new THREE.Vector3(seg.to.x, seg.to.y, seg.to.z);
@@ -235,9 +323,8 @@ export function createMapMeshes(map, { showUv = false } = {}) {
 
     let meshMat;
     let edgeMat = mats.edgeSolid;
-
     if (b.type === T.WALLRUN) {
-      meshMat = mats.concreteBoxMats[solidVariant++ % mats.concreteBoxMats.length];
+      meshMat = [mats.baseConcrete, mats.baseConcrete, mats.floorConcrete, mats.baseConcrete, mats.baseConcrete, mats.baseConcrete];
       edgeMat = mats.edgeWallrun;
     } else if (b.type === T.PAD) {
       meshMat = mats.darkMetal;
@@ -246,21 +333,13 @@ export function createMapMeshes(map, { showUv = false } = {}) {
       meshMat = mats.darkMetal;
       edgeMat = mats.edgeRail;
     } else {
-      // T.SOLID: chão fica em concreto limpo; paredes altas em tijolo pichado; blocos/plataformas em concreto pichado.
       const isFloor = b.max.y <= 0.05 && sx * sz >= 16;
-      const isTallWall = sy >= 3.5;
-      if (isFloor) {
-        meshMat = mats.floorConcrete;
-      } else if (isTallWall) {
-        meshMat = mats.brickBoxMats[solidVariant++ % mats.brickBoxMats.length];
-      } else {
-        meshMat = mats.concreteBoxMats[solidVariant++ % mats.concreteBoxMats.length];
-      }
+      meshMat = isFloor
+        ? mats.floorConcrete
+        : [mats.baseConcrete, mats.baseConcrete, mats.floorConcrete, mats.baseConcrete, mats.baseConcrete, mats.baseConcrete];
     }
 
-    const tileM = sy >= 10 ? 7.8 : WALL_TILE_M;
-    const geom = createWorldBoxGeometry(sx, sy, sz, tileM, tileM);
-    const mesh = new THREE.Mesh(geom, meshMat);
+    const mesh = new THREE.Mesh(createFloorBoxGeometry(sx, sy, sz), meshMat);
     mesh.position.copy(center);
     mesh.userData.boxType = b.type;
     group.add(mesh);
@@ -270,7 +349,6 @@ export function createMapMeshes(map, { showUv = false } = {}) {
     outline.scale.set(sx, sy, sz);
     group.add(outline);
 
-    // Marcações fluorescentes consistentes de superfícies de movimento (ESTETICA.md)
     if (b.type === T.WALLRUN) {
       const topStripe = new THREE.Mesh(unitBox, mats.wallrunTape);
       topStripe.position.set(center.x, b.max.y - STRIPE_HEIGHT / 2, center.z);
@@ -282,7 +360,6 @@ export function createMapMeshes(map, { showUv = false } = {}) {
       botStripe.scale.set(sx + 0.04, STRIPE_HEIGHT * 0.65, sz + 0.04);
       group.add(botStripe);
     } else if (b.type === T.PAD) {
-      // Borda fluorescente verde-limão no topo da plataforma de salto
       const rim = new THREE.Mesh(unitBox, mats.padAccent);
       rim.position.set(center.x, b.max.y + 0.008, center.z);
       rim.scale.set(Math.max(0.2, sx - 0.18), 0.02, Math.max(0.2, sz - 0.18));
@@ -300,8 +377,40 @@ export function createMapMeshes(map, { showUv = false } = {}) {
     }
   }
 
-  // F5-03: frases pintadas à mão nos espelhos dos degraus das escadas detectadas
-  const risers = detectStairRisers(map.boxes);
+  // 2. Painéis ÚNICOS de parede (ETAPA A): cada trecho recebe textura própria dentro do orçamento < 80 MB
+  const wallPanels = collectWallPanels(map.boxes, stairBoxIndices);
+  const budget = planWallResolutions(wallPanels, mats.quality);
+  group.userData.textureBudget = {
+    quality: budget.quality,
+    panelCount: budget.panelCount,
+    totalMB: budget.totalMB,
+    budgetMB: budget.budgetMB,
+    pxPerMeter: budget.pxPerMeter,
+  };
+
+  // Mantém a lista de peças usadas na seção imediatamente vizinha da mesma parede para não repetir lado a lado
+  const prevPiecesByWall = new Map();
+  for (const p of wallPanels) {
+    const res = budget.byKey.get(p.key);
+    const excludePieceIds = prevPiecesByWall.get(p.wallGroupKey) ?? [];
+    const { material, plan } = mats.getUniqueWallMaterial({
+      key: p.key,
+      widthM: p.widthM,
+      heightM: p.heightM,
+      widthPx: res.widthPx,
+      heightPx: res.heightPx,
+      materialKind: p.materialKind,
+      excludePieceIds,
+    });
+    prevPiecesByWall.set(p.wallGroupKey, plan.pieceIds);
+
+    const panelMesh = new THREE.Mesh(new THREE.PlaneGeometry(p.widthM, p.heightM), material);
+    panelMesh.position.set(p.x, p.y, p.z);
+    panelMesh.rotation.y = p.rotY;
+    group.add(panelMesh);
+  }
+
+  // 3. Frases pintadas à mão nos degraus das escadas detectadas (F5-03)
   for (const r of risers) {
     const riserMesh = new THREE.Mesh(
       createRiserGeometry(r.width, r.rise, r.stepIndex, mats.stairPhraseCount),

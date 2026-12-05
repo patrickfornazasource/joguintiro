@@ -1,18 +1,40 @@
-// Materiais de subsolo para os mapas (F5-04): tijolo, concreto e metal escuro com pichação
-// emissiva controlada por cima, além do atlas único de frases nos degraus (F5-03).
-// Em ambiente sem DOM (testes em Node), devolve materiais lisos da paleta sem falhar.
+// Gerenciador de materiais de subsolo, qualidade (baixa/média/alta), cache e orçamento de memória
+// de texturas (ETAPA A / F5-04). Garante textura ÚNICA por parede/trecho (sem RepeatWrapping nas
+// paredes) dentro de um teto rígido abaixo de 80 MB de VRAM.
 import * as THREE from 'three';
 import {
   ESTETICA_PALETTE,
   STAIR_PHRASES,
-  generateBrickGraffitiTextures,
-  generateConcreteGraffitiTextures,
+  generateUniqueWallTextures,
   generateFloorConcreteTextures,
   generateDarkMetalTextures,
   generateStairPhraseAtlas,
 } from './graffiti.js';
 
-function hashString(str) {
+/** Perfis de qualidade para resolução das texturas únicas por parede e teto de memória. */
+export const QUALITY_PRESETS = Object.freeze({
+  baixa: Object.freeze({ pxPerMeter: 44, maxSide: 512, minSide: 128, budgetBytes: 24 * 1024 * 1024 }),
+  media: Object.freeze({ pxPerMeter: 64, maxSide: 1024, minSide: 192, budgetBytes: 56 * 1024 * 1024 }),
+  alta: Object.freeze({ pxPerMeter: 96, maxSide: 2048, minSide: 256, budgetBytes: 76 * 1024 * 1024 }),
+});
+
+/** Teto máximo absoluto permitido de memória de texturas (80 MB). */
+export const MAX_TEXTURE_BUDGET_BYTES = 80 * 1024 * 1024;
+
+/** Fator de memória RGBA + emissivo em meia resolução (1.25x) + mipmaps (~1.34x). */
+const BYTES_PER_WALL_PX = 4 * 1.25 * 1.34;
+
+/** Lê ?qualidade=baixa|media|alta da URL (padrão: media). */
+export function resolveQuality(explicit = null) {
+  if (explicit && QUALITY_PRESETS[explicit]) return explicit;
+  if (typeof window !== 'undefined' && window.location?.search) {
+    const q = new URLSearchParams(window.location.search).get('qualidade');
+    if (q && QUALITY_PRESETS[q]) return q;
+  }
+  return 'media';
+}
+
+export function hashKey(str) {
   let h = 2166136261 >>> 0;
   for (let i = 0; i < str.length; i++) {
     h ^= str.charCodeAt(i);
@@ -21,7 +43,73 @@ function hashString(str) {
   return h;
 }
 
-function makeCanvasTexture(canvas, isColor = true) {
+function roundDim(v, minSide, maxSide) {
+  const clamped = Math.max(minSide, Math.min(maxSide, v));
+  return Math.max(64, Math.round(clamped / 32) * 32);
+}
+
+/**
+ * Calcula resoluções (widthPx, heightPx) para cada painel único de parede respeitando o orçamento
+ * de memória do perfil de qualidade (sempre abaixo de 80 MB). Função pura (testável em Node).
+ * @param {Array<{ key: string, widthM: number, heightM: number }>} specs
+ * @param {'baixa'|'media'|'alta'} [quality='media']
+ */
+export function planWallResolutions(specs, quality = 'media') {
+  const preset = QUALITY_PRESETS[quality] ?? QUALITY_PRESETS.media;
+  const budgetBytes = Math.min(preset.budgetBytes, MAX_TEXTURE_BUDGET_BYTES - 4 * 1024 * 1024);
+
+  // Calcula o tamanho ideal e, se passar do orçamento, reduz a escala proporcionalmente.
+  const measure = (pxPerM) => {
+    let totalBytes = 0;
+    const items = specs.map((s) => {
+      const widthPx = roundDim(s.widthM * pxPerM, preset.minSide, preset.maxSide);
+      const heightPx = roundDim(s.heightM * pxPerM, preset.minSide, preset.maxSide);
+      const bytes = Math.round(widthPx * heightPx * BYTES_PER_WALL_PX);
+      totalBytes += bytes;
+      return { key: s.key, widthPx, heightPx, bytes };
+    });
+    return { items, totalBytes, pxPerMeter: pxPerM };
+  };
+
+  let plan = measure(preset.pxPerMeter);
+  // Se passar do orçamento do perfil, reduz gradualmente até caber com folga abaixo do teto.
+  for (let pass = 0; pass < 4 && plan.totalBytes > budgetBytes && specs.length > 0; pass++) {
+    const ratio = Math.sqrt(budgetBytes / plan.totalBytes) * 0.94;
+    const adjustedPx = Math.max(8, plan.pxPerMeter * ratio);
+    const floorSide = pass >= 1 ? 64 : 96;
+    let totalBytes = 0;
+    const items = specs.map((s) => {
+      const widthPx = roundDim(s.widthM * adjustedPx, floorSide, preset.maxSide);
+      const heightPx = roundDim(s.heightM * adjustedPx, floorSide, preset.maxSide);
+      const bytes = Math.round(widthPx * heightPx * BYTES_PER_WALL_PX);
+      totalBytes += bytes;
+      return { key: s.key, widthPx, heightPx, bytes };
+    });
+    plan = { items, totalBytes, pxPerMeter: +adjustedPx.toFixed(1) };
+  }
+
+  return {
+    quality,
+    panelCount: specs.length,
+    totalBytes: plan.totalBytes,
+    totalMB: +(plan.totalBytes / (1024 * 1024)).toFixed(2),
+    budgetMB: +(budgetBytes / (1024 * 1024)).toFixed(2),
+    pxPerMeter: plan.pxPerMeter,
+    byKey: new Map(plan.items.map((it) => [it.key, it])),
+  };
+}
+
+function makeUniqueTexture(canvas, isColor = true) {
+  const tex = new THREE.CanvasTexture(canvas);
+  // SEM repetição nas paredes (ETAPA A): ClampToEdgeWrapping garante painel único.
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 4;
+  if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeTiledTexture(canvas, isColor = true) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
@@ -30,64 +118,48 @@ function makeCanvasTexture(canvas, isColor = true) {
   return tex;
 }
 
-function makeStandardFromSet(set, { fallbackColor, roughness = 0.85, metalness = 0.05, bumpScale = 0.05, emissiveIntensity = 0.42 }) {
-  if (!set) {
-    return new THREE.MeshStandardMaterial({ color: fallbackColor, roughness, metalness });
-  }
-  const params = {
-    map: makeCanvasTexture(set.colorCanvas, true),
-    roughness,
-    metalness,
-  };
-  if (set.bumpCanvas) {
-    params.bumpMap = makeCanvasTexture(set.bumpCanvas, false);
-    params.bumpScale = bumpScale;
-  }
-  if (set.emissiveCanvas) {
-    params.emissive = new THREE.Color(0xffffff);
-    params.emissiveMap = makeCanvasTexture(set.emissiveCanvas, true);
-    params.emissiveIntensity = emissiveIntensity;
-  }
-  return new THREE.MeshStandardMaterial(params);
-}
+// Cache de materiais únicos de parede por `${mapId}|${quality}|${wallKey}` (evita regerar no mesmo cliente)
+const wallMaterialCache = new Map();
 
 /**
- * Cria o conjunto compartilhado de materiais de subsolo para um mapa (criado uma vez ao abrir o mapa).
- * Poucas texturas compartilhadas garantem 60 FPS em vídeo integrado e zero recompilação de shaders.
- * @param {string} mapId
+ * Cria os materiais compartilhados (chão, metal, faixas de movimento, frases de degrau)
+ * e a fábrica de materiais ÚNICOS por parede/trecho dentro do orçamento de memória.
  */
-export function createSubsoloMaterials(mapId = 'sandbox') {
-  const baseSeed = hashString(String(mapId));
+export function createSubsoloMaterials(mapId = 'sandbox', { quality = null } = {}) {
+  const resolvedQuality = resolveQuality(quality);
+  const baseSeed = hashKey(String(mapId));
   const hasDom = typeof document !== 'undefined';
 
-  const brickWalls = [0, 1].map((i) =>
-    makeStandardFromSet(
-      hasDom ? generateBrickGraffitiTextures(baseSeed + 101 + i * 37, { size: 1024, rows: 28, cols: 12, mute: 0.22, emissiveScale: 0.44 }) : null,
-      { fallbackColor: ESTETICA_PALETTE.baseMid, roughness: 0.86, bumpScale: 0.055, emissiveIntensity: 0.42 },
-    ),
-  );
+  // Chão e topos de concreto limpo
+  const floorSet = hasDom ? generateFloorConcreteTextures(baseSeed + 307, { size: 512 }) : null;
+  const floorConcrete = floorSet
+    ? new THREE.MeshStandardMaterial({
+        map: makeTiledTexture(floorSet.colorCanvas, true),
+        bumpMap: makeTiledTexture(floorSet.bumpCanvas, false),
+        bumpScale: 0.03,
+        roughness: 0.88,
+        metalness: 0.04,
+      })
+    : new THREE.MeshStandardMaterial({ color: '#655f73', roughness: 0.88 });
 
-  const concreteWalls = [0, 1].map((i) =>
-    makeStandardFromSet(
-      hasDom ? generateConcreteGraffitiTextures(baseSeed + 211 + i * 43, { size: 768, mute: 0.24, emissiveScale: 0.42 }) : null,
-      { fallbackColor: ESTETICA_PALETTE.baseMid, roughness: 0.84, bumpScale: 0.04, emissiveIntensity: 0.38 },
-    ),
-  );
+  // Concreto base escuro para a caixa estrutural atrás dos painéis e partes não visíveis (ex.: fosso)
+  const baseConcrete = new THREE.MeshStandardMaterial({
+    color: '#565066',
+    roughness: 0.9,
+    metalness: 0.04,
+  });
 
-  const floorConcrete = makeStandardFromSet(
-    hasDom ? generateFloorConcreteTextures(baseSeed + 307, { size: 512 }) : null,
-    { fallbackColor: '#655f73', roughness: 0.88, bumpScale: 0.03, emissiveIntensity: 0 },
-  );
-
-  const darkMetal = makeStandardFromSet(
-    hasDom ? generateDarkMetalTextures(baseSeed + 409, { size: 256 }) : null,
-    { fallbackColor: '#332e42', roughness: 0.36, metalness: 0.78, bumpScale: 0.025, emissiveIntensity: 0 },
-  );
-
-  // Materiais compostos por face (BoxGeometry: +x, -x, +y, -y, +z, -z):
-  // laterais pichadas, topo em concreto limpo para leitura clara de pousos e inimigos.
-  const brickBoxMats = brickWalls.map((side) => [side, side, floorConcrete, floorConcrete, side, side]);
-  const concreteBoxMats = concreteWalls.map((side) => [side, side, floorConcrete, floorConcrete, side, side]);
+  // Metal escuro escovado para corrimãos e bases de plataforma de salto
+  const metalSet = hasDom ? generateDarkMetalTextures(baseSeed + 409, { size: 256 }) : null;
+  const darkMetal = metalSet
+    ? new THREE.MeshStandardMaterial({
+        map: makeTiledTexture(metalSet.colorCanvas, true),
+        bumpMap: makeTiledTexture(metalSet.bumpCanvas, false),
+        bumpScale: 0.025,
+        roughness: 0.36,
+        metalness: 0.78,
+      })
+    : new THREE.MeshStandardMaterial({ color: '#332e42', roughness: 0.36, metalness: 0.78 });
 
   // Atlas único de frases pintadas à mão nos degraus (F5-03)
   let stairRiserMaterial;
@@ -95,16 +167,10 @@ export function createSubsoloMaterials(mapId = 'sandbox') {
   if (hasDom) {
     const atlas = generateStairPhraseAtlas(STAIR_PHRASES, baseSeed + 509);
     stairPhraseCount = atlas.count;
-    const map = makeCanvasTexture(atlas.colorCanvas, true);
-    map.wrapS = THREE.ClampToEdgeWrapping;
-    map.wrapT = THREE.ClampToEdgeWrapping;
-    const emissiveMap = makeCanvasTexture(atlas.emissiveCanvas, true);
-    emissiveMap.wrapS = THREE.ClampToEdgeWrapping;
-    emissiveMap.wrapT = THREE.ClampToEdgeWrapping;
     stairRiserMaterial = new THREE.MeshStandardMaterial({
-      map,
+      map: makeUniqueTexture(atlas.colorCanvas, true),
       emissive: new THREE.Color(0xffffff),
-      emissiveMap,
+      emissiveMap: makeUniqueTexture(atlas.emissiveCanvas, true),
       emissiveIntensity: 0.68,
       roughness: 0.8,
       metalness: 0.04,
@@ -116,21 +182,62 @@ export function createSubsoloMaterials(mapId = 'sandbox') {
     stairRiserMaterial = new THREE.MeshStandardMaterial({ color: ESTETICA_PALETTE.pink, roughness: 0.8 });
   }
 
-  // Marcações consistentes de superfícies de movimento (ESTETICA.md princípio 4)
+  // Marcações fluorescentes consistentes de superfícies de movimento (ESTETICA.md princípio 4)
   const wallrunTape = new THREE.MeshBasicMaterial({ color: ESTETICA_PALETTE.cyan });
   const padAccent = new THREE.MeshBasicMaterial({ color: ESTETICA_PALETTE.lime });
   const railTape = new THREE.MeshBasicMaterial({ color: ESTETICA_PALETTE.orange });
 
-  // Contornos de aresta leves para manter leitura arquitetônica sem poluir
+  // Contornos leves nas arestas
   const edgeSolid = new THREE.LineBasicMaterial({ color: ESTETICA_PALETTE.shadowFloor });
   const edgeWallrun = new THREE.LineBasicMaterial({ color: ESTETICA_PALETTE.cyan });
   const edgePad = new THREE.LineBasicMaterial({ color: ESTETICA_PALETTE.lime });
   const edgeRail = new THREE.LineBasicMaterial({ color: ESTETICA_PALETTE.orange });
 
+  /**
+   * Cria ou recupera do cache o material ÚNICO (sem repetição) para um painel de parede.
+   * Semente derivada do id do mapa e da posição/face do painel: mesmo painel, mesmo visual sempre.
+   */
+  const getUniqueWallMaterial = ({ key, widthM, heightM, widthPx, heightPx, materialKind, excludePieceIds }) => {
+    const cacheId = `${mapId}|${resolvedQuality}|${key}`;
+    if (wallMaterialCache.has(cacheId)) return wallMaterialCache.get(cacheId);
+
+    const seed = hashKey(`${mapId}:${key}`);
+    const generated = generateUniqueWallTextures({
+      widthPx,
+      heightPx,
+      widthM,
+      heightM,
+      materialKind,
+      seed,
+      excludePieceIds,
+    });
+
+    let material;
+    if (generated.colorCanvas && generated.emissiveCanvas) {
+      material = new THREE.MeshStandardMaterial({
+        map: makeUniqueTexture(generated.colorCanvas, true),
+        emissive: new THREE.Color(0xffffff),
+        emissiveMap: makeUniqueTexture(generated.emissiveCanvas, true),
+        emissiveIntensity: materialKind === 'brick' ? 0.42 : 0.38,
+        roughness: materialKind === 'brick' ? 0.86 : 0.84,
+        metalness: 0.04,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
+    } else {
+      material = new THREE.MeshStandardMaterial({ color: ESTETICA_PALETTE.baseMid, roughness: 0.85 });
+    }
+
+    const entry = { material, plan: generated.plan };
+    if (hasDom) wallMaterialCache.set(cacheId, entry);
+    return entry;
+  };
+
   return {
-    brickBoxMats,
-    concreteBoxMats,
+    quality: resolvedQuality,
     floorConcrete,
+    baseConcrete,
     darkMetal,
     stairRiserMaterial,
     stairPhraseCount,
@@ -141,5 +248,6 @@ export function createSubsoloMaterials(mapId = 'sandbox') {
     edgeWallrun,
     edgePad,
     edgeRail,
+    getUniqueWallMaterial,
   };
 }

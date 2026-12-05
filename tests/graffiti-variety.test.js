@@ -1,0 +1,62 @@
+// Testes visuais da ETAPA A: biblioteca de 40+ peças, variedade sem repetição lado a lado,
+// determinismo por semente e orçamento de memória de texturas (< 80 MB) em baixa/média/alta.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { PIECE_LIBRARY, WALL_DOMINANT_COLORS, planWallComposition } from '../src/world/graffiti.js';
+import { MAX_TEXTURE_BUDGET_BYTES, planWallResolutions } from '../src/world/subsoloMaterials.js';
+import { collectWallPanels, createMapMeshes } from '../src/world/mapRenderer.js';
+import { sandbox } from '../shared/maps/sandbox.js';
+import { treino } from '../shared/maps/treino.js';
+
+test('biblioteca de pichação tem 40+ peças distintas com ids únicos e estilos variados', () => {
+  assert.ok(PIECE_LIBRARY.length >= 40, `esperava >= 40 peças, achou ${PIECE_LIBRARY.length}`);
+  const ids = new Set(PIECE_LIBRARY.map((p) => p.id));
+  assert.equal(ids.size, PIECE_LIBRARY.length);
+  const styles = new Set(PIECE_LIBRARY.map((p) => p.style));
+  assert.ok(styles.size >= 4, 'precisa ter estilos variados (contorno, 3D, drip, spray fino, stencil)');
+});
+
+test('mesma semente gera o mesmo layout; trechos vizinhos da mesma parede não repetem peças', () => {
+  const a1 = planWallComposition({ seed: 1001, widthM: 15, heightM: 20 });
+  const a2 = planWallComposition({ seed: 1001, widthM: 15, heightM: 20 });
+  assert.deepEqual(a1.pieceIds, a2.pieceIds);
+  assert.equal(a1.dominantColor, a2.dominantColor);
+  assert.ok(WALL_DOMINANT_COLORS.includes(a1.dominantColor));
+
+  // Trecho vizinho exclui as peças do trecho anterior: zero repetição lado a lado
+  const b = planWallComposition({ seed: 2002, widthM: 15, heightM: 20, excludePieceIds: a1.pieceIds });
+  const overlap = b.pieceIds.filter((id) => a1.pieceIds.includes(id));
+  assert.deepEqual(overlap, [], `peças repetidas lado a lado: ${overlap.join(', ')}`);
+});
+
+test('paredes do mapa variam densidade e cor dominante (não ficam todas iguais)', () => {
+  const densities = new Set();
+  const colors = new Set();
+  for (let i = 0; i < 24; i++) {
+    const p = planWallComposition({ seed: 500 + i * 97, widthM: 15, heightM: 10 });
+    densities.add(p.density);
+    colors.add(p.dominantColor);
+  }
+  assert.ok(densities.size >= 3, `esperava variedade de densidade, achou ${[...densities].join(', ')}`);
+  assert.ok(colors.size >= 4, `esperava variedade de cores dominantes, achou ${colors.size}`);
+});
+
+test('orçamento de texturas únicas fica abaixo de 80 MB no Sandbox e no Treino em baixa, média e alta', () => {
+  for (const map of [sandbox, treino]) {
+    const panels = collectWallPanels(map.boxes);
+    assert.ok(panels.length >= 16, `${map.id} precisa gerar vários painéis únicos`);
+    for (const q of ['baixa', 'media', 'alta']) {
+      const budget = planWallResolutions(panels, q);
+      assert.ok(
+        budget.totalBytes < MAX_TEXTURE_BUDGET_BYTES,
+        `${map.id} (${q}): ${budget.totalMB} MB passou de 80 MB`,
+      );
+      assert.ok(
+        budget.totalMB <= budget.budgetMB + 0.5,
+        `${map.id} (${q}): ${budget.totalMB} MB passou do orçamento do perfil (${budget.budgetMB} MB)`,
+      );
+    }
+    const group = createMapMeshes(map, { quality: 'media' });
+    assert.ok(group.userData.textureBudget.totalMB < 80);
+  }
+});
