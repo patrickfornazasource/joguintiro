@@ -11,10 +11,11 @@ Todos os materiais PBR base abaixo tem licenca **CC0 1.0 Universal (Dominio Publ
 
 ## Armas e Maos (Armeiro LUZ NEGRA)
 
-Materiais de dominio publico (CC0 1.0) usados como base de superficie no Blender e personalizados (cores escuras, desgaste, neon, grafites e decalques) antes de serem assados e comprimidos em WebP para o navegador.
+Materiais de dominio publico (CC0 1.0) usados como base de superficie no Blender e personalizados (cores metalicas, desgaste nas quinas, marcas de uso, neon e decalques por cima) antes de serem assados e comprimidos em WebP para o navegador.
 
 | Recurso | Origem | Licenca | Mapas usados | Onde entra no projeto |
 | --- | --- | --- | --- | --- |
-| `metal_plate` | [Poly Haven: Metal Plate](https://polyhaven.com/a/metal_plate) | CC0 1.0 | Diffuse 1K, Roughness 1K | Assado em `public/models/rifle.glb` via `scripts/art/build_rifle.py` (corpo anodizado, liga de titanio, aco usinado e placas ciberneticas dos bracos) |
+| `metal_plate` | [Poly Haven: Metal Plate](https://polyhaven.com/a/metal_plate) | CC0 1.0 | Diffuse 2K, Roughness 2K | Assado em `public/models/rifle.glb` via `scripts/art/build_rifle.py` (corpo anodizado, cano usinado, trilho e placas ciberneticas dos bracos) |
+| `metal_plate_02` | [Poly Haven: Metal Plate 02](https://polyhaven.com/a/metal_plate_02) | CC0 1.0 | Diffuse 2K, Roughness 2K | Assado em `public/models/rifle.glb` via `scripts/art/build_rifle.py` (liga de titanio escovada e chapas laterais do rifle com variacao de rugosidade) |
 | `fabric_leather_02` | [Poly Haven: Fabric Leather 02](https://polyhaven.com/a/fabric_leather_02) | CC0 1.0 | Diffuse 1K, Roughness 1K | Assado em `public/models/rifle.glb` via `scripts/art/build_rifle.py` (luvas taticas fechadas e pontas aderentes dos dedos) |
 | `denim_fabric_06` | [Poly Haven: Denim Fabric 06](https://polyhaven.com/a/denim_fabric_06) | CC0 1.0 | Diffuse 1K, Roughness 1K | Assado em `public/models/rifle.glb` via `scripts/art/build_rifle.py` (mangas da jaqueta tecnica dos bracos em primeira pessoa) |

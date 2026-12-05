@@ -28,10 +28,16 @@ CC0_CACHE = {}
 def load_cc0_image(asset_id, map_name, non_color=False):
     key = (asset_id, map_name, non_color)
     if key not in CC0_CACHE:
-        path = os.path.join(CC0_DIR, asset_id, f'{asset_id}_{map_name}_1k.jpg')
-        if not os.path.exists(path):
-            path = os.path.join(CC0_DIR, asset_id, f'{asset_id}_{map_name}_1k.png')
-        if not os.path.exists(path):
+        path = None
+        for res in ('2k', '1k'):
+            for ext in ('jpg', 'png'):
+                cand = os.path.join(CC0_DIR, asset_id, f'{asset_id}_{map_name}_{res}.{ext}')
+                if os.path.exists(cand):
+                    path = cand
+                    break
+            if path:
+                break
+        if not path:
             CC0_CACHE[key] = None
             return None
         img = bpy.data.images.load(path, check_existing=True)
@@ -657,13 +663,22 @@ def build_modern_pbr_material(
         wave.wave_type = 'BANDS'
         wave.bands_direction = 'DIAGONAL'
         wave.inputs['Scale'].default_value = 24.0
-        wave.inputs['Distortion'].default_value = 0.7
+    # Fita de perigo nítida ou fita isolante com relevo real de voltas no Normal Map
+    if tape_mode == 'hazard':
+        tmap = nt.nodes.new('ShaderNodeMapping')
+        tmap.inputs['Rotation'].default_value = (0.62, 0.0, 0.35)
+        nt.links.new(texcoord.outputs['Object'], tmap.inputs['Vector'])
+        wave = nt.nodes.new('ShaderNodeTexWave')
+        wave.wave_type = 'BANDS'
+        wave.bands_direction = 'DIAGONAL'
+        wave.inputs['Scale'].default_value = 22.0
+        wave.inputs['Distortion'].default_value = 0.14
         nt.links.new(tmap.outputs['Vector'], wave.inputs['Vector'])
         ramp = nt.nodes.new('ShaderNodeValToRGB')
-        ramp.color_ramp.elements[0].position = 0.46
-        ramp.color_ramp.elements[0].color = (0.018, 0.018, 0.022, 1.0)
-        ramp.color_ramp.elements[1].position = 0.52
-        ramp.color_ramp.elements[1].color = (0.86, 0.55, 0.025, 1.0)
+        ramp.color_ramp.elements[0].position = 0.485
+        ramp.color_ramp.elements[0].color = (0.016, 0.016, 0.020, 1.0)
+        ramp.color_ramp.elements[1].position = 0.505
+        ramp.color_ramp.elements[1].color = (0.94, 0.62, 0.022, 1.0)
         nt.links.new(wave.outputs['Fac'], ramp.inputs['Fac'])
         col_sock = ramp.outputs['Color']
 
@@ -671,7 +686,7 @@ def build_modern_pbr_material(
         wrap_wave.wave_type = 'BANDS'
         wrap_wave.bands_direction = 'Z'
         wrap_wave.inputs['Scale'].default_value = 42.0
-        wrap_wave.inputs['Distortion'].default_value = 1.2
+        wrap_wave.inputs['Distortion'].default_value = 0.6
         nt.links.new(texcoord.outputs['Object'], wrap_wave.inputs['Vector'])
         bump_height_sock = wrap_wave.outputs['Fac']
     elif tape_mode == 'black_tape':
@@ -690,22 +705,44 @@ def build_modern_pbr_material(
         col_sock = ramp.outputs['Color']
         bump_height_sock = wrap_wave.outputs['Fac']
 
-    # --- 2. Rugosidade e metalicidade variadas por microdesgaste ---
+    # --- 2. Rugosidade rica (escovado liso refletindo neon + marcas de mão/desgaste fosco + riscos) ---
+    smudge = nt.nodes.new('ShaderNodeTexNoise')
+    smudge.inputs['Scale'].default_value = 7.5
+    smudge.inputs['Detail'].default_value = 5.0
+    smudge.inputs['Roughness'].default_value = 0.62
+    nt.links.new(texcoord.outputs['Object'], smudge.inputs['Vector'])
+
+    r_mix1 = nt.nodes.new('ShaderNodeMix')
+    r_mix1.data_type = 'FLOAT'
+    r_mix1.inputs['Factor'].default_value = 0.34
+    nt.links.new(rough_src_sock, r_mix1.inputs['A'])
+    nt.links.new(smudge.outputs['Fac'], r_mix1.inputs['B'])
+
+    r_mix2 = nt.nodes.new('ShaderNodeMix')
+    r_mix2.data_type = 'FLOAT'
+    r_mix2.inputs['Factor'].default_value = 0.22 if metallic > 0.5 else 0.05
+    nt.links.new(r_mix1.outputs['Result'], r_mix2.inputs['A'])
+    nt.links.new(scratch_ramp.outputs['Color'], r_mix2.inputs['B'])
+
     rough_map = nt.nodes.new('ShaderNodeMapRange')
     rough_map.clamp = True
-    rough_map.inputs['To Min'].default_value = max(0.10, roughness - 0.13)
-    rough_map.inputs['To Max'].default_value = min(0.95, roughness + 0.15)
-    nt.links.new(rough_src_sock, rough_map.inputs['Value'])
+    if metallic > 0.5:
+        rough_map.inputs['To Min'].default_value = max(0.08, roughness - 0.16)
+        rough_map.inputs['To Max'].default_value = min(0.72, roughness + 0.26)
+    else:
+        rough_map.inputs['To Min'].default_value = max(0.14, roughness - 0.12)
+        rough_map.inputs['To Max'].default_value = min(0.95, roughness + 0.16)
+    nt.links.new(r_mix2.outputs['Result'], rough_map.inputs['Value'])
     rough_sock = rough_map.outputs['Result']
 
     metal_val = nt.nodes.new('ShaderNodeValue')
     metal_val.outputs[0].default_value = metallic
     metal_sock = metal_val.outputs[0]
 
-    # --- 3. Edge Wear metálico realista nas bordas + chanfros suaves no Normal Map ---
+    # --- 3. Edge Wear metálico nítido nas quinas revelando metal claro brilhante ---
     bevel_node = nt.nodes.new('ShaderNodeBevel')
     bevel_node.samples = 8
-    bevel_node.inputs['Radius'].default_value = 0.0032
+    bevel_node.inputs['Radius'].default_value = 0.0034
 
     wear_mask_sock = None
     if edge_wear_strength > 0.0:
@@ -730,9 +767,9 @@ def build_modern_pbr_material(
         nt.links.new(wear_noise.outputs['Fac'], wear_mul.inputs[1])
 
         wear_ramp = nt.nodes.new('ShaderNodeValToRGB')
-        wear_ramp.color_ramp.elements[0].position = 0.010
+        wear_ramp.color_ramp.elements[0].position = 0.008
         wear_ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
-        wear_ramp.color_ramp.elements[1].position = 0.055
+        wear_ramp.color_ramp.elements[1].position = 0.048
         wear_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
         nt.links.new(wear_mul.outputs['Value'], wear_ramp.inputs['Fac'])
 
@@ -752,14 +789,14 @@ def build_modern_pbr_material(
 
         wear_r = nt.nodes.new('ShaderNodeMix')
         wear_r.data_type = 'FLOAT'
-        wear_r.inputs['B'].default_value = 0.18
+        wear_r.inputs['B'].default_value = 0.12
         nt.links.new(wear_mask_sock, wear_r.inputs['Factor'])
         nt.links.new(rough_sock, wear_r.inputs['A'])
         rough_sock = wear_r.outputs['Result']
 
         wear_m = nt.nodes.new('ShaderNodeMix')
         wear_m.data_type = 'FLOAT'
-        wear_m.inputs['B'].default_value = 0.96
+        wear_m.inputs['B'].default_value = 0.98
         nt.links.new(wear_mask_sock, wear_m.inputs['Factor'])
         nt.links.new(metal_sock, wear_m.inputs['A'])
         metal_sock = wear_m.outputs['Result']
@@ -831,56 +868,57 @@ def build_optic_glass_material():
 # GEOMETRIA DE FPS MODERNO DO RIFLE CINÉTICO
 # ============================================================================
 def build_rifle_geometry():
-    # Paleta sóbria com metal escaneado CC0 (Poly Haven metal_plate) + baixa rugosidade para refletir zonas neon!
+    # Metais reais PBR com metalness alto (0,92 a 0,98), CC0 2K Poly Haven, rugosidade variada (riscos/uso) e edge wear claro!
+    # Os grafites entram numa malha separada com atlas dedicado 2048x2048 sem borrao.
     m_gunmetal = build_modern_pbr_material(
         'AnodizedGraphite',
-        base_color=(0.032, 0.034, 0.044, 1.0),
-        edge_wear_color=(0.64, 0.67, 0.74, 1.0),
+        base_color=(0.155, 0.172, 0.210, 1.0),
+        edge_wear_color=(0.86, 0.90, 0.96, 1.0),
         metallic=0.92,
-        roughness=0.22,
-        edge_wear_strength=0.72,
+        roughness=0.28,
+        edge_wear_strength=0.88,
         bump_kind='brushed_metal',
-        bump_strength=0.28,
-        receive_decals=True,
+        bump_strength=0.30,
+        receive_decals=False,
         cc0_set='metal_plate',
-        cc0_scale=4.0,
+        cc0_scale=4.2,
     )
     m_alloy = build_modern_pbr_material(
         'DarkTitaniumAlloy',
-        base_color=(0.082, 0.088, 0.105, 1.0),
-        edge_wear_color=(0.76, 0.79, 0.86, 1.0),
-        metallic=0.94,
-        roughness=0.19,
-        edge_wear_strength=0.75,
+        base_color=(0.245, 0.270, 0.320, 1.0),
+        edge_wear_color=(0.92, 0.94, 0.98, 1.0),
+        metallic=0.95,
+        roughness=0.25,
+        edge_wear_strength=0.90,
         bump_kind='brushed_metal',
-        bump_strength=0.26,
-        receive_decals=True,
-        cc0_set='metal_plate',
+        bump_strength=0.28,
+        receive_decals=False,
+        cc0_set='metal_plate_02',
         cc0_scale=4.8,
     )
     m_steel = build_modern_pbr_material(
         'MachinedSteel',
-        base_color=(0.44, 0.47, 0.54, 1.0),
-        edge_wear_color=(0.88, 0.90, 0.96, 1.0),
+        base_color=(0.56, 0.60, 0.67, 1.0),
+        edge_wear_color=(0.95, 0.97, 1.0, 1.0),
         metallic=0.98,
-        roughness=0.15,
-        edge_wear_strength=0.50,
+        roughness=0.16,
+        edge_wear_strength=0.60,
         bump_kind='brushed_metal',
-        bump_strength=0.20,
+        bump_strength=0.22,
         receive_decals=False,
         cc0_set='metal_plate',
         cc0_scale=5.5,
     )
     m_polymer = build_modern_pbr_material(
         'TexturedPolymer',
-        base_color=(0.016, 0.017, 0.021, 1.0),
-        edge_wear_color=(0.12, 0.12, 0.15, 1.0),
-        metallic=0.04,
-        roughness=0.78,
-        edge_wear_strength=0.28,
+        base_color=(0.022, 0.024, 0.030, 1.0),
+        edge_wear_color=(0.16, 0.17, 0.21, 1.0),
+        metallic=0.06,
+        roughness=0.72,
+        edge_wear_strength=0.32,
         bump_kind='polymer_stipple',
         bump_strength=0.45,
-        receive_decals=True,
+        receive_decals=False,
     )
     m_rubber = build_modern_pbr_material(
         'GripRubber',
@@ -2131,6 +2169,235 @@ def bake_pbr_package(target_obj, prefix, col_size=2048, map_size=1024, ao_sample
     target_obj.data.materials.append(final_mat)
 
 
+def _bilinear_resize_rgba(src, out_h, out_w):
+    """Redimensionamento bilinear puro em NumPy (preserva nitidez e canal alpha sem artefatos)."""
+    in_h, in_w, c = src.shape
+    if in_h == out_h and in_w == out_w:
+        return src.copy()
+    ys = (np.arange(out_h, dtype=np.float32) + 0.5) * (in_h / float(out_h)) - 0.5
+    xs = (np.arange(out_w, dtype=np.float32) + 0.5) * (in_w / float(out_w)) - 0.5
+    ys = np.clip(ys, 0.0, in_h - 1.0001)
+    xs = np.clip(xs, 0.0, in_w - 1.0001)
+    y0 = np.floor(ys).astype(np.int32)
+    x0 = np.floor(xs).astype(np.int32)
+    y1 = np.minimum(y0 + 1, in_h - 1)
+    x1 = np.minimum(x0 + 1, in_w - 1)
+    wy = (ys - y0)[:, None, None]
+    wx = (xs - x0)[None, :, None]
+    top = src[y0[:, None], x0[None, :]] * (1.0 - wx) + src[y0[:, None], x1[None, :]] * wx
+    bot = src[y1[:, None], x0[None, :]] * (1.0 - wx) + src[y1[:, None], x1[None, :]] * wx
+    return top * (1.0 - wy) + bot * wy
+
+
+def _make_uv_sticker_rgba(w=500, h=424):
+    """Adesivo vinil 'UV!' em alta resolucao (500x424) com bordas suaves e leitura impecavel de perto."""
+    arr = np.zeros((h, w, 4), dtype=np.float32)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    u = xx / float(w)
+    v = yy / float(h)
+
+    # Retangulo arredondado (SDF suave)
+    rx, ry, rad = 0.48, 0.46, 0.07
+    dx = np.maximum(0.0, np.abs(u - 0.5) - (rx - rad))
+    dy = np.maximum(0.0, np.abs(v - 0.5) - (ry - rad))
+    dist = np.sqrt(dx * dx + dy * dy) - rad
+    alpha = np.clip(0.5 - dist * 180.0, 0.0, 1.0)
+
+    # Fundo rosa choque vibrante + faixa diagonal escura
+    col = np.zeros((h, w, 3), dtype=np.float32)
+    col[:, :, 0] = 0.98
+    col[:, :, 1] = 0.06
+    col[:, :, 2] = 0.62
+    diag_d = np.abs((v - 0.50) + 0.16 * (u - 0.50)) - 0.24
+    diag_m = np.clip(0.5 - diag_d * 180.0, 0.0, 1.0)
+    col = col * (1.0 - diag_m[:, :, None]) + np.array([0.05, 0.04, 0.10], dtype=np.float32) * diag_m[:, :, None]
+
+    # Borda branca nitida de adesivo vinil
+    border_m = np.clip(1.0 - np.clip((-dist - 0.042) * 180.0, 0.0, 1.0), 0.0, 1.0)
+    col = col * (1.0 - border_m[:, :, None]) + np.array([0.97, 0.97, 0.99], dtype=np.float32) * border_m[:, :, None]
+
+    # Letras grossas "UV!" em amarelo neon vivo
+    ink = np.zeros((h, w), dtype=np.float32)
+    # U
+    u_mask = (
+        ((u >= 0.14) & (u <= 0.22) & (v >= 0.22) & (v <= 0.78))
+        | ((u >= 0.32) & (u <= 0.40) & (v >= 0.22) & (v <= 0.78))
+        | ((u >= 0.14) & (u <= 0.40) & (v >= 0.22) & (v <= 0.35))
+    )
+    # V
+    t_v = np.clip((v - 0.22) / 0.56, 0.0, 1.0)
+    c1 = 0.57 - t_v * 0.105
+    c2 = 0.60 + t_v * 0.105
+    v_mask = (v >= 0.22) & (v <= 0.78) & ((np.abs(u - c1) <= 0.038) | (np.abs(u - c2) <= 0.038))
+    # !
+    ex_mask = ((u >= 0.77) & (u <= 0.85) & (v >= 0.42) & (v <= 0.78)) | ((u >= 0.77) & (u <= 0.85) & (v >= 0.22) & (v <= 0.34))
+    ink[u_mask | v_mask | ex_mask] = 1.0
+    ink *= (1.0 - border_m)
+
+    col = col * (1.0 - ink[:, :, None]) + np.array([1.0, 0.92, 0.18], dtype=np.float32) * ink[:, :, None]
+    arr[:, :, :3] = col
+    arr[:, :, 3] = alpha
+    return arr
+
+
+def build_decal_atlas_material():
+    """Monta atlas 2048x2048 direto das pecas originais em resolucao cheia (zero borrao de Smart UV!)."""
+    ATLAS = 2048
+    canvas = np.zeros((ATLAS, ATLAS, 4), dtype=np.float32)
+
+    slots = {
+        'rush':       ('04-rush-subway.webp',         8,    8, 1008, 496),
+        'zero99':     ('08-tag-zero-99.webp',      1032,    8, 1008, 496),
+        'pantera':    ('21-pantera-neon.webp',        8,  520,  668, 652),
+        'coroa':      ('13-coroa-neon.webp',        692,  520,  668, 652),
+        'setas':      ('15-setas-raios.webp',      1376,  520,  664, 652),
+        'velocidade': ('17-velocidade-wildstyle.webp', 8, 1188, 1008, 424),
+        'v1b3':       ('05-tag-v1b3.webp',         1032, 1188,  492, 424),
+        'uv':         ('__uv__',                   1540, 1188,  500, 424),
+    }
+
+    uv_rects = {}
+    for key, (fname, x0, y0, cw, ch) in slots.items():
+        if fname == '__uv__':
+            patch = _make_uv_sticker_rgba(cw, ch)
+        else:
+            img = load_art_image(fname)
+            iw, ih = img.size[0], img.size[1]
+            raw = np.empty(iw * ih * 4, dtype=np.float32)
+            img.pixels.foreach_get(raw)
+            raw = raw.reshape((ih, iw, 4))
+            # Mantem proporcao real da peca centrada dentro da celula (sem esticar!)
+            scale = min(cw / float(iw), ch / float(ih))
+            rw = max(1, int(round(iw * scale)))
+            rh = max(1, int(round(ih * scale)))
+            resized = _bilinear_resize_rgba(raw, rh, rw)
+            patch = np.zeros((ch, cw, 4), dtype=np.float32)
+            ox = (cw - rw) // 2
+            oy = (ch - rh) // 2
+            patch[oy:oy + rh, ox:ox + rw, :] = resized
+            # Recorta o retangulo exato ocupado pela arte para a UV preencher 100% da arte
+            u0 = (x0 + ox) / float(ATLAS)
+            v0 = (y0 + oy) / float(ATLAS)
+            u1 = (x0 + ox + rw) / float(ATLAS)
+            v1 = (y0 + oy + rh) / float(ATLAS)
+            uv_rects[key] = (u0, v0, u1, v1)
+            canvas[y0:y0 + ch, x0:x0 + cw, :] = patch
+            continue
+        canvas[y0:y0 + ch, x0:x0 + cw, :] = patch
+        uv_rects[key] = (x0 / float(ATLAS), y0 / float(ATLAS), (x0 + cw) / float(ATLAS), (y0 + ch) / float(ATLAS))
+
+    atlas_img = bpy.data.images.new('RifleDecalsAtlas', width=ATLAS, height=ATLAS, alpha=True)
+    atlas_img.colorspace_settings.name = 'sRGB'
+    atlas_img.pixels.foreach_set(canvas.ravel())
+    atlas_img.pack()
+
+    mat = bpy.data.materials.new('RifleDecalMat')
+    mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = nt.nodes.get('Principled BSDF')
+    tex = nt.nodes.new('ShaderNodeTexImage')
+    tex.image = atlas_img
+    nt.links.new(tex.outputs['Color'], bsdf.inputs['Base Color'])
+    nt.links.new(tex.outputs['Alpha'], bsdf.inputs['Alpha'])
+    bsdf.inputs['Metallic'].default_value = 0.08
+    bsdf.inputs['Roughness'].default_value = 0.34
+    return mat, uv_rects
+
+
+def make_projected_decal_card(name, target_obj, side, u_bounds, v_bounds, start_coord, uv_rect, mat, nx=14, ny=8, offset=0.00055):
+    """Cria malha decalque com UV direta 1:1 para o atlas 2048 e projeta rente a superficie curva do alvo."""
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new('UVMap')
+    u0, v0, u1, v1 = uv_rect
+    grid = []
+    for j in range(ny + 1):
+        fv = j / float(ny)
+        row = []
+        for i in range(nx + 1):
+            fu = i / float(nx)
+            ca = u_bounds[0] + fu * (u_bounds[1] - u_bounds[0])
+            cb = v_bounds[0] + fv * (v_bounds[1] - v_bounds[0])
+            if side == 'left':
+                pt = (start_coord, ca, cb)
+            elif side == 'right':
+                pt = (start_coord, ca, cb)
+            else:  # top
+                pt = (ca, cb, start_coord)
+            row.append(bm.verts.new(pt))
+        grid.append(row)
+
+    for j in range(ny):
+        fv0 = j / float(ny)
+        fv1 = (j + 1) / float(ny)
+        for i in range(nx):
+            fu0 = i / float(nx)
+            fu1 = (i + 1) / float(nx)
+            f = bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
+            uvs = [
+                (u0 + fu0 * (u1 - u0), v0 + fv0 * (v1 - v0)),
+                (u0 + fu1 * (u1 - u0), v0 + fv0 * (v1 - v0)),
+                (u0 + fu1 * (u1 - u0), v0 + fv1 * (v1 - v0)),
+                (u0 + fu0 * (u1 - u0), v0 + fv1 * (v1 - v0)),
+            ]
+            for loop, uv in zip(f.loops, uvs):
+                loop[uv_layer].uv = uv
+
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.data.materials.append(mat)
+
+    mod = obj.modifiers.new(name='Shrinkwrap', type='SHRINKWRAP')
+    mod.wrap_method = 'PROJECT'
+    mod.use_negative_direction = True
+    mod.use_positive_direction = True
+    if side in ('left', 'right'):
+        mod.use_project_x = True
+        mod.use_project_y = False
+        mod.use_project_z = False
+    else:
+        mod.use_project_x = False
+        mod.use_project_y = False
+        mod.use_project_z = True
+    mod.target = target_obj
+    mod.offset = offset
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    set_smooth_polys(obj)
+    return obj
+
+
+def build_rifle_decals(body_objs):
+    """Cria todos os grafites e adesivo 'UV!' como malha decalque propria com atlas 2048x2048 nitido."""
+    by_name = {o.name: o for o in body_objs}
+    decal_mat, uv_rects = build_decal_atlas_material()
+    specs = [
+        # Lado esquerdo (-X, hero side em primeira pessoa!)
+        ('Decal_RUSH',       'SideArmorPlateL', 'left',  (0.098, -0.102), (-0.006, 0.036), -0.036, 'rush',       16,  8, 0.00055),
+        ('Decal_ZERO99',     'HandguardMain',   'left',  (0.286,  0.136), (-0.012, 0.032), -0.034, 'zero99',     16,  8, 0.00060),
+        ('Decal_PANTERA',    'TacticalStock',   'left',  (-0.156, -0.244), (-0.008, 0.036), -0.028, 'pantera',   12, 10, 0.00060),
+        ('Decal_COROA',      'OpticHoodArch',   'left',  (-0.076, -0.134), (0.076, 0.108), -0.032, 'coroa',      10,  8, 0.00060),
+        ('Decal_UV',         'LowerReceiver',   'left',  (0.090,  0.028), (-0.048, -0.020), -0.030, 'uv',         8,  6, 0.00060),
+        # Chanfro superior esquerdo (+Z) do guarda-mao ao lado do trilho
+        ('Decal_SETAS',      'HandguardMain',   'top',   (-0.025, -0.013), (0.148, 0.286),   0.052, 'setas',      6, 14, 0.00060),
+        # Lado direito (+X)
+        ('Decal_VELOCIDADE', 'UpperReceiver',   'right', (-0.088, 0.098), (-0.004, 0.038),  0.034, 'velocidade', 14,  8, 0.00060),
+        ('Decal_V1B3',       'TacticalStock',   'right', (-0.244, -0.156), (-0.008, 0.036), 0.028, 'v1b3',       10,  8, 0.00060),
+    ]
+    decal_objs = []
+    for name, target_name, side, ub, vb, sc, key, nx, ny, off in specs:
+        target_obj = by_name.get(target_name)
+        if target_obj is None:
+            print(f'Aviso: alvo de decalque {target_name} nao encontrado')
+            continue
+        decal_objs.append(
+            make_projected_decal_card(name, target_obj, side, ub, vb, sc, uv_rects[key], decal_mat, nx=nx, ny=ny, offset=off)
+        )
+    return decal_objs
+
+
 def export_glb(objs, out_path):
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs:
@@ -2143,7 +2410,7 @@ def export_glb(objs, out_path):
         export_yup=True,
         export_apply=True,
         export_image_format='WEBP',
-        export_image_quality=64,
+        export_image_quality=88,
         export_meshopt_compression_enable=True,
         export_materials='EXPORT',
     )
@@ -2152,26 +2419,32 @@ def export_glb(objs, out_path):
 def main():
     clear_scene()
     body_objs, glass_objs, neon_objs = build_rifle_geometry()
+    decal_objs = build_rifle_decals(body_objs)
     hand_objs, hand_led_objs, hand_glow_objs = build_fps_hands()
 
     body_mesh = join_objects(body_objs, 'RifleBody')
+    decal_mesh = join_objects(decal_objs, 'RifleDecals')
     hands_mesh = join_objects(hand_objs, 'RifleHands')
     glass_mesh = join_objects(glass_objs, 'RifleGlass')
     arm_led_mesh = join_objects(hand_led_objs, 'CyberArmLED')
     arm_glow_mesh = join_objects(hand_glow_objs, 'CyberArmGlow')
     neon_mesh = join_objects(neon_objs, 'RifleNeon')
 
-    tri_count = sum(len(p.vertices) - 2 for o in (body_mesh, hands_mesh, glass_mesh, arm_led_mesh, arm_glow_mesh, neon_mesh) for p in o.data.polygons)
-    print(f'Rifle v7 + Mãos Cyberpunk Neon modelado: {tri_count} triângulos')
+    tri_count = sum(
+        len(p.vertices) - 2
+        for o in (body_mesh, decal_mesh, hands_mesh, glass_mesh, arm_led_mesh, arm_glow_mesh, neon_mesh)
+        for p in o.data.polygons
+    )
+    print(f'Rifle v8 (Metal PBR 2K + Decalques Nitidos 2K + Maos Cyberpunk) modelado: {tri_count} triangulos')
 
-    # Rifle: BaseColor 1024 + Normal/ORM 1024/512; Mãos Cyberpunk: BaseColor 1024 + Normal/ORM 512 (comprimido WebP + Meshopt <= 2,5 MB!)
-    bake_pbr_package(body_mesh, 'Rifle', col_size=1024, map_size=1024, ao_samples=16)
-    bake_pbr_package(hands_mesh, 'Hands', col_size=1024, map_size=512, ao_samples=14)
+    # Rifle metal PBR em 2048x2048 (BaseColor + Normal + ORM); Maos em 1024x1024; Decalques direto em atlas 2048x2048 sem rebake!
+    bake_pbr_package(body_mesh, 'Rifle', col_size=2048, map_size=2048, ao_samples=16)
+    bake_pbr_package(hands_mesh, 'Hands', col_size=1024, map_size=1024, ao_samples=14)
 
-    # Exporta neon_mesh POR ÚLTIMO para manter a ordem esperada pelo teste da arma na tela.
-    export_glb([body_mesh, hands_mesh, glass_mesh, arm_led_mesh, arm_glow_mesh, neon_mesh], OUT_GLB)
+    # Exporta neon_mesh POR ULTIMO para manter a ordem esperada pelo teste da arma na tela.
+    export_glb([body_mesh, decal_mesh, hands_mesh, glass_mesh, arm_led_mesh, arm_glow_mesh, neon_mesh], OUT_GLB)
     size_kb = os.path.getsize(OUT_GLB) / 1024.0
-    print(f'GLB PBR v7 (Rifle + Mãos Cyberpunk Neon) exportado em {OUT_GLB} ({size_kb:.1f} KB)')
+    print(f'GLB PBR v8 exportado em {OUT_GLB} ({size_kb:.1f} KB)')
 
 
 if __name__ == '__main__':

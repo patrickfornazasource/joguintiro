@@ -263,9 +263,19 @@ export function createViewmodel(cfg = VIEWMODEL) {
   let amp = 0;
   let assetsReady = Object.keys(GLB_WEAPONS).length === 0;
 
-  function applyPaintedGlb(id, gltfScene, spec) {
+  function applyPaintedGlb(id, gltfScene, spec, renderer = null) {
     const container = models[id];
     if (!container) return;
+    const maxAniso = Math.max(4, renderer?.capabilities?.getMaxAnisotropy?.() ?? 16);
+    const tuneTex = (tex, srgb = false) => {
+      if (!tex) return;
+      if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+      tex.generateMipmaps = true;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.anisotropy = maxAniso;
+      tex.needsUpdate = true;
+    };
     // Descarta a geometria provisória de fallback antes de encaixar o .glb pintado.
     while (container.children.length) {
       const child = container.children[0];
@@ -275,8 +285,6 @@ export function createViewmodel(cfg = VIEWMODEL) {
       });
     }
     container.scale.setScalar(1);
-    const paintedMeshes = [];
-    const neonMeshes = [];
     gltfScene.traverse((o) => {
       if (!o.isMesh) return;
       const matName = o.material?.name ?? '';
@@ -294,19 +302,32 @@ export function createViewmodel(cfg = VIEWMODEL) {
           transparent: true,
           opacity: 0.24,
           depthWrite: false,
-          envMapIntensity: 1.6,
+          envMapIntensity: 1.75,
         });
-      } else if (o.material) {
-        // Mantém o material PBR completo do .glb (BaseColor + Normal + ORM [AO/Roughness/Metallic]).
-        if (o.material.map) {
-          o.material.map.colorSpace = THREE.SRGBColorSpace;
-          o.material.map.anisotropy = 4;
+      } else if (matName.includes('Decal') || o.name.includes('Decal')) {
+        // Grafites e adesivos em malha própria de alta nitidez (tinta acetinada sobre o metal).
+        if (o.material) {
+          tuneTex(o.material.map, true);
+          o.material.transparent = true;
+          o.material.alphaTest = 0.08;
+          o.material.depthWrite = false;
+          o.material.polygonOffset = true;
+          o.material.polygonOffsetFactor = -2;
+          o.material.polygonOffsetUnits = -2;
+          o.material.metalness = 0.08;
+          o.material.roughness = 0.34;
+          o.material.envMapIntensity = 0.90;
+          o.material.needsUpdate = true;
         }
-        if (o.material.normalMap) o.material.normalMap.anisotropy = 4;
-        if (o.material.roughnessMap) o.material.roughnessMap.anisotropy = 4;
-        if (o.material.metalnessMap) o.material.metalnessMap.anisotropy = 4;
+      } else if (o.material) {
+        // Mantém o material PBR metálico completo do .glb (BaseColor + Normal + ORM [AO/Roughness/Metallic]).
+        tuneTex(o.material.map, true);
+        tuneTex(o.material.normalMap, false);
+        tuneTex(o.material.roughnessMap, false);
+        tuneTex(o.material.metalnessMap, false);
+        tuneTex(o.material.aoMap, false);
         if (o.material.aoMap) o.material.aoMapIntensity = 0.85;
-        o.material.envMapIntensity = 1.45;
+        o.material.envMapIntensity = 1.85;
         o.material.needsUpdate = true;
       }
     });
@@ -378,7 +399,7 @@ export function createViewmodel(cfg = VIEWMODEL) {
         const envMap = worldScene ? captureMapEnvMap(renderer, worldScene) : createWeaponEnvMap(renderer);
         if (envMap) {
           scene.environment = envMap;
-          scene.environmentIntensity = 1.25;
+          scene.environmentIntensity = 1.65;
         }
       }
       const prev = {};
@@ -402,7 +423,7 @@ export function createViewmodel(cfg = VIEWMODEL) {
         entries.map(([id, spec]) =>
           loader
             .loadAsync(spec.url)
-            .then((gltf) => applyPaintedGlb(id, gltf.scene, spec))
+            .then((gltf) => applyPaintedGlb(id, gltf.scene, spec, renderer))
             .catch((err) => console.warn(`LUZ NEGRA: falha ao carregar ${spec.url}:`, err)),
         ),
       );
