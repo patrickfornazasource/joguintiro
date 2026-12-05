@@ -519,7 +519,7 @@ export function generateFloorConcreteTextures(seed = 303, opts = {}) {
   const rCtx = roughnessCanvas.getContext('2d');
   const rng = createSeededRng(seed);
 
-  ctx.fillStyle = '#6d667c';
+  ctx.fillStyle = '#767880';
   ctx.fillRect(0, 0, size, size);
   bCtx.fillStyle = '#808080';
   bCtx.fillRect(0, 0, size, size);
@@ -528,7 +528,7 @@ export function generateFloorConcreteTextures(seed = 303, opts = {}) {
   rCtx.fillRect(0, 0, size, size);
 
   const step = size / 4;
-  ctx.strokeStyle = 'rgba(42,38,56,0.30)';
+  ctx.strokeStyle = 'rgba(40,42,48,0.32)';
   ctx.lineWidth = 2.2;
   bCtx.strokeStyle = '#3c3c3c';
   bCtx.lineWidth = 2.2;
@@ -538,12 +538,12 @@ export function generateFloorConcreteTextures(seed = 303, opts = {}) {
     bCtx.beginPath(); bCtx.moveTo(k, 0); bCtx.lineTo(k, size); bCtx.stroke();
     bCtx.beginPath(); bCtx.moveTo(0, k); bCtx.lineTo(size, k); bCtx.stroke();
   }
-  // Variação larga de desgaste e manchas de concreto
+  // Variação larga de desgaste e manchas de concreto (neutro para responder a cada zona de luz)
   for (let i = 0; i < 42; i++) {
     const mx = rng() * size;
     const my = rng() * size;
     const mr = 28 + rng() * 88;
-    airbrush(ctx, mx, my, mr, rng() > 0.5 ? '#968fa8' : '#433c54', 0.17);
+    airbrush(ctx, mx, my, mr, rng() > 0.5 ? '#96989e' : '#4b4d56', 0.17);
   }
   // Poças molhadas orgânicas (vários lóbulos irregulares espalhados, sem parecer ovais repetidas!)
   for (let i = 0; i < 4; i++) {

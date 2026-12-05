@@ -90,16 +90,18 @@ function isFloorSpotSafe(x, z, map, clearance = 3.0) {
 /** Textura procedural para laje de concreto cinza médio do teto (nunca preto). */
 function createCeilingMaterial() {
   if (typeof document === 'undefined') {
-    return new THREE.MeshStandardMaterial({ color: '#78718a', roughness: 0.88, side: THREE.FrontSide });
+    const m = new THREE.MeshStandardMaterial({ color: '#7a7c82', roughness: 0.88, side: THREE.FrontSide });
+    m.userData.artRole = 'ceiling';
+    return m;
   }
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 512;
   const ctx = c.getContext('2d');
   const rng = createSeededRng(701);
-  ctx.fillStyle = '#766f88';
+  ctx.fillStyle = '#7a7c82';
   ctx.fillRect(0, 0, 512, 512);
-  ctx.strokeStyle = 'rgba(46,40,64,0.42)';
+  ctx.strokeStyle = 'rgba(46,48,56,0.42)';
   ctx.lineWidth = 4;
   for (let k = 0; k <= 512; k += 128) {
     ctx.beginPath(); ctx.moveTo(k, 0); ctx.lineTo(k, 512); ctx.stroke();
@@ -110,7 +112,7 @@ function createCeilingMaterial() {
     const y = rng() * 512;
     const r = 24 + rng() * 70;
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, rng() > 0.5 ? 'rgba(165,158,190,0.22)' : 'rgba(54,48,72,0.22)');
+    g.addColorStop(0, rng() > 0.5 ? 'rgba(170,174,184,0.22)' : 'rgba(54,56,66,0.22)');
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g;
     ctx.fillRect(x - r, y - r, r * 2, r * 2);
@@ -120,14 +122,16 @@ function createCeilingMaterial() {
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(8, 8);
   tex.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshStandardMaterial({
+  const mat = new THREE.MeshStandardMaterial({
     map: tex,
-    emissive: new THREE.Color(0x5b5370),
+    emissive: new THREE.Color(0x525660),
     emissiveMap: tex,
-    emissiveIntensity: 0.62,
+    emissiveIntensity: 0.40,
     roughness: 0.88,
     metalness: 0.05,
   });
+  mat.userData.artRole = 'ceiling';
+  return mat;
 }
 
 /** Textura procedural de letreiro de neon emissivo (Canvas 2D à mão, sem fonte limpa). */
@@ -245,20 +249,23 @@ export function createSubsoloProps(map, mats) {
   const spanZ = innerMaxZ - innerMinZ;
   const isTreino = map.id === 'treino';
 
-  // Materiais compartilhados em tons médios legíveis (teto e vigas cinza médio, nunca preto)
+  // Materiais compartilhados em tons neutros (respondem a cada variacao de iluminacao)
   const ceilMat = createCeilingMaterial();
   const steelMat = mats.darkMetal;
-  const beamMat = new THREE.MeshStandardMaterial({ color: '#645d78', emissive: new THREE.Color(0x282336), emissiveIntensity: 0.32, roughness: 0.44, metalness: 0.52, envMapIntensity: 1.15 });
-  const pipeMat = new THREE.MeshStandardMaterial({ color: '#706986', emissive: new THREE.Color(0x2b253b), emissiveIntensity: 0.28, roughness: 0.38, metalness: 0.58, envMapIntensity: 1.2 });
-  const concreteTrimMat = new THREE.MeshStandardMaterial({ color: '#655e78', roughness: 0.86, metalness: 0.05 });
-  const crateMat = new THREE.MeshStandardMaterial({ color: '#584f69', roughness: 0.82, metalness: 0.15 });
-  const barrelMat = new THREE.MeshStandardMaterial({ color: '#465670', roughness: 0.45, metalness: 0.62 });
+  const beamMat = new THREE.MeshStandardMaterial({ color: '#6b6f78', emissive: new THREE.Color(0x282b34), emissiveIntensity: 0.28, roughness: 0.44, metalness: 0.52, envMapIntensity: 1.15 });
+  beamMat.userData.artRole = 'beam';
+  const pipeMat = new THREE.MeshStandardMaterial({ color: '#757983', emissive: new THREE.Color(0x2c303a), emissiveIntensity: 0.24, roughness: 0.38, metalness: 0.58, envMapIntensity: 1.2 });
+  pipeMat.userData.artRole = 'pipe';
+  const concreteTrimMat = new THREE.MeshStandardMaterial({ color: '#6a6d76', roughness: 0.86, metalness: 0.05 });
+  const crateMat = new THREE.MeshStandardMaterial({ color: '#5c5864', roughness: 0.82, metalness: 0.15 });
+  const barrelMat = new THREE.MeshStandardMaterial({ color: '#465872', roughness: 0.45, metalness: 0.62 });
   const extinguisherMat = new THREE.MeshStandardMaterial({ color: '#e0422b', roughness: 0.36, metalness: 0.35 });
-  const glassPaneMat = new THREE.MeshBasicMaterial({ color: '#7ea2ff', transparent: true, opacity: 0.72 });
-  const doorPanelMat = new THREE.MeshStandardMaterial({ color: '#39334a', roughness: 0.55, metalness: 0.55 });
-  const cableMat = new THREE.MeshStandardMaterial({ color: '#2b2538', roughness: 0.75 });
+  const glassPaneMat = new THREE.MeshBasicMaterial({ color: '#8ab0ff', transparent: true, opacity: 0.72 });
+  glassPaneMat.userData.artRole = 'windowGlass';
+  const doorPanelMat = new THREE.MeshStandardMaterial({ color: '#393846', roughness: 0.55, metalness: 0.55 });
+  const cableMat = new THREE.MeshStandardMaterial({ color: '#2b2b34', roughness: 0.75 });
 
-  // Materiais de tubos de LED (cores por zona: roxo UV, azul elétrico, rosa, ciano e âmbar)
+  // Materiais de tubos de LED (cores por zona: roxo UV, azul eletrico, rosa, ciano e ambar)
   const ledMats = {
     purple: new THREE.MeshBasicMaterial({ color: 0x9b7aff }),
     blue: new THREE.MeshBasicMaterial({ color: 0x6ba6ff }),
@@ -273,6 +280,12 @@ export function createSubsoloProps(map, mats) {
     cyan: new THREE.MeshBasicMaterial({ color: 0x22f2ff, transparent: true, opacity: 0.28, depthWrite: false }),
     amber: new THREE.MeshBasicMaterial({ color: 0xffa840, transparent: true, opacity: 0.30, depthWrite: false }),
   };
+  for (const key of Object.keys(ledMats)) {
+    ledMats[key].userData.artRole = 'ledTube';
+    ledMats[key].userData.ledColor = key;
+    haloMats[key].userData.artRole = 'ledHalo';
+    haloMats[key].userData.ledColor = key;
+  }
 
   // =========================================================================
   // 1. TETO REAL DE CONCRETO (troca o breu preto por laje arquitetônica)

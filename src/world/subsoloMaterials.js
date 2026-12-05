@@ -145,7 +145,8 @@ export function createSubsoloMaterials(mapId = 'sandbox', { quality = null } = {
         metalness: 0.22,
         envMapIntensity: 1.45,
       })
-    : new THREE.MeshStandardMaterial({ color: '#6d667c', roughness: 0.85 });
+    : new THREE.MeshStandardMaterial({ color: '#767880', roughness: 0.85 });
+  floorConcrete.userData.artRole = 'floor';
 
   // Concreto base escuro para a caixa estrutural atrás dos painéis e partes não visíveis (ex.: fosso)
   const baseConcrete = new THREE.MeshStandardMaterial({

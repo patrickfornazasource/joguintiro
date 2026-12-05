@@ -1,11 +1,12 @@
-// Iluminação de galpão abandonado com atmosfera e claridade garantida (ETAPA C / F5-05).
-// Poucas luzes dinâmicas reais (4 a 6 PointLights no máximo), o resto em quads/feixes aditivos
-// baratos (god rays de janelas, poças de luz no chão, lavagem de cor dos LEDs por zona) +
-// envMap estático leve para reflexo dos LEDs nas poças molhadas do chão e nas vigas (60 FPS).
+// Iluminacao final de galpao abandonado (ETAPA C / F5-05, mistura A+B aprovada pelo dono):
+// contraste noturno, sombras marcadas, feixes de janela e reflexos vivos nas pocas molhadas (A),
+// combinados com concreto neutro e 4 zonas de cor distintas (ambar, ciano, rosa, verde UV) sem
+// chao roxo uniforme (B). No Treino a luz base e puxada mais perto da B para nenhum corredor ou
+// spawn ficar escuro demais. Maximo 6 PointLights reais por mapa (2 em baixa) para 60 FPS.
 import * as THREE from 'three';
 import { ART_PALETTE, artSettings, getArtQuality, onArtSettingsChange } from '../config/artPalette.js';
 
-/** Cria um envMap estático 128x128 com tubos de LED e janelas no teto para reflexos baratos nas poças. */
+/** Cria um envMap estatico 128x128 de galpao noturno com tubos coloridos variados para reflexos nas pocas. */
 function createSubsoloEnvMap(renderer) {
   if (!renderer || typeof document === 'undefined') return null;
   try {
@@ -17,47 +18,48 @@ function createSubsoloEnvMap(renderer) {
       drawFn(ctx, 128, 128);
       return c;
     };
-    // Ordem CubeTexture: +x, -x, +y (teto com LEDs!), -y (chão), +z, -z
+
     const makeWall = (c1, c2) => faceCanvas((ctx, w, h) => {
       const g = ctx.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, '#5a5078');
-      g.addColorStop(0.5, '#3d3554');
-      g.addColorStop(1, '#4c4459');
+      g.addColorStop(0, '#363c4a');
+      g.addColorStop(0.5, '#1e222d');
+      g.addColorStop(1, '#2a2e39');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
-      // Faixas luminosas de janela e LED refletíveis nas poças
       ctx.fillStyle = c1;
-      ctx.fillRect(10, 14, 46, 12);
+      ctx.fillRect(10, 14, 48, 11);
       ctx.fillStyle = c2;
-      ctx.fillRect(70, 18, 46, 10);
+      ctx.fillRect(68, 18, 48, 10);
     });
+
     const topFace = faceCanvas((ctx, w, h) => {
-      ctx.fillStyle = '#4f4866';
+      ctx.fillStyle = '#252a36';
       ctx.fillRect(0, 0, w, h);
-      // Tubos de LED coloridos no teto para brilhar nas poças molhadas do chão!
       const tubes = [
-        { x: 14, y: 18, w: 42, h: 7, c: '#c4b0ff' },
-        { x: 70, y: 24, w: 44, h: 7, c: '#ff7be8' },
-        { x: 16, y: 62, w: 46, h: 7, c: '#7af5ff' },
-        { x: 68, y: 74, w: 46, h: 7, c: '#7da6ff' },
-        { x: 34, y: 102, w: 54, h: 7, c: '#ffdf9a' },
+        { x: 10, y: 15, w: 50, h: 10, c: '#38f4ff' },
+        { x: 66, y: 22, w: 50, h: 10, c: '#ff4be4' },
+        { x: 12, y: 58, w: 50, h: 10, c: '#ffd074' },
+        { x: 68, y: 74, w: 48, h: 10, c: '#8eff52' },
+        { x: 30, y: 102, w: 56, h: 9, c: '#54a4ff' },
       ];
       for (const t of tubes) {
         ctx.fillStyle = t.c;
         ctx.fillRect(t.x, t.y, t.w, t.h);
       }
     });
+
     const botFace = faceCanvas((ctx, w, h) => {
-      ctx.fillStyle = '#5c5468';
+      ctx.fillStyle = '#333742';
       ctx.fillRect(0, 0, w, h);
     });
+
     const cube = new THREE.CubeTexture([
-      makeWall('#ff7be8', '#7af5ff'),
-      makeWall('#7af5ff', '#ffcf7a'),
+      makeWall('#38f4ff', '#ffd074'),
+      makeWall('#ff4be4', '#8eff52'),
       topFace,
       botFace,
-      makeWall('#7da6ff', '#c4b0ff'),
-      makeWall('#ff7be8', '#ffcf7a'),
+      makeWall('#54a4ff', '#ffd074'),
+      makeWall('#38f4ff', '#ff4be4'),
     ]);
     cube.colorSpace = THREE.SRGBColorSpace;
     cube.needsUpdate = true;
@@ -67,7 +69,7 @@ function createSubsoloEnvMap(renderer) {
   }
 }
 
-/** Textura radial suave para poças de luz no chão e lavagens de cor dos LEDs (aditiva, barata). */
+/** Textura radial suave para pocas de luz no chao e lavagens aditivas de cor. */
 function createGlowPoolTexture() {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
@@ -94,13 +96,12 @@ function createGodRayTexture() {
   c.height = 256;
   const ctx = c.getContext('2d');
   const vg = ctx.createLinearGradient(0, 0, 0, 256);
-  vg.addColorStop(0, 'rgba(255,255,255,0.68)');
-  vg.addColorStop(0.45, 'rgba(255,255,255,0.24)');
+  vg.addColorStop(0, 'rgba(255,255,255,0.72)');
+  vg.addColorStop(0.45, 'rgba(255,255,255,0.26)');
   vg.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = vg;
   ctx.fillRect(0, 0, 128, 256);
 
-  // Atenua suavemente nas bordas esquerda e direita para não parecer retângulo duro
   ctx.globalCompositeOperation = 'destination-in';
   const hg = ctx.createLinearGradient(0, 0, 128, 0);
   hg.addColorStop(0, 'rgba(255,255,255,0)');
@@ -115,36 +116,32 @@ function createGodRayTexture() {
   return tex;
 }
 
-/** Zonas de luz pontual reais (estritamente 4 a 6 no máximo por mapa para 60 FPS). */
+/** Zonas de luz pontual reais (estritamente 6 no maximo por mapa) na mistura A+B. */
 function zoneLightsForMap(mapId) {
   if (mapId === 'treino') {
     return [
-      // Zona Azul/Ciano (corredor norte, estações 1-3)
-      { color: ART_PALETTE.CYAN, pos: [-25, 11, 77], intensity: 68, distance: 65 },
-      { color: ART_PALETTE.ELECTRIC_BLUE, pos: [30, 11, 77], intensity: 72, distance: 65 },
-      // Zona Rosa/Roxo UV (corredor leste, estações 4-6)
-      { color: ART_PALETTE.PINK, pos: [77, 11, 24], intensity: 72, distance: 65 },
-      { color: ART_PALETTE.UV_PURPLE, pos: [77, 11, -24], intensity: 72, distance: 65 },
-      // Zona Azul/Rosa (corredor sul, estações 7-8)
-      { color: ART_PALETTE.ELECTRIC_BLUE, pos: [-12, 11, -77], intensity: 68, distance: 65 },
-      // Zona Âmbar quente de serviço (corredor oeste, estação 9 escada + alvos)
-      { color: ART_PALETTE.AMBER, pos: [-77, 9, -38], intensity: 74, distance: 65 },
+      { color: ART_PALETTE.CYAN, pos: [-25, 11, 77], intensity: 108, distance: 56, decay: 1.58 },
+      { color: ART_PALETTE.LIME, pos: [30, 11, 77], intensity: 100, distance: 56, decay: 1.58 },
+      { color: ART_PALETTE.CYAN, pos: [77, 10.5, 38], intensity: 122, distance: 48, decay: 1.65 },
+      { color: ART_PALETTE.PINK, pos: [77, 10.5, 4], intensity: 126, distance: 48, decay: 1.65 },
+      { color: ART_PALETTE.LIME, pos: [77, 10.5, -26], intensity: 108, distance: 50, decay: 1.65 },
+      { color: ART_PALETTE.AMBER, pos: [-77, 9.5, -36], intensity: 118, distance: 58, decay: 1.55 },
     ];
   }
-  // Sandbox: 6 luzes reais distribuídas entre azul/ciano (norte), rosa/UV (sul/meio) e âmbar de serviço
+  // Sandbox: 4 zonas distintas (ambar na frente/escada, ciano na esquerda, rosa na direita, verde UV no salto)
   return [
-    { color: ART_PALETTE.CYAN, pos: [-19, 9.5, -14], intensity: 52, distance: 44 },
-    { color: ART_PALETTE.ELECTRIC_BLUE, pos: [19, 9.5, -6], intensity: 54, distance: 44 },
-    { color: ART_PALETTE.PINK, pos: [0, 10, 16], intensity: 50, distance: 44 },
-    { color: ART_PALETTE.UV_PURPLE, pos: [-3, 10, -2], intensity: 52, distance: 46 },
-    { color: ART_PALETTE.AMBER, pos: [-6, 7.5, 8], intensity: 48, distance: 38 },
-    { color: ART_PALETTE.AMBER, pos: [21, 9.0, 20], intensity: 48, distance: 38 },
+    { color: ART_PALETTE.AMBER, pos: [-6, 8.0, 15], intensity: 108, distance: 38, decay: 1.65 },
+    { color: ART_PALETTE.CYAN, pos: [-20, 9.2, -10], intensity: 132, distance: 40, decay: 1.70 },
+    { color: ART_PALETTE.PINK, pos: [20, 9.2, -4], intensity: 132, distance: 40, decay: 1.70 },
+    { color: ART_PALETTE.LIME, pos: [16, 8.6, 17], intensity: 102, distance: 36, decay: 1.70 },
+    { color: ART_PALETTE.ELECTRIC_BLUE, pos: [0, 10.5, -22], intensity: 118, distance: 42, decay: 1.65 },
+    { color: ART_PALETTE.AMBER, pos: [-18, 8.2, 16], intensity: 90, distance: 34, decay: 1.70 },
   ];
 }
 
 /**
- * Monta os feixes de luz ("god rays" baratos), poças de luz no chão e lavagens aditivas de cor
- * dos LEDs por zona (zero luz real extra, custo mínimo de GPU).
+ * Monta feixes de janela ("god rays"), pocas de luz no chao e lavagens aditivas por zona
+ * (zero luz real extra, custo minimo de GPU).
  */
 function buildAtmosphereQuads(mapId, quality) {
   const group = new THREE.Group();
@@ -189,24 +186,50 @@ function buildAtmosphereQuads(mapId, quality) {
 
   const unitPlane = new THREE.PlaneGeometry(1, 1);
 
-  // Poças de luz no chão + lavagem de cor nas paredes e teto ao redor das zonas LED
   const floorPools = mapId === 'treino'
     ? [
-        { x: -77, z: -48, rx: 14, rz: 16, color: ART_PALETTE.AMBER, op: 0.24 }, // escada estação 9
-        { x: -77, z: 12, rx: 16, rz: 20, color: ART_PALETTE.AMBER, op: 0.20 }, // área de alvos
-        { x: 77, z: 28, rx: 15, rz: 22, color: ART_PALETTE.PINK, op: 0.22 }, // corredor corrida parede 4
-        { x: 77, z: -16, rx: 15, rz: 18, color: ART_PALETTE.UV_PURPLE, op: 0.24 }, // torre 5/6
-        { x: -60, z: 77, rx: 18, rz: 16, color: ART_PALETTE.CYAN, op: 0.20 }, // estação 1
-        { x: 24, z: 77, rx: 18, rz: 16, color: ART_PALETTE.ELECTRIC_BLUE, op: 0.20 }, // estação 3
-        { x: -16, z: -77, rx: 22, rz: 16, color: ART_PALETTE.PINK, op: 0.20 }, // estação 8
+        { x: -77, z: -46, rx: 14, rz: 16, color: ART_PALETTE.AMBER, op: 0.24 },
+        { x: -77, z: 12, rx: 15, rz: 18, color: ART_PALETTE.CYAN, op: 0.20 },
+        { x: 77, z: 36, rx: 14, rz: 18, color: ART_PALETTE.CYAN, op: 0.24 },
+        { x: 77, z: 6, rx: 14, rz: 18, color: ART_PALETTE.PINK, op: 0.24 },
+        { x: 77, z: -26, rx: 14, rz: 18, color: ART_PALETTE.LIME, op: 0.22 },
+        { x: -55, z: 77, rx: 16, rz: 14, color: ART_PALETTE.CYAN, op: 0.22 },
+        { x: -16, z: -77, rx: 20, rz: 14, color: ART_PALETTE.PINK, op: 0.22 },
       ]
     : [
-        { x: 0, z: 16, rx: 16, rz: 14, color: ART_PALETTE.PINK, op: 0.20 }, // zona rosa (spawn sul)
-        { x: -18, z: -10, rx: 15, rz: 18, color: ART_PALETTE.CYAN, op: 0.22 }, // zona ciano (corredor oeste)
-        { x: 18, z: -6, rx: 15, rz: 18, color: ART_PALETTE.ELECTRIC_BLUE, op: 0.22 }, // zona azul (corredor leste)
-        { x: -6, z: 8, rx: 12, rz: 12, color: ART_PALETTE.AMBER, op: 0.24 }, // refletor âmbar (escada)
-        { x: 0, z: -18, rx: 18, rz: 12, color: ART_PALETTE.UV_PURPLE, op: 0.22 }, // fundo norte
-        { x: 14, z: 18, rx: 14, rz: 12, color: ART_PALETTE.AMBER, op: 0.22 }, // zona salto leste
+        { x: -8, z: 14, rx: 14, rz: 12, color: ART_PALETTE.AMBER, op: 0.22 },
+        { x: -19, z: -10, rx: 14, rz: 18, color: ART_PALETTE.CYAN, op: 0.26 },
+        { x: 19, z: -6, rx: 14, rz: 18, color: ART_PALETTE.PINK, op: 0.26 },
+        { x: 16, z: 17, rx: 13, rz: 12, color: ART_PALETTE.LIME, op: 0.22 },
+        { x: 0, z: -20, rx: 16, rz: 12, color: ART_PALETTE.ELECTRIC_BLUE, op: 0.22 },
+      ];
+
+  const wallWashes = mapId === 'treino'
+    ? [
+        { x: 98.8, y: 11, z: 34, ry: -Math.PI / 2, w: 24, h: 12, color: ART_PALETTE.CYAN, op: 0.20 },
+        { x: 55.3, y: 11, z: 8, ry: Math.PI / 2, w: 24, h: 12, color: ART_PALETTE.PINK, op: 0.20 },
+        { x: 98.8, y: 11, z: -24, ry: -Math.PI / 2, w: 24, h: 12, color: ART_PALETTE.LIME, op: 0.18 },
+        { x: -98.8, y: 10, z: -40, ry: Math.PI / 2, w: 24, h: 12, color: ART_PALETTE.AMBER, op: 0.22 },
+      ]
+    : [
+        { x: 0, y: 11.5, z: -28.85, ry: 0, w: 24, h: 12, color: ART_PALETTE.ELECTRIC_BLUE, op: 0.20 },
+        { x: -28.85, y: 10.5, z: -10, ry: Math.PI / 2, w: 22, h: 11, color: ART_PALETTE.CYAN, op: 0.22 },
+        { x: 28.85, y: 10.5, z: -4, ry: -Math.PI / 2, w: 22, h: 11, color: ART_PALETTE.PINK, op: 0.22 },
+        { x: -28.85, y: 8.5, z: 12, ry: Math.PI / 2, w: 18, h: 10, color: ART_PALETTE.AMBER, op: 0.22 },
+        { x: 28.85, y: 8.5, z: 16, ry: -Math.PI / 2, w: 18, h: 10, color: ART_PALETTE.LIME, op: 0.18 },
+      ];
+
+  const rays = mapId === 'treino'
+    ? [
+        { x: 93, y: 9.8, z: 32, w: 6.2, h: 15.5, ry: -Math.PI / 2, tiltZ: 0.34, color: '#78f2ff', op: 0.20 },
+        { x: 93, y: 9.8, z: -12, w: 6.2, h: 15.5, ry: -Math.PI / 2, tiltZ: 0.34, color: '#ff8be8', op: 0.18 },
+        { x: -93, y: 9.8, z: -44, w: 6.2, h: 15.5, ry: Math.PI / 2, tiltZ: -0.34, color: '#ffdf9e', op: 0.20 },
+      ]
+    : [
+        { x: -23.5, y: 9.8, z: -10, w: 6.2, h: 15.0, ry: Math.PI / 2, tiltZ: -0.38, color: '#7af2ff', op: 0.22 },
+        { x: -23.5, y: 9.8, z: 10, w: 5.8, h: 15.0, ry: Math.PI / 2, tiltZ: -0.38, color: '#ffdf9e', op: 0.22 },
+        { x: 23.5, y: 9.8, z: -8, w: 6.2, h: 15.0, ry: -Math.PI / 2, tiltZ: 0.38, color: '#ff8be8', op: 0.22 },
+        { x: 0, y: 9.8, z: -23.5, w: 6.8, h: 15.0, ry: 0, tiltX: 0.38, color: '#9ad8ff', op: 0.20 },
       ];
 
   for (const p of floorPools) {
@@ -217,22 +240,6 @@ function buildAtmosphereQuads(mapId, quality) {
     group.add(m);
   }
 
-  // Lavagem de cor suave nas paredes (glow barato ao redor dos LEDs de zona e luminárias âmbar)
-  const wallWashes = mapId === 'treino'
-    ? [
-        { x: 98.8, y: 12, z: 24, ry: -Math.PI / 2, w: 28, h: 14, color: ART_PALETTE.PINK, op: 0.18 },
-        { x: 55.3, y: 12, z: 24, ry: Math.PI / 2, w: 28, h: 14, color: ART_PALETTE.UV_PURPLE, op: 0.18 },
-        { x: -98.8, y: 10, z: -40, ry: Math.PI / 2, w: 26, h: 13, color: ART_PALETTE.AMBER, op: 0.20 },
-        { x: -55.3, y: 10, z: -40, ry: -Math.PI / 2, w: 26, h: 13, color: ART_PALETTE.UV_PURPLE, op: 0.16 },
-      ]
-    : [
-        { x: 0, y: 12, z: -28.85, ry: 0, w: 26, h: 13, color: ART_PALETTE.CYAN, op: 0.17 },
-        { x: -28.85, y: 11, z: -6, ry: Math.PI / 2, w: 24, h: 12, color: ART_PALETTE.UV_PURPLE, op: 0.18 },
-        { x: 28.85, y: 11, z: -4, ry: -Math.PI / 2, w: 24, h: 12, color: ART_PALETTE.PINK, op: 0.18 },
-        { x: -28.85, y: 7, z: 10, ry: Math.PI / 2, w: 16, h: 10, color: ART_PALETTE.AMBER, op: 0.18 },
-        { x: 28.85, y: 7, z: 18, ry: -Math.PI / 2, w: 16, h: 10, color: ART_PALETTE.AMBER, op: 0.18 },
-      ];
-
   for (const w of wallWashes) {
     const m = new THREE.Mesh(unitPlane, getPoolMat(w.color, w.op));
     m.position.set(w.x, w.y, w.z);
@@ -241,24 +248,8 @@ function buildAtmosphereQuads(mapId, quality) {
     group.add(m);
   }
 
-  // Feixes de luz ("god rays" baratos) descendo das janelas quebradas altas (desligado só na qualidade baixa)
   if (quality !== 'baixa') {
-    const rays = mapId === 'treino'
-      ? [
-          { x: 93, y: 9.8, z: 26, w: 6.2, h: 15.5, ry: -Math.PI / 2, tiltZ: 0.34, color: '#9ab6ff', op: 0.15 },
-          { x: 93, y: 9.8, z: -18, w: 6.2, h: 15.5, ry: -Math.PI / 2, tiltZ: 0.34, color: '#c4a8ff', op: 0.14 },
-          { x: -93, y: 9.8, z: -44, w: 6.2, h: 15.5, ry: Math.PI / 2, tiltZ: -0.34, color: '#ffdf9e', op: 0.16 },
-          { x: -93, y: 9.8, z: 12, w: 6.2, h: 15.5, ry: Math.PI / 2, tiltZ: -0.34, color: '#9ab6ff', op: 0.14 },
-        ]
-      : [
-          { x: -23.5, y: 9.8, z: -10, w: 6.2, h: 15.0, ry: Math.PI / 2, tiltZ: -0.38, color: '#9bb8ff', op: 0.15 },
-          { x: -23.5, y: 9.8, z: 10, w: 5.8, h: 15.0, ry: Math.PI / 2, tiltZ: -0.38, color: '#ffdf9e', op: 0.15 },
-          { x: 23.5, y: 9.8, z: -8, w: 6.2, h: 15.0, ry: -Math.PI / 2, tiltZ: 0.38, color: '#cfa8ff', op: 0.15 },
-          { x: 0, y: 9.8, z: -23.5, w: 6.8, h: 15.0, ry: 0, tiltX: 0.38, color: '#9ad8ff', op: 0.15 },
-        ];
-
     for (const r of rays) {
-      // Dois planos cruzados levemente para o feixe aparecer de qualquer ângulo sem virar placa fina
       for (const cross of [0, 0.55]) {
         const m = new THREE.Mesh(unitPlane, getRayMat(r.color, r.op));
         m.position.set(r.x, r.y, r.z);
@@ -272,43 +263,91 @@ function buildAtmosphereQuads(mapId, quality) {
   return group;
 }
 
+/** Ajusta materiais de teto, vigas, chao e LEDs para a mistura A+B (concreto neutro + contraste noturno). */
+function applyNightNeonMaterials(scene, isTreino) {
+  const seen = new Set();
+  const visitMat = (mat) => {
+    if (!mat || seen.has(mat)) return;
+    seen.add(mat);
+    const role = mat.userData?.artRole;
+    if (!role) return;
+
+    if (role === 'ceiling') {
+      mat.emissive?.setHex(isTreino ? 0x3b4150 : 0x2c3240);
+      mat.emissiveIntensity = isTreino ? 0.34 : 0.28;
+    } else if (role === 'beam' || role === 'pipe') {
+      mat.emissive?.setHex(isTreino ? 0x262b36 : 0x1c202a);
+      mat.emissiveIntensity = isTreino ? 0.24 : 0.18;
+      mat.envMapIntensity = 1.55;
+    } else if (role === 'floor') {
+      mat.color?.setHex(isTreino ? 0xb2b6be : 0xa4a8b2);
+      mat.metalness = isTreino ? 0.25 : 0.28;
+      mat.envMapIntensity = isTreino ? 1.95 : 2.15;
+    } else if (role === 'windowGlass') {
+      mat.color?.setHex(0x88bcff);
+    } else if (role === 'ledTube' && mat.userData.ledColor === 'purple') {
+      // Troca parte dos tubos roxos por verde UV para variar as zonas de cor (B)
+      mat.color?.setHex(0x8aff52);
+    } else if (role === 'ledHalo' && mat.userData.ledColor === 'purple') {
+      mat.color?.setHex(0x7dff3a);
+    }
+  };
+
+  scene.traverse((obj) => {
+    if (!obj.material) return;
+    if (Array.isArray(obj.material)) obj.material.forEach(visitMat);
+    else visitMat(obj.material);
+  });
+}
+
 /**
- * Configura toda a iluminação atmosférica de galpão abandonado (ETAPA C / F5-05).
- * Chamada única em src/main.js: mantém jogadores como o elemento mais visível da tela.
+ * Configura a iluminacao final A+B de galpao noturno com zonas de cor variadas (ETAPA C / F5-05).
+ * Chamada unica em src/main.js: mantem jogadores como o elemento #1 mais visivel da tela.
  */
 export function applySubsoloLighting(scene, map, renderer = null) {
   const mapId = map?.id ?? 'sandbox';
+  const isTreino = mapId === 'treino';
   const quality = getArtQuality();
 
-  // Fundo e névoa leve e colorida para profundidade sem lavar os jogadores
-  scene.background = new THREE.Color(0x3a3250);
-  scene.fog = new THREE.FogExp2(0x3a3250, mapId === 'treino' ? 0.0040 : 0.0054);
+  // Mistura A+B: Sandbox com contraste noturno mais forte (A+B), Treino puxado para perto da B (legivel em todos os corredores)
+  const bg = isTreino ? 0x181d2b : 0x141824;
+  const fogDensity = isTreino ? 0.0040 : 0.0056;
+  const hemiSky = isTreino ? 0xa4b8d8 : 0x869cc4;
+  const hemiGround = isTreino ? 0x5c5856 : 0x424044;
+  const hemiBase = isTreino ? 0.88 : 0.74;
+  const dirColor = isTreino ? 0xf2f4ff : 0xebf0ff;
+  const dirBase = isTreino ? 0.72 : 0.60;
+  const dirPos = isTreino ? [16, 24, 14] : [18, 22, -16];
 
-  // Reflexo estático barato de LEDs para as poças molhadas do chão e vigas metálicas
+  if (renderer) {
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+  }
+
+  scene.background = new THREE.Color(bg);
+  scene.fog = new THREE.FogExp2(bg, fogDensity);
+
   const envMap = createSubsoloEnvMap(renderer);
   if (envMap) scene.environment = envMap;
 
-  // Luz base: céu azul-arroxeado + chão âmbar frio + 1 refletor direcional de serviço
-  const hemiBase = 1.62;
-  const dirBase = 1.12;
-  const hemi = new THREE.HemisphereLight(0xa2acff, 0x9c8e7e, hemiBase * artSettings.brightness);
-  const sun = new THREE.DirectionalLight(0xf6f1ff, dirBase * artSettings.brightness);
-  sun.position.set(14, 24, 12);
+  applyNightNeonMaterials(scene, isTreino);
+
+  const hemi = new THREE.HemisphereLight(hemiSky, hemiGround, hemiBase * artSettings.brightness);
+  const sun = new THREE.DirectionalLight(dirColor, dirBase * artSettings.brightness);
+  sun.position.set(dirPos[0], dirPos[1], dirPos[2]);
   scene.add(hemi, sun);
 
-  // Máximo 4 a 6 luzes pontuais dinâmicas reais por mapa (2 na qualidade baixa)
   const specs = zoneLightsForMap(mapId);
   const maxPoints = quality === 'baixa' ? 2 : specs.length;
   const pointLights = [];
   for (let i = 0; i < maxPoints; i++) {
     const s = specs[i];
-    const light = new THREE.PointLight(s.color, s.intensity * artSettings.brightness, s.distance, 1.45);
+    const light = new THREE.PointLight(s.color, s.intensity * artSettings.brightness, s.distance, s.decay ?? 1.65);
     light.position.set(s.pos[0], s.pos[1], s.pos[2]);
     scene.add(light);
     pointLights.push({ light, base: s.intensity });
   }
 
-  // Feixes de luz, poças de luz no chão e lavagens aditivas de cor dos LEDs
   const atmosphere = buildAtmosphereQuads(mapId, quality);
   scene.add(atmosphere);
 
