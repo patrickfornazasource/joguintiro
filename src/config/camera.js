@@ -1,7 +1,7 @@
 // Constantes visuais da câmera e do HUD (F1-18). Só imagem: não mudam a física.
 // Os números de balanceamento do jogo continuam em shared/constants.js.
 import { VIEW } from '../../shared/constants.js';
-import { PALETA } from './paletaFonte.js';
+import { SHOT_COLORS, BLOOM_SCALE } from './paletaFonte.js';
 
 const DEG = Math.PI / 180;
 
@@ -49,7 +49,7 @@ export const CAMERA = Object.freeze({
    */
   REDUCED: Object.freeze({ FOV: 0, TILT: 0, LAND_DIP: 0, SPEED_LINES: 0 }),
   /**
-   * Qualidade gráfica baixa (src/config/paletaFonte.js, COORDENACAO-F5 contrato 3): quanto sobra de
+   * Qualidade gráfica baixa (getArtQuality do contrato de arte, COORDENACAO-F5 contrato 3): quanto sobra de
    * cada efeito. Sem linhas (uma camada a menos para desenhar) e inclinações pela metade.
    */
   LOW_QUALITY: Object.freeze({ FOV: 1, TILT: 0.5, LAND_DIP: 1, SPEED_LINES: 0 }),
@@ -72,9 +72,9 @@ export const SPEED_LINES = Object.freeze({
   EDGE_SHADE: 0.22,
   /** Rapidez com que as linhas correm para fora (vezes por segundo). */
   RUN_RATE: 1.6,
-  /** Cor das linhas: o azul elétrico da paleta puxado para o branco (WHITEN, 0 a 1); não é cor de jogador. */
-  COLOR: PALETA.AZUL_ELETRICO,
-  WHITEN: 0.55,
+  /** Cor e brilho das linhas, do contrato de arte (SHOT_COLORS.SPEED_LINES, BLOOM_SCALE.MOVEMENT_CUES). */
+  COLOR: SHOT_COLORS.SPEED_LINES,
+  BRIGHTNESS: BLOOM_SCALE.MOVEMENT_CUES,
 });
 
 // Arma na tela (F2-10). Só imagem: não muda o tiro. Distâncias em metros na frente do olho.

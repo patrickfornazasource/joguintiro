@@ -10,12 +10,12 @@
 // - cintila: o brilho do bloco oscila um pouco e cada pontinho da superfície apaga e volta devagar;
 // - pisca antes de apagar: a regra é a da F4-04 (shared/uv/paint.js, uvWarnState); aqui só se usa o
 //   brilho (`level`) que ela devolve.
-// O efeito nunca passa do brilho do aceso normal (a frente só puxa a cor para o branco, sem
-// clarear), para a Tinta UV ficar abaixo de jogadores e tiros na ordem de destaque.
+// A cintilação só tira brilho; a frente do acender puxa para a cor CORE_GLOW por um instante.
 //
-// Cores, limiar do bloom, escala de brilho e qualidade vêm de src/config/paletaFonte.js (ponto único,
-// vira artPalette.js do Artista). Com bloom, o brilho próprio do aceso fica acima do limiar
-// (uvGlowIntensity); na qualidade baixa, sem a cintilação em pontinhos.
+// Cores e brilhos vêm do contrato de arte do Artista (artPalette.js, lido por
+// src/config/paletaFonte.js): UV_PAINT_COLORS e BLOOM_SCALE.UV_PAINT_ACTIVE (aceso, acima do limiar
+// do bloom) e UV_PAINT_WARN_DIM (parte fraca do piscar, abaixo). Na qualidade baixa, sem a
+// cintilação em pontinhos.
 //
 // Tudo é criado ao abrir o jogo (uma peça e dois materiais por bloco) e só muda de visibilidade e de
 // números (uniforms) depois: nada de objeto, forma ou programa de desenho novo no meio da partida.
@@ -24,28 +24,16 @@ import * as THREE from 'three';
 import { UV } from '../../shared/constants.js';
 import { uvWarnState, uvContactPoint, farthestCornerDistance } from '../../shared/uv/paint.js';
 import { UV_LIT_VIEW, UV_LIT_FX } from '../config/uvPaint.js';
-import { BLOOM_LIMIAR, ESCALA_BRILHO, qualidadeAtual } from '../config/paletaFonte.js';
+import { getArtQuality } from '../config/paletaFonte.js';
 
 const TAU = Math.PI * 2;
 
-/** Luminância linear (0 a 1) de uma cor 0xrrggbb em sRGB, como o bloom mede. */
-export function linearLuminance(hex) {
-  const lin = (c) => {
-    const v = c / 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * lin((hex >> 16) & 255) + 0.7152 * lin((hex >> 8) & 255) + 0.0722 * lin(hex & 255);
-}
-
-/**
- * Brilho próprio da Tinta UV acesa: o de base vezes a escala de brilho e, com bloom (limiar não nulo),
- * no mínimo o suficiente para a luminância ficar BLOOM_MARGIN acima do limiar (COORDENACAO-F5).
- */
-export function uvGlowIntensity(limiar = BLOOM_LIMIAR, escala = ESCALA_BRILHO, view = UV_LIT_VIEW) {
-  const base = view.EMISSIVE_INTENSITY * escala;
-  if (limiar === null || limiar === undefined || !(limiar > 0)) return base;
-  const lum = linearLuminance(view.EMISSIVE);
-  return lum > 0 ? Math.max(base, (limiar * view.BLOOM_MARGIN) / lum) : base;
+/** Cor da Tinta UV na parte fraca do piscar, como multiplicador da cor acesa (por canal, linear). */
+export function uvWarnTint(view = UV_LIT_VIEW) {
+  const on = new THREE.Color(view.COLOR);
+  const dim = new THREE.Color(view.WARN_DIM);
+  const k = (a, b) => (a > 0 ? b / a : 0);
+  return new THREE.Vector3(k(on.r, dim.r), k(on.g, dim.g), k(on.b, dim.b));
 }
 
 /**
@@ -82,6 +70,8 @@ uniform float uUvReveal;
 uniform float uUvFront;
 uniform float uUvFrontWidth;
 uniform float uUvFrontMix;
+uniform vec3 uUvCore;
+uniform vec3 uUvTint;
 uniform float uUvLevel;
 uniform float uUvFlicker;
 uniform float uUvTime;
@@ -89,10 +79,7 @@ uniform float uUvSeed;
 uniform float uUvSparkleCell;
 uniform float uUvSparkleDepth;
 uniform float uUvSparkleRate;
-vec3 uvWhiten(vec3 c, float k) {
-  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  return mix(c, vec3(l), k);
-}`;
+`;
 const FRAG_REVEAL = `#include <clipping_planes_fragment>
 float uvDist = distance(vUvWorld, uUvContact);
 if (uvDist > uUvReveal) discard;
@@ -102,18 +89,20 @@ float uvRnd = fract(sin(dot(uvCell, vec3(12.9898, 78.233, 37.719)) + uUvSeed) * 
 float uvSparkle = 1.0 - uUvSparkleDepth * (0.5 + 0.5 * sin(uUvTime * uUvSparkleRate * 6.2831853 + uvRnd * 6.2831853));
 float uvBright = uUvLevel * uUvFlicker * uvSparkle;`;
 const FRAG_COLOR = `#include <color_fragment>
-diffuseColor.rgb = uvWhiten(diffuseColor.rgb, uvFrontK) * uvBright;`;
+diffuseColor.rgb = mix(diffuseColor.rgb * uUvTint, uUvCore, uvFrontK) * uvBright;`;
 const FRAG_EMISSIVE = `#include <emissivemap_fragment>
-totalEmissiveRadiance = uvWhiten(totalEmissiveRadiance, uvFrontK) * uvBright;`;
+totalEmissiveRadiance = mix(totalEmissiveRadiance * uUvTint, uUvCore * length(emissive), uvFrontK) * uvBright;`;
 
 /** Números do efeito de um bloco (uniforms). `time` é o mesmo objeto para todos os blocos. */
-function blockUniforms(time, seed, sparkle) {
+function blockUniforms(time, seed, sparkle, core) {
   return {
     uUvContact: { value: new THREE.Vector3() },
     uUvReveal: { value: 1e6 },
     uUvFront: { value: 0 },
     uUvFrontWidth: { value: UV_LIT_FX.FRONT_WIDTH },
     uUvFrontMix: { value: UV_LIT_FX.FRONT_MIX },
+    uUvCore: { value: core },
+    uUvTint: { value: new THREE.Vector3(1, 1, 1) },
     uUvLevel: { value: 1 },
     uUvFlicker: { value: 1 },
     uUvTime: time,
@@ -145,34 +134,36 @@ function withUvEffect(material, uniforms) {
  * Camada de desenho dos blocos de Tinta UV.
  * @param {THREE.Scene} scene
  * @param {{ boxes: Array, timers: number[] }} state estado de shared/uv/paint.js (createUvPaint)
- * @param {{ quality?: string, glow?: number }} [opts] qualidade gráfica (padrão: a da paleta) e brilho
- *   próprio (padrão: uvGlowIntensity())
+ * @param {{ quality?: string }} [opts] qualidade gráfica (padrão: a do contrato de arte)
  */
-export function createUvPaintLayer(scene, state, { quality = qualidadeAtual(), glow = uvGlowIntensity() } = {}) {
+export function createUvPaintLayer(scene, state, { quality = getArtQuality() } = {}) {
   const group = new THREE.Group();
   group.name = 'tinta-uv';
   const geometry = new THREE.BoxGeometry(1, 1, 1);
   const edges = new THREE.EdgesGeometry(geometry);
   const time = { value: 0 }; // relógio da cintilação, o mesmo para todos os blocos
-  const sparkle = quality !== 'baixa' || UV_LIT_FX.LOW_QUALITY_SPARKLE;
-  const edgeColor = new THREE.Color(UV_LIT_VIEW.COLOR).lerp(new THREE.Color(1, 1, 1), UV_LIT_VIEW.EDGE_WHITEN);
+  let sparkle = quality !== 'baixa' || UV_LIT_FX.LOW_QUALITY_SPARKLE;
+  const core = new THREE.Color(UV_LIT_VIEW.CORE);
+  const dimTint = uvWarnTint();
+  const one = new THREE.Vector3(1, 1, 1);
+  /** Brilho da parte fraca do piscar em relação ao aceso (BLOOM_SCALE do Artista). */
+  const dimLevel = UV_LIT_VIEW.WARN_INTENSITY / UV_LIT_VIEW.EMISSIVE_INTENSITY;
   let auraSource = null; // de onde vêm as auras quando sync() não recebe (main.js liga uma vez)
   let lastClock = null; // relógio próprio quando sync() não recebe o tempo do quadro
-  const dimLevel = UV.UV_WARN_MIN_LEVEL;
   const parts = state.boxes.map((b, i) => {
     const part = new THREE.Group();
     part.position.set((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
     const size = [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z];
-    const uniforms = blockUniforms(time, i * 1.618, sparkle);
+    const uniforms = blockUniforms(time, i * 1.618, sparkle, core);
     const material = withUvEffect(new THREE.MeshStandardMaterial({
       color: UV_LIT_VIEW.COLOR,
       emissive: UV_LIT_VIEW.EMISSIVE,
-      emissiveIntensity: glow,
+      emissiveIntensity: UV_LIT_VIEW.EMISSIVE_INTENSITY,
     }), uniforms);
     const mesh = new THREE.Mesh(geometry, material);
     mesh.scale.set(...size);
     mesh.userData.boxType = 'uv-aceso';
-    const outline = new THREE.LineSegments(edges, withUvEffect(new THREE.LineBasicMaterial({ color: edgeColor }), uniforms));
+    const outline = new THREE.LineSegments(edges, withUvEffect(new THREE.LineBasicMaterial({ color: UV_LIT_VIEW.EDGE }), uniforms));
     outline.scale.set(...size);
     part.add(mesh, outline);
     part.visible = false;
@@ -188,9 +179,15 @@ export function createUvPaintLayer(scene, state, { quality = qualidadeAtual(), g
 
   return {
     group,
-    /** Brilho próprio do aceso (com bloom, acima do limiar) e se a cintilação em pontinhos está ligada. */
-    glow,
-    sparkle,
+    /** Cintilação em pontinhos ligada (desligada na qualidade baixa). */
+    get sparkle() {
+      return sparkle;
+    },
+    /** Troca a qualidade gráfica ('baixa' tira a cintilação em pontinhos), sem criar nada. */
+    setQuality(q) {
+      sparkle = q !== 'baixa' || UV_LIT_FX.LOW_QUALITY_SPARKLE;
+      for (const p of parts) p.uniforms.uUvSparkleDepth.value = sparkle ? UV_LIT_FX.SPARKLE_DEPTH : 0;
+    },
     /** Liga de onde vêm as auras de agora (função), para sync() sem argumentos (F5-06). */
     setAuraSource(fn) {
       auraSource = fn;
@@ -246,6 +243,7 @@ export function createUvPaintLayer(scene, state, { quality = qualidadeAtual(), g
           u.uUvReveal.value = 1e6;
           u.uUvFront.value = 0;
           u.uUvLevel.value = i % 2 === 1 ? dimLevel : 1;
+          u.uUvTint.value = i % 2 === 1 ? dimTint : one;
           u.uUvFlicker.value = 1;
           if (i % 2 === 1) dimCount++;
           return;
@@ -257,7 +255,9 @@ export function createUvPaintLayer(scene, state, { quality = qualidadeAtual(), g
         u.uUvFront.value = revealing ? 1 : 0;
         if (revealing) revealingCount++;
         const warn = uvWarnState(state.timers[i]);
-        u.uUvLevel.value = warn.level;
+        // O quando piscar é a regra da F4-04; o quanto, a cor e o brilho fracos são do contrato de arte.
+        u.uUvLevel.value = warn.dim ? dimLevel : warn.level > 0 ? 1 : 0;
+        u.uUvTint.value = warn.dim ? dimTint : one;
         u.uUvFlicker.value = uvFlicker(time.value, u.uUvSeed.value);
         if (warn.dim) dimCount++;
       });

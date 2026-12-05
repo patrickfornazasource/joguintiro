@@ -4,13 +4,14 @@
 // Chamar uma vez, depois do preparo dos desenhos e antes do laço do jogo começar.
 //
 // - Tinta UV (F5-06): a camada recebe de onde vêm as auras, para acender a partir do ponto de contato.
-// - Câmera (F5-09): opção de reduzir efeitos (?reduzir-efeitos=1) e qualidade gráfica (da paleta).
+// - Câmera (F5-09): opção de reduzir efeitos (?reduzir-efeitos=1) e qualidade gráfica do contrato de
+//   arte (getArtQuality, e onArtSettingsChange quando o jogador troca): na baixa, efeitos menores.
 // - Linhas de velocidade (F5-09): desenhadas logo antes da arma na mão, ou seja, depois da cena (e do
 //   pós-processamento, quando houver). O programa de desenho é montado aqui, ao abrir o jogo.
 // - Com ?teste=1, ganchos para as capturas automáticas (npm run shot).
 import { resolveReduceFx } from '../player/localPlayer.js';
 import { createSpeedLinesLayer } from './speedLines.js';
-import { qualidadeAtual } from '../config/paletaFonte.js';
+import { getArtQuality, onArtSettingsChange } from '../config/paletaFonte.js';
 
 /**
  * @param {{ renderer: object, camera: object, me: object, uvLayer: object, uvAuras: () => Array,
@@ -22,8 +23,13 @@ export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, 
   const w = win ?? (typeof window !== 'undefined' ? window : {});
   const query = search ?? w.location?.search ?? '';
   me.reduceFx = resolveReduceFx(query, storage);
-  me.quality = qualidadeAtual();
+  me.quality = getArtQuality();
+  uvLayer.setQuality?.(me.quality);
   uvLayer.setAuraSource(uvAuras);
+  onArtSettingsChange((s) => {
+    me.quality = s.quality;
+    uvLayer.setQuality?.(s.quality);
+  });
 
   const speedLines = createSpeedLinesLayer();
   speedLines.warmup(renderer);

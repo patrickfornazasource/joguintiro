@@ -1,28 +1,29 @@
 // Desenho da Tinta UV acesa (F4-02, F5-06). Só imagem: o tempo aceso e o aviso antes de apagar
 // (regra) ficam no grupo UV de shared/constants.js. Estes números não mudam o jogo: o bloco já fica
 // sólido no primeiro instante, enquanto o desenho ainda está acendendo.
-import { PALETA } from './paletaFonte.js';
+import { UV_PAINT_COLORS, BLOOM_SCALE } from './paletaFonte.js';
 /**
- * Cores e brilho da Tinta UV acesa (só visual). Cores da paleta (src/config/paletaFonte.js, que vira
- * artPalette.js do Artista): o bloco é o roxo ultravioleta da ESTETICA.md, longe das cores de jogador
- * (shared/constants.js, PLAYER_COLORS).
+ * Cores e brilho da Tinta UV acesa (só visual), do contrato de arte do Artista (artPalette.js, lido
+ * por src/config/paletaFonte.js): aceso acima do limiar do bloom, a parte fraca do piscar abaixo.
  */
 export const UV_LIT_VIEW = Object.freeze({
-  /** Cor do bloco e do brilho próprio: roxo ultravioleta da paleta. */
-  COLOR: PALETA.UV,
-  EMISSIVE: PALETA.UV,
-  /** Brilho próprio de base (sem bloom no jogo, ou com limiar baixo). */
-  EMISSIVE_INTENSITY: 1.2,
-  /** Com bloom: o brilho próprio fica esta proporção acima do limiar (COORDENACAO-F5, contrato 2). */
-  BLOOM_MARGIN: 1.15,
-  /** Contorno nas arestas: o mesmo roxo puxado para o branco (0 a 1), para ler as formas (degraus). */
-  EDGE_WHITEN: 0.7,
+  /** Cor do bloco e do brilho próprio. */
+  COLOR: UV_PAINT_COLORS.ACTIVE,
+  EMISSIVE: UV_PAINT_COLORS.ACTIVE,
+  /** Cor da faixa na frente do acender. */
+  CORE: UV_PAINT_COLORS.CORE_GLOW,
+  /** Contorno nas arestas. */
+  EDGE: UV_PAINT_COLORS.EDGE,
+  /** Cor da parte fraca do piscar antes de apagar (F4-04). */
+  WARN_DIM: UV_PAINT_COLORS.WARN_DIM,
+  /** Brilho próprio aceso e na parte fraca do piscar (BLOOM_SCALE do Artista). */
+  EMISSIVE_INTENSITY: BLOOM_SCALE.UV_PAINT_ACTIVE,
+  WARN_INTENSITY: BLOOM_SCALE.UV_PAINT_WARN_DIM,
 });
 
 /**
  * Efeito do acender e da cintilação (F5-06, ESTETICA.md "Tinta UV"). Provisórios, a confirmar com o
- * dono. O brilho nunca passa do aceso normal de UV_LIT_VIEW (a frente do acender só clareia a cor
- * por um instante), para a Tinta UV continuar abaixo de jogadores e tiros na ordem de destaque.
+ * dono. A cintilação só tira brilho; a frente do acender usa a cor CORE por um instante.
  */
 export const UV_LIT_FX = Object.freeze({
   /** Tempo para o acender ir do ponto de contato da aura até o canto mais longe do bloco (s). */
@@ -31,7 +32,7 @@ export const UV_LIT_FX = Object.freeze({
   REVEAL_START_RADIUS: 0.35,
   /** Largura da faixa clara na frente do acender (m). */
   FRONT_WIDTH: 0.6,
-  /** Quanto a frente do acender clareia a cor (0 a 1, mistura com branco). */
+  /** Quanto a frente do acender puxa para a cor CORE (0 a 1). */
   FRONT_MIX: 0.45,
   /** Cintilação do bloco inteiro: quanto o brilho cai no fundo da oscilação (0 a 1) e o ritmo (Hz). */
   FLICKER_DEPTH: 0.12,

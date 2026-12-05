@@ -8,9 +8,10 @@ import { CAMERA, SPEED_LINES } from '../src/config/camera.js';
 import {
   createLocalPlayer, speedLinesAmount, turnTiltTarget, wallJumpTilt, resolveReduceFx, fovForSpeed, REDUCE_FX_STORAGE_KEY,
 } from '../src/player/localPlayer.js';
+import * as THREE from 'three';
 import { createSpeedLinesLayer } from '../src/world/speedLines.js';
 import { iniciarEfeitosVisuais } from '../src/world/visualFx.js';
-import { PALETA } from '../src/config/paletaFonte.js';
+import { SHOT_COLORS, BLOOM_SCALE, setArtQuality, getArtQuality } from '../src/config/paletaFonte.js';
 
 const DT = PHYSICS.FIXED_DT;
 const FRAME = 1 / 60;
@@ -245,13 +246,16 @@ test('qualidade baixa: sem linhas e inclinações pela metade; FOV continua', ()
 });
 
 test('cor das linhas vem da paleta e não é cor de jogador', () => {
-  assert.equal(SPEED_LINES.COLOR, PALETA.AZUL_ELETRICO);
+  assert.equal(SPEED_LINES.COLOR, SHOT_COLORS.SPEED_LINES);
+  assert.equal(SPEED_LINES.BRIGHTNESS, BLOOM_SCALE.MOVEMENT_CUES);
+  assert.ok(!PLAYER_COLORS.includes(SHOT_COLORS.SPEED_LINES));
   const layer = createSpeedLinesLayer();
   let color = null;
   layer.scene.traverse((o) => {
-    if (o.material) color = o.material.uniforms.uColor.value.getHex();
+    if (o.material) color = o.material.uniforms.uColor.value;
   });
-  assert.ok(!PLAYER_COLORS.map((c) => parseInt(c.slice(1), 16)).includes(color));
+  const want = new THREE.Color(SHOT_COLORS.SPEED_LINES).multiplyScalar(BLOOM_SCALE.MOVEMENT_CUES);
+  assert.ok(Math.abs(color.r - want.r) < 1e-9 && Math.abs(color.b - want.b) < 1e-9);
 });
 
 test('ligação ao jogo: uma chamada liga a opção salva, a qualidade, as auras e as linhas antes da arma na mão', () => {
@@ -269,6 +273,15 @@ test('ligação ao jogo: uma chamada liga a opção salva, a qualidade, as auras
   assert.deepEqual(calls, ['compile'], 'programa das linhas montado ao abrir');
   assert.equal(auraSource, uvAuras);
   assert.equal(me.reduceFx, false);
+  assert.equal(me.quality, getArtQuality());
+  // Qualidade trocada nas opções de arte (onArtSettingsChange): o jogador e a Tinta UV seguem.
+  let uvQuality = null;
+  uvLayer.setQuality = (q) => (uvQuality = q);
+  setArtQuality('baixa');
+  assert.equal(me.quality, 'baixa');
+  assert.equal(uvQuality, 'baixa');
+  assert.equal(me.speedLines, 0, 'baixa: sem linhas');
+  setArtQuality('alta');
   assert.equal(me.quality, 'alta');
   viewmodel.render(renderer);
   assert.deepEqual(calls, ['compile', 'linhas', 'arma'], 'linhas logo antes da arma');

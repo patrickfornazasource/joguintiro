@@ -1,39 +1,95 @@
 // Ponto único de onde os efeitos do Executor (Tinta UV, câmera, velocidade) leem cores, limiar do
-// bloom, escala de brilho e qualidade gráfica (docs: COORDENACAO-F5, contratos 1 a 3).
+// bloom, escala de brilho e qualidade gráfica (COORDENACAO-F5, contratos 1 a 3).
 //
-// PROVISÓRIO ATÉ artPalette.js: o Artista cria src/config/artPalette.js (branch art/neon-1) com a
-// paleta, BLOOM_LIMIAR, a escala de brilho e a opção de qualidade. Quando ele estiver no main, este
-// arquivo vira uma linha só: um "export { PALETA, BLOOM_LIMIAR, ESCALA_BRILHO, qualidadeAtual }"
-// vindo de artPalette.js (ajustando os nomes que o Artista publicar).
-// Até lá: cores do docs/ESTETICA.md (tabela "Paleta"), sem cor inventada.
+// ESPELHO PROVISÓRIO de src/config/artPalette.js do Artista (branch art/neon-1, commit 0c30336),
+// com os mesmos nomes e valores. Trocar pelo import quando ele entrar no main: este arquivo inteiro
+// vira um "export *" vindo de artPalette.js (uma linha). Não criar artPalette.js aqui (é do Artista).
 
-/** Paleta do docs/ESTETICA.md (provisório até artPalette.js). */
-export const PALETA = Object.freeze({
-  SOMBRA: 0x2a2638,
-  SUPERFICIE: 0x6b6478,
-  UV: 0x5b1cff, // luz ambiente UV: roxo ultravioleta
-  AZUL_ELETRICO: 0x2a4bff, // luz secundária
-  ROSA: 0xff2bd6,
-  VERDE_LIMAO: 0x7dff3a,
-  LARANJA: 0xff8a1f,
-  CIANO: 0x22f2ff,
-  AMBAR: 0xffcf7a,
+/** Paleta da ESTETICA.md. */
+export const ART_PALETTE = Object.freeze({
+  SHADOW_FLOOR: '#2a2638',
+  BASE_MID: '#6b6478',
+  UV_PURPLE: '#5b1cff',
+  ELECTRIC_BLUE: '#2a4bff',
+  PINK: '#ff2bd6',
+  LIME: '#7dff3a',
+  ORANGE: '#ff8a1f',
+  CYAN: '#22f2ff',
+  AMBER: '#ffcf7a',
 });
 
-/**
- * Limiar do bloom (brilho, em luminância linear, acima do qual a cor brilha). Ainda não há bloom no
- * main (F5-01 do Artista): null = sem bloom, e a Tinta UV fica no brilho de base. Provisório até
- * artPalette.js.
- */
-export const BLOOM_LIMIAR = null;
+/** Cores da Tinta UV. */
+export const UV_PAINT_COLORS = Object.freeze({
+  ACTIVE: '#6d32ff',
+  CORE_GLOW: '#a682ff',
+  EDGE: '#35108c',
+  WARN_DIM: '#2c116b',
+});
 
-/** Escala de brilho geral (multiplica o brilho próprio dos efeitos). Provisório até artPalette.js. */
-export const ESCALA_BRILHO = 1;
+/** Cores de tiro e de velocidade. */
+export const SHOT_COLORS = Object.freeze({
+  TRACER: '#ffcf7a',
+  SPARK: '#fff0c2',
+  IMPACT_CORE: '#241c33',
+  IMPACT_RING: '#ffcf7a',
+  SPEED_LINES: '#d6e6ff',
+});
 
-/** Qualidades gráficas aceitas. */
-export const QUALIDADES = Object.freeze(['baixa', 'media', 'alta']);
+/** Limiar do bloom: acima dele brilha. */
+export const BLOOM_LIMIAR = 0.8;
 
-/** Qualidade gráfica escolhida. Provisório até artPalette.js: sem opção ainda, vale 'alta'. */
-export function qualidadeAtual() {
-  return 'alta';
+/** Brilho de cada tipo de coisa (acima de BLOOM_LIMIAR brilha; pichação sempre abaixo). */
+export const BLOOM_SCALE = Object.freeze({
+  GRAFFITI_MAX: 0.58,
+  MOVEMENT_CUES: 0.95,
+  UV_PAINT_ACTIVE: 1.35,
+  UV_PAINT_WARN_DIM: 0.45,
+  SHOT_TRACER: 1.55,
+  SHOT_SPARK: 1.75,
+  LED_TUBE: 1.65,
+  PLAYER_ACCENT: 1.1,
+});
+
+/** Ordem de destaque (maior = mais visível). */
+export const HIERARCHY = Object.freeze({
+  PLAYERS: 4,
+  SHOTS_AND_HAZARDS: 3,
+  UV_AND_MOVEMENT: 2,
+  GRAFFITI_AND_DECOR: 1,
+});
+
+/** Qualidades gráficas. */
+export const QUALITY_LEVELS = Object.freeze(['baixa', 'media', 'alta']);
+
+// Estado das opções de arte. Valores iniciais do espelho: o Artista ainda não passou os padrões
+// (provisório: qualidade alta, brilho 1, força do bloom 1).
+export const artSettings = { quality: 'alta', brightness: 1, bloomStrength: 1 };
+const listeners = new Set();
+const notify = () => {
+  for (const fn of listeners) fn(artSettings);
+};
+
+/** Qualidade gráfica escolhida. */
+export function getArtQuality() {
+  return artSettings.quality;
+}
+
+/** Troca a qualidade gráfica (valor fora de QUALITY_LEVELS é ignorado) e avisa quem escuta. */
+export function setArtQuality(level) {
+  if (!QUALITY_LEVELS.includes(level) || level === artSettings.quality) return;
+  artSettings.quality = level;
+  notify();
+}
+
+/** Opções de acessibilidade de arte (brilho, força do bloom). */
+export function setArtAccessibility({ brightness, bloomStrength } = {}) {
+  if (Number.isFinite(brightness)) artSettings.brightness = brightness;
+  if (Number.isFinite(bloomStrength)) artSettings.bloomStrength = bloomStrength;
+  notify();
+}
+
+/** Avisa `fn(artSettings)` a cada mudança. Devolve a função que para de avisar. */
+export function onArtSettingsChange(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
 }
