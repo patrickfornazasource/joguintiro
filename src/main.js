@@ -288,6 +288,13 @@ if (new URLSearchParams(window.location.search).get('teste') === '1') {
     auras: () => auras.visibleCount,
     /** Quantos blocos de Tinta UV acesos aparecem (F4-02, npm run shot -- --conferir-uv). */
     uvLit: () => uvLayer.visibleCount,
+    /**
+     * Mantém a velocidade do jogador em `vel` a cada passo da física (F4-05: a captura corre igual em
+     * máquina lenta). `null` solta.
+     */
+    holdVel: (vel) => {
+      heldVel = vel;
+    },
     /** Quantas marcas do rastro de pichação aparecem (F4-05, npm run shot -- --conferir-rastro). */
     trailMarks: () => paintTrails.visibleMarks,
     /**
@@ -349,6 +356,8 @@ let uvRespawns = me.respawns;
 let lastUvBonus = null;
 // F4-04: só para a captura automática (?teste=1, window.__teste.uvHold): tempo fixo para apagar.
 let uvHoldTime = null;
+// F4-05: só para a captura automática (?teste=1, window.__teste.holdVel): velocidade fixa a cada passo.
+let heldVel = null;
 
 /**
  * Auras de luz negra que acendem a Tinta UV neste passo (F4-02): a do jogador, a dos alvos de
@@ -409,6 +418,7 @@ const loop = createLoop({
       });
     }
     if (uvHoldTime !== null) lightAllUv(uvPaint, uvHoldTime);
+    if (heldVel) Object.assign(me.player.vel, heldVel);
     me.step(input, dt);
     // F4-05: rastro de pichação do jogador, pela posição e velocidade depois da física deste passo.
     paintTrails.stepSelf(me.player, dt, me.dead);

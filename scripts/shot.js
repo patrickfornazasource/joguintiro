@@ -322,17 +322,18 @@ async function playAndShoot(page, opts, errors) {
   if (opts.paintTrail) {
     // Corre a 25 m/s (acima de UV.TRAIL_MIN_SPEED, com folga para o atrito do chão) de lado, 6 m à frente do nascimento do Sandbox
     // (x de -3 a 10, z = 14, chão livre), e volta para o nascimento parado, olhando para o caminho.
+    // A velocidade fica presa a cada passo da física (holdVel): numa máquina lenta (CI) o jogo anda
+    // menos passos por segundo, mas o caminho e as marcas saem iguais.
     const r = await page.evaluate(async ({ speed }) => {
       const t = window.__teste;
-      if (!t?.place || !t.trailMarks) return null;
+      if (!t?.place || !t.trailMarks || !t.holdVel) return null;
       const home = t.where();
+      const vel = { x: speed, y: 0, z: 0 };
+      t.place({ x: -3, y: 0, z: 14 }, vel);
+      t.holdVel(vel);
       const t0 = performance.now();
-      for (;;) {
-        const x = -3 + (speed * (performance.now() - t0)) / 1000;
-        if (x > 10) break;
-        t.place({ x, y: 0, z: 14 }, { x: speed, y: 0, z: 0 });
-        await new Promise((ok) => setTimeout(ok, 16));
-      }
+      while (t.where().x < 10 && performance.now() - t0 < 20000) await new Promise((ok) => setTimeout(ok, 16));
+      t.holdVel(null);
       t.place(home, { x: 0, y: 0, z: 0 });
       await new Promise((ok) => setTimeout(ok, 300));
       return t.trailMarks();
