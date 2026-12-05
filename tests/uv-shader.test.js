@@ -3,13 +3,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { PHYSICS, PLAYER, UV } from '../shared/constants.js';
+import { PHYSICS, PLAYER, UV, PLAYER_COLORS } from '../shared/constants.js';
 import { box, BOX_TYPES as T } from '../shared/maps/format.js';
 import { treino } from '../shared/maps/treino.js';
 import { playerAura } from '../shared/uv/aura.js';
 import { createUvPaint, stepUvPaint, uvWarnState, uvContactPoint, farthestCornerDistance, closestPointOnBox } from '../shared/uv/paint.js';
 import { applyUvState } from '../shared/uv/sync.js';
-import { createUvPaintLayer, uvRevealRadius, uvFlicker } from '../src/world/uvPaint.js';
+import { createUvPaintLayer, uvRevealRadius, uvFlicker, uvGlowIntensity, linearLuminance } from '../src/world/uvPaint.js';
+import { PALETA, BLOOM_LIMIAR, qualidadeAtual } from '../src/config/paletaFonte.js';
 import { UV_LIT_FX, UV_LIT_VIEW } from '../src/config/uvPaint.js';
 
 const DT = PHYSICS.FIXED_DT;
@@ -212,4 +213,53 @@ test('desenho: um programa de desenho para todos os blocos, nada novo ao acender
   assert.match(std.fragmentShader, /totalEmissiveRadiance = uvWhiten/, 'brilho próprio também segue o efeito');
   const mesh = layer.group.children[0].children[0];
   assert.equal(mesh.material.emissive.getHex(), UV_LIT_VIEW.EMISSIVE);
+});
+
+// ---- Paleta, bloom e qualidade (COORDENACAO-F5) ----
+
+test('cores da Tinta UV vêm da paleta (roxo UV da ESTETICA.md) e ficam longe das cores de jogador', () => {
+  assert.equal(UV_LIT_VIEW.COLOR, PALETA.UV);
+  assert.equal(UV_LIT_VIEW.EMISSIVE, PALETA.UV);
+  const rgb = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255];
+  const dist = (a, b) => Math.hypot(...rgb(a).map((v, k) => v - rgb(b)[k]));
+  for (const c of PLAYER_COLORS) {
+    const hex = parseInt(c.slice(1), 16);
+    assert.ok(dist(PALETA.UV, hex) > 80, `Tinta UV longe da cor de jogador ${c}`);
+  }
+});
+
+test('bloom: com limiar, o brilho próprio da Tinta UV acesa fica acima dele; sem bloom, o de base', () => {
+  assert.equal(uvGlowIntensity(null, 1), UV_LIT_VIEW.EMISSIVE_INTENSITY);
+  assert.equal(uvGlowIntensity(null, 2), UV_LIT_VIEW.EMISSIVE_INTENSITY * 2, 'escala de brilho');
+  const lum = linearLuminance(UV_LIT_VIEW.EMISSIVE);
+  assert.ok(near(linearLuminance(0xffffff), 1, 1e-9) && near(linearLuminance(0x000000), 0));
+  for (const limiar of [0.05, 0.2, 0.5, 0.85, 1]) {
+    const g = uvGlowIntensity(limiar, 1);
+    assert.ok(lum * g > limiar, `limiar ${limiar}: luminância ${(lum * g).toFixed(3)}`);
+    assert.ok(g >= UV_LIT_VIEW.EMISSIVE_INTENSITY);
+  }
+  const layer = createUvPaintLayer(new THREE.Scene(), createUvPaint(mapOf(uvWall())), { glow: uvGlowIntensity(0.85, 1) });
+  assert.ok(layer.group.children[0].children[0].material.emissiveIntensity * lum > 0.85, 'o material usa esse brilho');
+  assert.equal(BLOOM_LIMIAR, null, 'provisório: sem bloom no main até a F5-01');
+});
+
+test('qualidade baixa: sem a cintilação em pontinhos (a do bloco inteiro continua)', () => {
+  const s = createUvPaint(mapOf(uvWall()));
+  const low = createUvPaintLayer(new THREE.Scene(), s, { quality: 'baixa' });
+  const high = createUvPaintLayer(new THREE.Scene(), s, { quality: 'alta' });
+  assert.equal(low.sparkle, false);
+  assert.equal(high.sparkle, true);
+  assert.equal(low.group.children[0].children[0].material.userData.uv.uUvSparkleDepth.value, 0);
+  assert.equal(high.group.children[0].children[0].material.userData.uv.uUvSparkleDepth.value, UV_LIT_FX.SPARKLE_DEPTH);
+  assert.equal(qualidadeAtual(), 'alta', 'provisório até artPalette.js');
+});
+
+test('sync() sem argumentos usa as auras ligadas uma vez (setAuraSource) e o relógio próprio', () => {
+  const s = createUvPaint(mapOf(uvWall()));
+  const layer = createUvPaintLayer(new THREE.Scene(), s);
+  const aura = auraAt(3, 0, 2, 25);
+  layer.setAuraSource(() => [aura]);
+  stepUvPaint(s, [aura], DT);
+  layer.sync();
+  assert.deepEqual(layer.effectOf(0).contact.toArray(), [4.75, aura.center.y, 2]);
 });

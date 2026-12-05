@@ -1,15 +1,22 @@
 // Desenho da Tinta UV acesa (F4-02, F5-06). Só imagem: o tempo aceso e o aviso antes de apagar
 // (regra) ficam no grupo UV de shared/constants.js. Estes números não mudam o jogo: o bloco já fica
 // sólido no primeiro instante, enquanto o desenho ainda está acendendo.
-/** Cores da Tinta UV acesa (só visual). */
+import { PALETA } from './paletaFonte.js';
+/**
+ * Cores e brilho da Tinta UV acesa (só visual). Cores da paleta (src/config/paletaFonte.js, que vira
+ * artPalette.js do Artista): o bloco é o roxo ultravioleta da ESTETICA.md, longe das cores de jogador
+ * (shared/constants.js, PLAYER_COLORS).
+ */
 export const UV_LIT_VIEW = Object.freeze({
-  /** Cor do bloco: roxo claro. */
-  COLOR: 0x9b59ff,
-  /** Brilho próprio (não depende da luz da cena): roxo ultravioleta mais forte. */
-  EMISSIVE: 0x7a2bff,
+  /** Cor do bloco e do brilho próprio: roxo ultravioleta da paleta. */
+  COLOR: PALETA.UV,
+  EMISSIVE: PALETA.UV,
+  /** Brilho próprio de base (sem bloom no jogo, ou com limiar baixo). */
   EMISSIVE_INTENSITY: 1.2,
-  /** Contorno claro nas arestas, para ler as formas (degraus da escada). */
-  EDGE: 0xe2c8ff,
+  /** Com bloom: o brilho próprio fica esta proporção acima do limiar (COORDENACAO-F5, contrato 2). */
+  BLOOM_MARGIN: 1.15,
+  /** Contorno nas arestas: o mesmo roxo puxado para o branco (0 a 1), para ler as formas (degraus). */
+  EDGE_WHITEN: 0.7,
 });
 
 /**
@@ -34,4 +41,6 @@ export const UV_LIT_FX = Object.freeze({
   SPARKLE_CELL: 0.25,
   SPARKLE_DEPTH: 0.2,
   SPARKLE_RATE: 1.6,
+  /** Qualidade baixa: sem a cintilação em pontinhos (a do bloco inteiro continua). */
+  LOW_QUALITY_SPARKLE: false,
 });

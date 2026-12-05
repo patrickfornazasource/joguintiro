@@ -10,8 +10,12 @@
 // - cintila: o brilho do bloco oscila um pouco e cada pontinho da superfície apaga e volta devagar;
 // - pisca antes de apagar: a regra é a da F4-04 (shared/uv/paint.js, uvWarnState); aqui só se usa o
 //   brilho (`level`) que ela devolve.
-// O brilho nunca passa do aceso normal (a frente só puxa a cor para o branco, sem clarear), para a
-// Tinta UV ficar abaixo de jogadores e tiros na ordem de destaque.
+// O efeito nunca passa do brilho do aceso normal (a frente só puxa a cor para o branco, sem
+// clarear), para a Tinta UV ficar abaixo de jogadores e tiros na ordem de destaque.
+//
+// Cores, limiar do bloom, escala de brilho e qualidade vêm de src/config/paletaFonte.js (ponto único,
+// vira artPalette.js do Artista). Com bloom, o brilho próprio do aceso fica acima do limiar
+// (uvGlowIntensity); na qualidade baixa, sem a cintilação em pontinhos.
 //
 // Tudo é criado ao abrir o jogo (uma peça e dois materiais por bloco) e só muda de visibilidade e de
 // números (uniforms) depois: nada de objeto, forma ou programa de desenho novo no meio da partida.
@@ -20,8 +24,29 @@ import * as THREE from 'three';
 import { UV } from '../../shared/constants.js';
 import { uvWarnState, uvContactPoint, farthestCornerDistance } from '../../shared/uv/paint.js';
 import { UV_LIT_VIEW, UV_LIT_FX } from '../config/uvPaint.js';
+import { BLOOM_LIMIAR, ESCALA_BRILHO, qualidadeAtual } from '../config/paletaFonte.js';
 
 const TAU = Math.PI * 2;
+
+/** Luminância linear (0 a 1) de uma cor 0xrrggbb em sRGB, como o bloom mede. */
+export function linearLuminance(hex) {
+  const lin = (c) => {
+    const v = c / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin((hex >> 16) & 255) + 0.7152 * lin((hex >> 8) & 255) + 0.0722 * lin(hex & 255);
+}
+
+/**
+ * Brilho próprio da Tinta UV acesa: o de base vezes a escala de brilho e, com bloom (limiar não nulo),
+ * no mínimo o suficiente para a luminância ficar BLOOM_MARGIN acima do limiar (COORDENACAO-F5).
+ */
+export function uvGlowIntensity(limiar = BLOOM_LIMIAR, escala = ESCALA_BRILHO, view = UV_LIT_VIEW) {
+  const base = view.EMISSIVE_INTENSITY * escala;
+  if (limiar === null || limiar === undefined || !(limiar > 0)) return base;
+  const lum = linearLuminance(view.EMISSIVE);
+  return lum > 0 ? Math.max(base, (limiar * view.BLOOM_MARGIN) / lum) : base;
+}
 
 /**
  * Raio já aceso (m) `age` segundos depois de acender, num bloco cujo canto mais longe do ponto de
@@ -82,7 +107,7 @@ const FRAG_EMISSIVE = `#include <emissivemap_fragment>
 totalEmissiveRadiance = uvWhiten(totalEmissiveRadiance, uvFrontK) * uvBright;`;
 
 /** Números do efeito de um bloco (uniforms). `time` é o mesmo objeto para todos os blocos. */
-function blockUniforms(time, seed) {
+function blockUniforms(time, seed, sparkle) {
   return {
     uUvContact: { value: new THREE.Vector3() },
     uUvReveal: { value: 1e6 },
@@ -94,7 +119,7 @@ function blockUniforms(time, seed) {
     uUvTime: time,
     uUvSeed: { value: seed },
     uUvSparkleCell: { value: UV_LIT_FX.SPARKLE_CELL },
-    uUvSparkleDepth: { value: UV_LIT_FX.SPARKLE_DEPTH },
+    uUvSparkleDepth: { value: sparkle ? UV_LIT_FX.SPARKLE_DEPTH : 0 },
     uUvSparkleRate: { value: UV_LIT_FX.SPARKLE_RATE },
   };
 }
@@ -120,28 +145,34 @@ function withUvEffect(material, uniforms) {
  * Camada de desenho dos blocos de Tinta UV.
  * @param {THREE.Scene} scene
  * @param {{ boxes: Array, timers: number[] }} state estado de shared/uv/paint.js (createUvPaint)
+ * @param {{ quality?: string, glow?: number }} [opts] qualidade gráfica (padrão: a da paleta) e brilho
+ *   próprio (padrão: uvGlowIntensity())
  */
-export function createUvPaintLayer(scene, state) {
+export function createUvPaintLayer(scene, state, { quality = qualidadeAtual(), glow = uvGlowIntensity() } = {}) {
   const group = new THREE.Group();
   group.name = 'tinta-uv';
   const geometry = new THREE.BoxGeometry(1, 1, 1);
   const edges = new THREE.EdgesGeometry(geometry);
   const time = { value: 0 }; // relógio da cintilação, o mesmo para todos os blocos
+  const sparkle = quality !== 'baixa' || UV_LIT_FX.LOW_QUALITY_SPARKLE;
+  const edgeColor = new THREE.Color(UV_LIT_VIEW.COLOR).lerp(new THREE.Color(1, 1, 1), UV_LIT_VIEW.EDGE_WHITEN);
+  let auraSource = null; // de onde vêm as auras quando sync() não recebe (main.js liga uma vez)
+  let lastClock = null; // relógio próprio quando sync() não recebe o tempo do quadro
   const dimLevel = UV.UV_WARN_MIN_LEVEL;
   const parts = state.boxes.map((b, i) => {
     const part = new THREE.Group();
     part.position.set((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
     const size = [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z];
-    const uniforms = blockUniforms(time, i * 1.618);
+    const uniforms = blockUniforms(time, i * 1.618, sparkle);
     const material = withUvEffect(new THREE.MeshStandardMaterial({
       color: UV_LIT_VIEW.COLOR,
       emissive: UV_LIT_VIEW.EMISSIVE,
-      emissiveIntensity: UV_LIT_VIEW.EMISSIVE_INTENSITY,
+      emissiveIntensity: glow,
     }), uniforms);
     const mesh = new THREE.Mesh(geometry, material);
     mesh.scale.set(...size);
     mesh.userData.boxType = 'uv-aceso';
-    const outline = new THREE.LineSegments(edges, withUvEffect(new THREE.LineBasicMaterial({ color: UV_LIT_VIEW.EDGE }), uniforms));
+    const outline = new THREE.LineSegments(edges, withUvEffect(new THREE.LineBasicMaterial({ color: edgeColor }), uniforms));
     outline.scale.set(...size);
     part.add(mesh, outline);
     part.visible = false;
@@ -157,6 +188,13 @@ export function createUvPaintLayer(scene, state) {
 
   return {
     group,
+    /** Brilho próprio do aceso (com bloom, acima do limiar) e se a cintilação em pontinhos está ligada. */
+    glow,
+    sparkle,
+    /** Liga de onde vêm as auras de agora (função), para sync() sem argumentos (F5-06). */
+    setAuraSource(fn) {
+      auraSource = fn;
+    },
     /**
      * Preparo ao abrir o jogo: `true` mostra todos os blocos inteiros, metade na parte fraca do
      * piscar (para os programas de desenho ficarem prontos antes do primeiro bloco aceso), `false`
@@ -176,10 +214,16 @@ export function createUvPaintLayer(scene, state) {
     /**
      * Mostra os acesos, esconde os apagados, faz o acender, a cintilação e o piscar (chamar a cada quadro).
      * @param {{ auras?: () => Array, dt?: number }} [opts] auras: lista das auras de agora (só é lida
-     *   quando um bloco acende, para achar o ponto de contato); dt: tempo do quadro (s)
+     *   quando um bloco acende, para achar o ponto de contato; padrão: setAuraSource); dt: tempo do
+     *   quadro (s; padrão: o relógio do navegador desde o sync anterior)
      */
-    sync({ auras = null, dt = 0 } = {}) {
-      const step = Math.max(0, dt);
+    sync({ auras = auraSource, dt } = {}) {
+      let step;
+      if (dt === undefined) {
+        const now = performance.now() / 1000;
+        step = lastClock === null ? 0 : Math.min(0.25, Math.max(0, now - lastClock));
+        lastClock = now;
+      } else step = Math.max(0, dt);
       time.value += step;
       dimCount = 0;
       revealingCount = 0;

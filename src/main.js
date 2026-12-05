@@ -20,9 +20,9 @@ import { playerAura } from '../shared/uv/aura.js';
 import { applyUvState, stepUvMirror } from '../shared/uv/sync.js';
 import { addUvChargeBonus } from '../shared/combat/charge.js';
 import { createUvPaintLayer } from './world/uvPaint.js';
+import { iniciarEfeitosVisuais } from './world/visualFx.js';
 import { createMapMeshes } from './world/mapRenderer.js';
-import { createLocalPlayer, resolveSensitivity, resolveFov, resolveReduceFx } from './player/localPlayer.js';
-import { createSpeedLinesLayer } from './world/speedLines.js';
+import { createLocalPlayer, resolveSensitivity, resolveFov } from './player/localPlayer.js';
 import { createStartScreen } from './ui/startScreen.js';
 import { createHud } from './ui/hud.js';
 import { createCombatHud } from './ui/combatHud.js';
@@ -141,8 +141,6 @@ if (online) joinRoom(online.room);
 const sensitivity = resolveSensitivity(window.location.search, storage);
 // Campo de visão base: ?fov=100 no endereço muda e fica salvo (F1-18).
 const fovBase = resolveFov(window.location.search, storage);
-// F5-09: ?reduzir-efeitos=1 (e fica salvo) reduz os efeitos de câmera (acessibilidade); =0 volta ao normal.
-const reduceFx = resolveReduceFx(window.location.search, storage);
 
 // Jogador local no primeiro ponto de nascimento do mapa.
 // ?spawn=N começa na estação N (1 = primeiro ponto de nascimento do mapa).
@@ -159,7 +157,7 @@ const tuning = tuningOn ? loadTuning(storage) : null;
 const targetsCfg = tuning ? tuning.targets : TARGETS;
 // F3-02: na sala online os alvos ficam desligados (só jogadores de verdade).
 const targets = createTargets(map, online ? 0 : resolveTargetCount(window.location.search, map, targetsCfg), { cfg: targetsCfg, move: tuning ? tuning.cfg : MOVE });
-const me = createLocalPlayer({ map, sensitivity, fovBase, reduceFx, spawnIndex, move: tuning ? tuning.cfg : MOVE, chargeCfg: tuning ? tuning.charge : CHARGE, weaponsCfg: tuning ? tuning.weapons : WEAPONS, targets, healthCfg: tuning ? tuning.health : HEALTH });
+const me = createLocalPlayer({ map, sensitivity, fovBase, spawnIndex, move: tuning ? tuning.cfg : MOVE, chargeCfg: tuning ? tuning.charge : CHARGE, weaponsCfg: tuning ? tuning.weapons : WEAPONS, targets, healthCfg: tuning ? tuning.health : HEALTH });
 const tuningPanel = tuning ? createTuningPanel({ cfg: tuning.cfg, charge: tuning.charge, weapons: tuning.weapons, targets: tuning.targets, health: tuning.health, storage, loaded: tuning.loaded }) : null;
 if (tuningPanel) {
   // Na fase de captura: os controles do painel (lil-gui) seguram as teclas apertadas neles,
@@ -234,7 +232,6 @@ const tracers = createTracers(scene);
 const targetMeshes = createTargetMeshes(scene, targets);
 const projectileMeshes = createProjectileMeshes(scene); // Lata (F2-07)
 const viewmodel = createViewmodel(); // arma na tela (F2-10)
-const speedLines = createSpeedLinesLayer(); // F5-09: linhas de velocidade nas bordas
 // F4-01: aura de luz negra (a do jogador, com luz roxa, e a de cada outro jogador da sala).
 const auras = createAuraLayer(scene);
 // F4-05: rastro de pichação de cada jogador (o meu e o de cada outro lugar da sala).
@@ -263,7 +260,6 @@ uvLayer.prepare(false);
 tracers.warmup(renderer, camera);
 projectileMeshes.warmup(renderer, camera);
 viewmodel.warmup(renderer);
-speedLines.warmup(renderer);
 // Conferência automática (npm run shot -- --morrer N): ?teste=1 no endereço deixa o script matar o
 // jogador e ler quantos objetos e programas de desenho existem, para pegar acúmulo a cada morte.
 if (new URLSearchParams(window.location.search).get('teste') === '1') {
@@ -311,15 +307,6 @@ if (new URLSearchParams(window.location.search).get('teste') === '1') {
     },
     /** Quantos blocos de Tinta UV acesos aparecem na parte fraca do piscar (F4-04). */
     uvDim: () => uvLayer.dimCount,
-    /**
-     * Congela o acender da Tinta UV (F5-06) em `age` segundos depois de acender, para a foto pegar o
-     * meio do efeito (npm run shot -- --conferir-acender-uv). `null` solta.
-     */
-    uvRevealHold: (age) => uvLayer.holdReveal(age),
-    /** Quantos blocos de Tinta UV ainda estão acendendo a partir do ponto de contato (F5-06). */
-    uvRevealing: () => uvLayer.revealingCount,
-    /** Efeitos de câmera agora (F5-09): linhas de velocidade, campo de visão, inclinação e a opção de reduzir. */
-    camera: () => ({ lines: speedLines.amount, linesVisible: speedLines.visible, fov: me.fov, fovBase, roll: me.roll, reduced: me.reduceFx, speed: me.speed }),
     /** Põe o jogador em `pos` com velocidade `vel` (F4-03 e F4-06: testes da Tinta UV). */
     place: (pos, vel) => {
       Object.assign(me.player.pos, pos);
@@ -338,6 +325,7 @@ if (new URLSearchParams(window.location.search).get('teste') === '1') {
     uv: () => ({ timers: uvPaint.timers.slice(), server: !!netClient?.inRoom }),
   };
 }
+iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug, storage }); // F5-06 e F5-09 (Executor)
 let lastFrame = performance.now();
 // Diagnóstico do mouse no F3 (bug relatado: câmera travada na corrida na parede).
 let lastFrameMouse = { x: 0, y: 0 };
@@ -500,9 +488,7 @@ const loop = createLoop({
     if (netClient) paintTrails.setSelfColor(trailColorOf(roster.find((r) => r.id === netClient.selfId)?.color));
     if (others) paintTrails.syncOthers(others, roster, map, frameDt);
     paintTrails.draw();
-    // F4-02: Tinta UV acesa aparece, apagada some. F5-06: acende a partir do ponto de contato da aura
-    // (as auras só são lidas no quadro em que um bloco acende), cintila e pisca antes de apagar.
-    uvLayer.sync({ auras: uvAuras, dt: frameDt });
+    uvLayer.sync(); // F4-02: Tinta UV acesa aparece, apagada some
     // Campo de visão abre com a velocidade (F1-18).
     if (Math.abs(camera.fov - me.fov) > 1e-3) {
       camera.fov = me.fov;
@@ -529,9 +515,6 @@ const loop = createLoop({
     // Números do desenho do jogo (lidos antes da arma na tela, que zera a contagem ao desenhar).
     const drawCalls = renderer.info.render.calls;
     const drawTriangles = renderer.info.render.triangles;
-    // F5-09: linhas de velocidade nas bordas, por cima da cena e por baixo da arma na mão.
-    speedLines.update(me.speedLines, frameDt, camera.aspect);
-    speedLines.render(renderer);
     viewmodel.update({
       weaponId: me.weapon?.id,
       charge: me.charge.value,
@@ -598,7 +581,6 @@ const loop = createLoop({
     debug.set('janela com foco', document.hasFocus() ? 'sim' : 'não');
     debug.set('sensibilidade', me.sensitivity.toFixed(4));
     debug.set('campo de visão (graus)', me.fov.toFixed(1));
-    debug.set('efeitos de câmera (F5-09)', `${me.reduceFx ? 'reduzidos (?reduzir-efeitos=0 volta)' : 'normais (?reduzir-efeitos=1 reduz)'}, linhas ${Math.round(speedLines.amount * 100)}%`);
     debug.set('renasceu', me.respawns);
     debug.set('vida (F2-09)', me.dead ? `morto, renasce em ${(me.respawnIn ?? 0).toFixed(1)} s` : `${Math.ceil(p.health)} de ${PLAYER.MAX_HEALTH}`);
     debug.set('mortes', me.deaths);

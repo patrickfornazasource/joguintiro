@@ -62,7 +62,7 @@ export function createSpeedLinesLayer(cfg = SPEED_LINES) {
     uOpacity: { value: cfg.OPACITY },
     uShade: { value: cfg.EDGE_SHADE },
     uRunRate: { value: cfg.RUN_RATE },
-    uColor: { value: new THREE.Color(cfg.COLOR) },
+    uColor: { value: new THREE.Color(cfg.COLOR).lerp(new THREE.Color(1, 1, 1), cfg.WHITEN ?? 0) },
   };
   const material = new THREE.ShaderMaterial({
     uniforms,

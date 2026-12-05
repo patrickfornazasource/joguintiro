@@ -234,9 +234,10 @@ function withHealth(p) {
  *   chargeCfg: números da Carga (padrão CHARGE; o painel F4 passa uma cópia editável, F2-01).
  *   weaponsCfg: números das armas (padrão WEAPONS, F2-02). targets: alvos que o tiro pode acertar
  *   (e os inimigos de quem o renascimento foge, F2-09). healthCfg: vida e renascimento (padrão HEALTH).
- *   reduceFx: opção de reduzir efeitos de câmera (F5-09); dá para trocar depois em `reduceFx`.
+ *   reduceFx: opção de reduzir efeitos de câmera (F5-09); quality: qualidade gráfica ('baixa' reduz
+ *   os efeitos de câmera, CAMERA.LOW_QUALITY). Dá para trocar os dois depois (`reduceFx`, `quality`).
  */
-export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUSE_SENSITIVITY, fovBase = CAMERA.FOV_BASE, reduceFx = false, move = MOVE, chargeCfg = CHARGE, weaponsCfg = WEAPONS, targets = [], healthCfg = HEALTH }) {
+export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUSE_SENSITIVITY, fovBase = CAMERA.FOV_BASE, reduceFx = false, quality = 'alta', move = MOVE, chargeCfg = CHARGE, weaponsCfg = WEAPONS, targets = [], healthCfg = HEALTH }) {
   let spawn = map.spawns[spawnIndex] ?? map.spawns[0];
   let lastGround = { x: spawn.x, z: spawn.z }; // último lugar onde pisou no chão
   const smoother = createStepSmoother(move);
@@ -337,12 +338,17 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
     onDeath();
   }
 
-  /** Quanto sobra de um efeito de câmera (1 normal; com a opção de reduzir, o de CAMERA.REDUCED). */
-  const fxScale = (key) => (api.reduceFx ? CAMERA.REDUCED[key] : 1);
+  /**
+   * Quanto sobra de um efeito de câmera: 1 normal; com a opção de reduzir, o de CAMERA.REDUCED; na
+   * qualidade baixa, o de CAMERA.LOW_QUALITY (vale o menor).
+   */
+  const fxScale = (key) => Math.min(api.reduceFx ? CAMERA.REDUCED[key] : 1, api.quality === 'baixa' ? CAMERA.LOW_QUALITY[key] : 1);
 
   const api = {
     /** Opção "reduzir efeitos de câmera" ligada (F5-09). */
     reduceFx: !!reduceFx,
+    /** Qualidade gráfica ('baixa', 'media', 'alta'); na baixa os efeitos de câmera diminuem (F5-09). */
+    quality,
     /** Força das linhas de velocidade agora (0 a 1, F5-09). */
     get speedLines() {
       return speedLinesAmount(Math.hypot(player.vel.x, player.vel.z), fxScale('SPEED_LINES'));
@@ -357,6 +363,8 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
     get yaw() {
       return yaw;
     },
+    /** Campo de visão base, parado (graus): ?fov= ou o padrão. */
+    fovBase,
     /** Campo de visão para desenhar (graus), atualizado em eye(). */
     get fov() {
       return fov;

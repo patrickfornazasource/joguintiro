@@ -2,13 +2,15 @@
 // reduzir os efeitos de câmera (acessibilidade).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PHYSICS } from '../shared/constants.js';
+import { PHYSICS, PLAYER_COLORS } from '../shared/constants.js';
 import { box } from '../shared/maps/format.js';
 import { CAMERA, SPEED_LINES } from '../src/config/camera.js';
 import {
   createLocalPlayer, speedLinesAmount, turnTiltTarget, wallJumpTilt, resolveReduceFx, fovForSpeed, REDUCE_FX_STORAGE_KEY,
 } from '../src/player/localPlayer.js';
 import { createSpeedLinesLayer } from '../src/world/speedLines.js';
+import { iniciarEfeitosVisuais } from '../src/world/visualFx.js';
+import { PALETA } from '../src/config/paletaFonte.js';
 
 const DT = PHYSICS.FIXED_DT;
 const FRAME = 1 / 60;
@@ -215,4 +217,73 @@ test('desenho das linhas: um retângulo criado ao abrir; força 0 não desenha; 
   assert.equal(layer.amount, 1, 'força limitada a 1');
   layer.update(NaN, FRAME, 1);
   assert.equal(layer.visible, false);
+});
+
+// ---- Qualidade, paleta e ligação ao jogo (COORDENACAO-F5) ----
+
+test('qualidade baixa: sem linhas e inclinações pela metade; FOV continua', () => {
+  const low = running(28, { quality: 'baixa' });
+  assert.equal(low.speedLines, 0);
+  assert.ok(low.fov > CAMERA.FOV_BASE + 15);
+  const turnPeak = (quality) => {
+    const me = createLocalPlayer({ map: flat, quality });
+    me.step(keys(), DT);
+    me.player.onGround = false;
+    let peak = 0;
+    for (let i = 0; i < 60; i++) {
+      me.player.vel.z = -25;
+      me.look(20, 0);
+      me.eye(1, FRAME);
+      peak = Math.min(peak, me.roll);
+    }
+    return peak;
+  };
+  assert.ok(Math.abs(turnPeak('baixa') - turnPeak('alta') * CAMERA.LOW_QUALITY.TILT) < 1e-6, 'metade');
+  // A opção de acessibilidade vence a qualidade (vale o menor).
+  const both = running(28, { quality: 'baixa', reduceFx: true });
+  assert.equal(both.fov, CAMERA.FOV_BASE);
+});
+
+test('cor das linhas vem da paleta e não é cor de jogador', () => {
+  assert.equal(SPEED_LINES.COLOR, PALETA.AZUL_ELETRICO);
+  const layer = createSpeedLinesLayer();
+  let color = null;
+  layer.scene.traverse((o) => {
+    if (o.material) color = o.material.uniforms.uColor.value.getHex();
+  });
+  assert.ok(!PLAYER_COLORS.map((c) => parseInt(c.slice(1), 16)).includes(color));
+});
+
+test('ligação ao jogo: uma chamada liga a opção salva, a qualidade, as auras e as linhas antes da arma na mão', () => {
+  const calls = [];
+  const renderer = { autoClear: true, render: () => calls.push('linhas'), compile: () => calls.push('compile') };
+  const me = running(28);
+  let auraSource = null;
+  const uvLayer = { setAuraSource: (f) => (auraSource = f), holdReveal() {}, revealingCount: 0 };
+  const viewmodel = { render: () => calls.push('arma') };
+  const win = { __teste: {} };
+  const uvAuras = () => [];
+  const data = new Map([[REDUCE_FX_STORAGE_KEY, '0']]);
+  const storage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) };
+  iniciarEfeitosVisuais({ renderer, camera: { aspect: 16 / 9 }, me, uvLayer, uvAuras, viewmodel, storage, search: '', win });
+  assert.deepEqual(calls, ['compile'], 'programa das linhas montado ao abrir');
+  assert.equal(auraSource, uvAuras);
+  assert.equal(me.reduceFx, false);
+  assert.equal(me.quality, 'alta');
+  viewmodel.render(renderer);
+  assert.deepEqual(calls, ['compile', 'linhas', 'arma'], 'linhas logo antes da arma');
+  const c = win.__teste.camera();
+  assert.ok(c.lines > 0 && c.linesVisible && c.fovBase === CAMERA.FOV_BASE);
+  // Com ?reduzir-efeitos=1: liga e salva.
+  const me2 = running(28);
+  iniciarEfeitosVisuais({ renderer, camera: { aspect: 1 }, me: me2, uvLayer, uvAuras, viewmodel: { render() {} }, storage, search: '?reduzir-efeitos=1', win: {} });
+  assert.equal(me2.reduceFx, true);
+  assert.equal(data.get(REDUCE_FX_STORAGE_KEY), '1');
+});
+
+test('main.js: os efeitos do Executor entram por uma linha só (COORDENACAO-F5)', async () => {
+  const fs = await import('node:fs');
+  const code = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const lines = code.split('\n').filter((l) => /iniciarEfeitosVisuais|speedLines|resolveReduceFx/.test(l));
+  assert.equal(lines.filter((l) => !/^import /.test(l)).length, 1, lines.join('\n'));
 });
