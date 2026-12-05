@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { VIEWMODEL } from '../config/camera.js';
 import { createWeaponMaterials, buildPunkWeapon } from './weaponModels.js';
+import { createWeaponEnvMap } from './weaponMaterials.js';
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
@@ -131,6 +132,13 @@ export function createViewmodel(cfg = VIEWMODEL) {
     },
     /** Prepara o desenho de todas as armas antes do jogo começar (sem travada na primeira troca). */
     warmup(renderer) {
+      if (!scene.environment) {
+        const envMap = createWeaponEnvMap(renderer);
+        if (envMap) {
+          scene.environment = envMap;
+          scene.environmentIntensity = 0.9;
+        }
+      }
       const prev = {};
       for (const [id, m] of Object.entries(models)) {
         prev[id] = m.visible;
