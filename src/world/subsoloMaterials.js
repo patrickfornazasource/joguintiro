@@ -29,8 +29,8 @@ export const QUALITY_PRESETS = Object.freeze({
 /** Teto maximo absoluto permitido de memoria de texturas (80 MB). */
 export const MAX_TEXTURE_BUDGET_BYTES = 80 * 1024 * 1024;
 
-/** Fator de memoria RGBA + mipmaps (~1.34x) para a base limpa de parede (sem emissivo procedural borrado). */
-const BYTES_PER_WALL_PX = 4 * 1.34;
+/** Fator de memoria RGBA + emissivo fluorescente seletivo (0.5x = 1.25x) + mipmaps (~1.34x). */
+const BYTES_PER_WALL_PX = 4 * 1.25 * 1.34;
 
 /** Lê a qualidade atual a partir do contrato único src/config/artPalette.js. */
 export function resolveQuality(explicit = null) {
@@ -236,7 +236,8 @@ export function createSubsoloMaterials(mapId = 'sandbox', { quality = null } = {
       if (generated.emissiveCanvas) {
         matCfg.emissive = new THREE.Color(0xffffff);
         matCfg.emissiveMap = makeUniqueTexture(generated.emissiveCanvas, true);
-        matCfg.emissiveIntensity = materialKind === 'brick' ? 0.54 : 0.50;
+        // Brilho seletivo de tinta fluorescente no escuro (sempre abaixo de BLOOM_LIMIAR 0.80 e dos jogadores)
+        matCfg.emissiveIntensity = materialKind === 'brick' ? 0.44 : 0.40;
       }
       material = new THREE.MeshStandardMaterial(matCfg);
     } else {

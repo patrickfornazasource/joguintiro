@@ -242,7 +242,7 @@ function getPieceMaterial(pieceId, url) {
     map: tex,
     emissive: new THREE.Color(0xffffff),
     emissiveMap: tex,
-    emissiveIntensity: 0.42, // abaixo de BLOOM_LIMIAR (0.80): vivo no escuro, mas jogadores seguem em #1
+    emissiveIntensity: 0.48, // destaque fluorescente no escuro, abaixo de BLOOM_LIMIAR (0.80) e dos jogadores
     transparent: true,
     alphaTest: 0.08,
     depthWrite: false,

@@ -265,26 +265,35 @@ export function createSubsoloProps(map, mats) {
   const doorPanelMat = new THREE.MeshStandardMaterial({ color: '#393846', roughness: 0.55, metalness: 0.55 });
   const cableMat = new THREE.MeshStandardMaterial({ color: '#2b2b34', roughness: 0.75 });
 
-  // Materiais de tubos de LED (cores por zona: roxo UV, azul eletrico, rosa, ciano e ambar)
+  // Materiais de tubos de LED (nucleo super brilhante + halo aditivo de glow cyberpunk)
   const ledMats = {
-    purple: new THREE.MeshBasicMaterial({ color: 0x9b7aff }),
-    blue: new THREE.MeshBasicMaterial({ color: 0x6ba6ff }),
-    pink: new THREE.MeshBasicMaterial({ color: 0xff7ae8 }),
-    cyan: new THREE.MeshBasicMaterial({ color: 0x7af5ff }),
-    amber: new THREE.MeshBasicMaterial({ color: 0xffcf7a }),
+    purple: new THREE.MeshBasicMaterial({ color: 0xb48cff }),
+    blue: new THREE.MeshBasicMaterial({ color: 0x70b8ff }),
+    pink: new THREE.MeshBasicMaterial({ color: 0xff62e6 }),
+    cyan: new THREE.MeshBasicMaterial({ color: 0x6ef8ff }),
+    amber: new THREE.MeshBasicMaterial({ color: 0xffd27a }),
   };
   const haloMats = {
-    purple: new THREE.MeshBasicMaterial({ color: 0x5b1cff, transparent: true, opacity: 0.28, depthWrite: false }),
-    blue: new THREE.MeshBasicMaterial({ color: 0x2a4bff, transparent: true, opacity: 0.28, depthWrite: false }),
-    pink: new THREE.MeshBasicMaterial({ color: 0xff2bd6, transparent: true, opacity: 0.28, depthWrite: false }),
-    cyan: new THREE.MeshBasicMaterial({ color: 0x22f2ff, transparent: true, opacity: 0.28, depthWrite: false }),
-    amber: new THREE.MeshBasicMaterial({ color: 0xffa840, transparent: true, opacity: 0.30, depthWrite: false }),
+    purple: new THREE.MeshBasicMaterial({ color: 0x7030ff, transparent: true, opacity: 0.44, blending: THREE.AdditiveBlending, depthWrite: false }),
+    blue: new THREE.MeshBasicMaterial({ color: 0x2a6bff, transparent: true, opacity: 0.44, blending: THREE.AdditiveBlending, depthWrite: false }),
+    pink: new THREE.MeshBasicMaterial({ color: 0xff2bd6, transparent: true, opacity: 0.46, blending: THREE.AdditiveBlending, depthWrite: false }),
+    cyan: new THREE.MeshBasicMaterial({ color: 0x22f2ff, transparent: true, opacity: 0.46, blending: THREE.AdditiveBlending, depthWrite: false }),
+    amber: new THREE.MeshBasicMaterial({ color: 0xffa838, transparent: true, opacity: 0.44, blending: THREE.AdditiveBlending, depthWrite: false }),
+  };
+  const outerHaloMats = {
+    purple: new THREE.MeshBasicMaterial({ color: 0x6224ff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false }),
+    blue: new THREE.MeshBasicMaterial({ color: 0x2a5bff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false }),
+    pink: new THREE.MeshBasicMaterial({ color: 0xff2bd6, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false }),
+    cyan: new THREE.MeshBasicMaterial({ color: 0x22f2ff, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false }),
+    amber: new THREE.MeshBasicMaterial({ color: 0xffa838, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false }),
   };
   for (const key of Object.keys(ledMats)) {
     ledMats[key].userData.artRole = 'ledTube';
     ledMats[key].userData.ledColor = key;
     haloMats[key].userData.artRole = 'ledHalo';
     haloMats[key].userData.ledColor = key;
+    outerHaloMats[key].userData.artRole = 'ledHalo';
+    outerHaloMats[key].userData.ledColor = key;
   }
 
   // =========================================================================
@@ -311,6 +320,7 @@ export function createSubsoloProps(map, mats) {
   const extCyls = [];
   const benchBoxes = [];
   const ledByColor = { purple: [], blue: [], pink: [], cyan: [], amber: [] };
+  const stripByColor = { purple: [], blue: [], pink: [], cyan: [], amber: [] };
 
   // =========================================================================
   // 2. VIGAS DE METAL, CANOS NO TETO, CABOS PENDURADOS E TUBOS DE LED
@@ -324,11 +334,12 @@ export function createSubsoloProps(map, mats) {
     for (let z = innerMinZ + 6; z <= innerMaxZ - 6; z += beamStep) {
       beamBoxes.push({ x: 0, y: beamY, z, sx: spanX, sy: 0.75, sz: 0.48 });
       beamBoxes.push({ x: 0, y: beamY - 0.38, z, sx: spanX, sy: 0.14, sz: 0.85 });
-      // Tubos de LED presos sob as vigas, alternando zonas de cor (azul/ciano no norte, roxo no meio, rosa no sul)
-      const zone = z < -8 ? 'cyan' : z > 8 ? 'pink' : 'purple';
+      // Tubos de LED presos sob as vigas (mais densidade + tubo central para energia cyberpunk no teto)
+      const zone = z < -8 ? 'cyan' : z > 8 ? 'amber' : 'cyan';
       const altZone = z < -8 ? 'blue' : z > 8 ? 'purple' : 'pink';
-      ledByColor[zone].push({ x: -12, y: ledY, z: z + 0.6, rz: Math.PI / 2, ry: 0.18, sx: 0.085, sy: 9.5, sz: 0.085 });
-      ledByColor[altZone].push({ x: 12, y: ledY, z: z - 0.6, rz: Math.PI / 2, ry: -0.18, sx: 0.085, sy: 9.5, sz: 0.085 });
+      ledByColor[zone].push({ x: -13.5, y: ledY, z: z + 0.6, rz: Math.PI / 2, ry: 0.16, sx: 0.095, sy: 10.5, sz: 0.095 });
+      ledByColor[altZone].push({ x: 13.5, y: ledY, z: z - 0.6, rz: Math.PI / 2, ry: -0.16, sx: 0.095, sy: 10.5, sz: 0.095 });
+      ledByColor[z < 0 ? 'pink' : 'cyan'].push({ x: 0, y: ledY - 0.12, z, rz: Math.PI / 2, ry: 0, sx: 0.085, sy: 7.5, sz: 0.085 });
     }
     // 3 linhas de canos industriais correndo ao longo de Z no teto
     for (const px of [-20, 0, 20]) {
@@ -440,11 +451,27 @@ export function createSubsoloProps(map, mats) {
         sz: 0.05,
       });
 
-      // Luminária âmbar pontual em colunas alternadas (charme da ref-02)
+      // Barras verticais de neon nas colunas (alternando cores por zona) + arandela ambar
+      const lx = side.axis === 'x' ? u : side.fixed + side.normal * 0.50;
+      const lz = side.axis === 'x' ? side.fixed + side.normal * 0.50 : u;
+      const colPalette = ['cyan', 'pink', 'purple', 'amber', 'blue'];
+      const barCol = colPalette[(bay + sideIdx * 2) % colPalette.length];
+      ledByColor[barCol].push({ x: lx, y: 5.2, z: lz, sx: 0.085, sy: 4.8, sz: 0.085 });
       if ((bay + sideIdx) % 2 === 0) {
-        const lx = side.axis === 'x' ? u : side.fixed + side.normal * 0.52;
-        const lz = side.axis === 'x' ? side.fixed + side.normal * 0.52 : u;
-        ledByColor.amber.push({ x: lx, y: 4.8, z: lz, sx: 0.18, sy: 0.42, sz: 0.18 });
+        ledByColor.amber.push({ x: lx, y: 2.3, z: lz, sx: 0.15, sy: 0.36, sz: 0.15 });
+      }
+
+      // Faixa de LED rente ao rodape do piso entre colunas (ilumina a borda do piso no escuro)
+      const stripMidU = u + colStep * 0.5;
+      if (stripMidU < side.max - 2) {
+        const sxPos = side.axis === 'x' ? stripMidU : side.fixed + side.normal * 0.13;
+        const szPos = side.axis === 'x' ? side.fixed + side.normal * 0.13 : stripMidU;
+        const stripCol = colPalette[(bay + sideIdx) % colPalette.length];
+        if (side.axis === 'x') {
+          stripByColor[stripCol].push({ x: sxPos, y: 0.09, z: szPos, sx: Math.min(colStep - 1.4, 11), sy: 0.055, sz: 0.06 });
+        } else {
+          stripByColor[stripCol].push({ x: sxPos, y: 0.09, z: szPos, sx: 0.06, sy: 0.055, sz: Math.min(colStep - 1.4, 11) });
+        }
       }
 
       // Extintor preso em algumas colunas
@@ -548,22 +575,98 @@ export function createSubsoloProps(map, mats) {
   }
 
   // =========================================================================
-  // 5. LETREIROS DE NEON EMISSIVOS NO ALTO DAS PAREDES (SUBSOLO / SAIDA / ZONA UV)
+  // 4B. FAIXAS DE LED NAS BORDAS DOS BLOCOS INTERNOS E DO NUCLEO CENTRAL (TREINO)
+  // =========================================================================
+  const blockNeonCycle = ['pink', 'cyan', 'purple', 'amber'];
+  let blkIdx = 0;
+  for (const b of map.boxes) {
+    if (b.type !== T.SOLID) continue;
+    const sx = b.max.x - b.min.x;
+    const sy = b.max.y - b.min.y;
+    const sz = b.max.z - b.min.z;
+    // Ignora chao, paredes externas gigantes e degraus finos de escada
+    if (b.max.y <= 0.05 || sy < 0.85 || sx > 48 && sz > 48 && sy < 2) continue;
+    if ((sx <= 1.2 && sz >= 50) || (sz <= 1.2 && sx >= 50)) continue;
+    if (sx < 1.6 || sz < 1.6) continue;
+
+    // Bloco central do Treino (110x110 m): coloca faixas de LED no rodape do piso e barras verticais
+    if (sx > 80 && sz > 80) {
+      const coreSides = [
+        { axis: 'x', fixed: b.min.z - 0.12, min: b.min.x + 6, max: b.max.x - 6, col: 'pink' },
+        { axis: 'x', fixed: b.max.z + 0.12, min: b.min.x + 6, max: b.max.x - 6, col: 'cyan' },
+        { axis: 'z', fixed: b.min.x - 0.12, min: b.min.z + 6, max: b.max.z - 6, col: 'amber' },
+        { axis: 'z', fixed: b.max.x + 0.12, min: b.min.z + 6, max: b.max.z - 6, col: 'purple' },
+      ];
+      for (const cs of coreSides) {
+        let k = 0;
+        for (let u = cs.min; u <= cs.max; u += 22) {
+          k++;
+          const cCol = blockNeonCycle[(k + coreSides.indexOf(cs)) % blockNeonCycle.length];
+          if (cs.axis === 'x') {
+            stripByColor[cs.col].push({ x: u, y: 0.09, z: cs.fixed, sx: 14, sy: 0.055, sz: 0.06 });
+            ledByColor[cCol].push({ x: u, y: 5.0, z: cs.fixed, sx: 0.085, sy: 4.5, sz: 0.085 });
+          } else {
+            stripByColor[cs.col].push({ x: cs.fixed, y: 0.09, z: u, sx: 0.06, sy: 0.055, sz: 14 });
+            ledByColor[cCol].push({ x: cs.fixed, y: 5.0, z: u, sx: 0.085, sy: 4.5, sz: 0.085 });
+          }
+        }
+      }
+      continue;
+    }
+
+    // Blocos e plataformas de cobertura (altura 0.85 a 8 m): filete LED fino na borda superior e inferior
+    if (sy <= 8.5) {
+      const col = blockNeonCycle[blkIdx++ % blockNeonCycle.length];
+      const cx = (b.min.x + b.max.x) / 2;
+      const cz = (b.min.z + b.max.z) / 2;
+      const topY = b.max.y - 0.04;
+      stripByColor[col].push({ x: cx, y: topY, z: b.max.z + 0.025, sx: sx + 0.04, sy: 0.055, sz: 0.045 });
+      stripByColor[col].push({ x: cx, y: topY, z: b.min.z - 0.025, sx: sx + 0.04, sy: 0.055, sz: 0.045 });
+      stripByColor[col].push({ x: b.max.x + 0.025, y: topY, z: cz, sx: 0.045, sy: 0.055, sz: sz + 0.04 });
+      stripByColor[col].push({ x: b.min.x - 0.025, y: topY, z: cz, sx: 0.045, sy: 0.055, sz: sz + 0.04 });
+    }
+  }
+
+  // =========================================================================
+  // 5. LETREIROS DE NEON EMISSIVOS + HALO DE GLOW NAS PAREDES
   // =========================================================================
   const neonSigns = isTreino
     ? [
         { text: 'SUBSOLO', color: ESTETICA_PALETTE.pink, x: 0, y: 8.2, z: innerMaxZ - 0.12, ry: Math.PI },
         { text: 'ZONA UV', color: ESTETICA_PALETTE.cyan, x: innerMaxX - 0.12, y: 8.2, z: 25, ry: -Math.PI / 2 },
+        { text: 'CORRE!', color: ESTETICA_PALETTE.pink, x: 55.12, y: 9.8, z: 12, ry: Math.PI / 2 },
         { text: 'SAIDA', color: ESTETICA_PALETTE.amber, x: innerMinX + 0.12, y: 8.2, z: -25, ry: Math.PI / 2 },
+        { text: 'LUZ NEGRA', color: ESTETICA_PALETTE.cyan, x: -55.12, y: 10.2, z: -24, ry: -Math.PI / 2 },
         { text: 'NIVEL -2', color: ESTETICA_PALETTE.lime, x: 0, y: 8.2, z: innerMinZ + 0.12, ry: 0 },
+        { text: 'ARENA UV', color: ESTETICA_PALETTE.pink, x: 40, y: 8.5, z: innerMinZ + 0.12, ry: 0 },
       ]
     : [
         { text: 'SUBSOLO', color: ESTETICA_PALETTE.pink, x: 0, y: 12.7, z: innerMinZ + 0.12, ry: 0 },
+        { text: 'LUZ NEGRA', color: ESTETICA_PALETTE.cyan, x: -16, y: 11.4, z: innerMinZ + 0.12, ry: 0 },
+        { text: 'CORRE!', color: ESTETICA_PALETTE.lime, x: 16, y: 11.4, z: innerMinZ + 0.12, ry: 0 },
         { text: 'ZONA UV', color: ESTETICA_PALETTE.cyan, x: innerMaxX - 0.12, y: 9.8, z: -4, ry: -Math.PI / 2 },
         { text: 'SAIDA', color: ESTETICA_PALETTE.amber, x: innerMinX + 0.12, y: 9.8, z: 6, ry: Math.PI / 2 },
+        { text: 'PERIGO', color: ESTETICA_PALETTE.pink, x: innerMaxX - 0.12, y: 9.8, z: 14, ry: -Math.PI / 2 },
       ];
   const signGeom = new THREE.PlaneGeometry(4.4, 1.38);
   const frameGeom = new THREE.BoxGeometry(4.6, 1.56, 0.16);
+  const signGlowGeom = new THREE.PlaneGeometry(9.2, 4.4);
+  // Textura radial suave compartilhada para o glow dos letreiros neon
+  let signGlowTex = null;
+  if (typeof document !== 'undefined') {
+    const gc = document.createElement('canvas');
+    gc.width = 64;
+    gc.height = 64;
+    const gctx = gc.getContext('2d');
+    const rg = gctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+    rg.addColorStop(0, 'rgba(255,255,255,0.85)');
+    rg.addColorStop(0.45, 'rgba(255,255,255,0.28)');
+    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    gctx.fillStyle = rg;
+    gctx.fillRect(0, 0, 64, 64);
+    signGlowTex = new THREE.CanvasTexture(gc);
+    signGlowTex.colorSpace = THREE.SRGBColorSpace;
+  }
   for (let i = 0; i < neonSigns.length; i++) {
     const s = neonSigns[i];
     const holder = new THREE.Group();
@@ -573,6 +676,19 @@ export function createSubsoloProps(map, mats) {
     const face = new THREE.Mesh(signGeom, createNeonSignMaterial(s.text, s.color, 950 + i * 19));
     face.position.z = 0.09;
     holder.add(frame, face);
+    if (signGlowTex) {
+      const glowMat = new THREE.MeshBasicMaterial({
+        map: signGlowTex,
+        color: s.color,
+        transparent: true,
+        opacity: 0.42,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const glow = new THREE.Mesh(signGlowGeom, glowMat);
+      glow.position.z = 0.14;
+      holder.add(glow);
+    }
     group.add(holder);
   }
 
@@ -601,11 +717,25 @@ export function createSubsoloProps(map, mats) {
 
   for (const col of Object.keys(ledByColor)) {
     const list = ledByColor[col];
-    if (!list.length) continue;
-    batches.push(makeInstanced(unitCyl, ledMats[col], list));
-    // Halo translúcido ao redor dos tubos de LED (barato e dá energia neon imediata)
-    const haloList = list.map((t) => ({ ...t, sx: t.sx * 2.4, sz: t.sz * 2.4 }));
-    batches.push(makeInstanced(unitCyl, haloMats[col], haloList));
+    if (list.length) {
+      batches.push(makeInstanced(unitCyl, ledMats[col], list));
+      // Halo interno brilhante + aura externa suave (glow cyberpunk em 60 FPS)
+      const haloList = list.map((t) => ({ ...t, sx: t.sx * 2.4, sz: t.sz * 2.4 }));
+      const outerList = list.map((t) => ({ ...t, sx: t.sx * 4.4, sz: t.sz * 4.4 }));
+      batches.push(makeInstanced(unitCyl, haloMats[col], haloList));
+      batches.push(makeInstanced(unitCyl, outerHaloMats[col], outerList));
+    }
+    const strips = stripByColor[col];
+    if (strips.length) {
+      batches.push(makeInstanced(unitBox, ledMats[col], strips));
+      const stripHalo = strips.map((t) => ({
+        ...t,
+        sx: t.sx + 0.06,
+        sy: t.sy * 2.6,
+        sz: t.sz + 0.06,
+      }));
+      batches.push(makeInstanced(unitBox, haloMats[col], stripHalo));
+    }
   }
 
   for (const m of batches) {

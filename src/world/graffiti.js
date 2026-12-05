@@ -444,50 +444,64 @@ export function generateUniqueWallTextures({
     return { colorCanvas, emissiveCanvas: null, plan };
   }
 
-  // Sem emissivo separado na base: a iluminacao A+B acende a pichacao densa naturalmente,
-  // mantendo os jogadores, os murais e as 24 pecas ilustradas sempre acima na hierarquia.
+  // Emissivo seletivo em meia resolucao: camadas antiga/media reagem so a luz real (apagadas no escuro,
+  // vivas perto do neon), enquanto alguns tracos da camada nova brilham em tinta fluorescente de luz negra.
+  const emScale = 0.5;
+  const emW = Math.max(64, Math.round(widthPx * emScale));
+  const emH = Math.max(64, Math.round(heightPx * emScale));
+  const emissiveCanvas = makeCanvas(emW, emH);
+  const eCtx = emissiveCanvas ? emissiveCanvas.getContext('2d') : null;
+  if (eCtx) {
+    eCtx.fillStyle = '#000000';
+    eCtx.fillRect(0, 0, emW, emH);
+  }
+
   const refDim = Math.min(widthPx, heightPx);
-  const drawLayerPieces = (layerName, { alpha, mute }) => {
+  const drawLayerPieces = (layerName, { alpha, mute, emAlpha = 0, fluorescentEvery = 0 }) => {
+    let idx = 0;
     for (const pl of plan.placements) {
       if (pl.layer !== layerName) continue;
+      idx++;
       const x = pl.nx * widthPx;
       const y = pl.ny * heightPx;
       const size = Math.max(48, refDim * (pl.isHero ? 0.66 : 0.36) * pl.scale);
-      pl.piece.draw(ctx, null, {
+      const isFluor = fluorescentEvery > 0 && idx % fluorescentEvery === 0;
+      pl.piece.draw(ctx, isFluor ? eCtx : null, {
         x,
         y,
         size,
         angle: pl.angle,
         flipX: pl.flipX,
-        color: muteHex(pl.color, mute),
-        accent: muteHex(pl.accent, mute * 0.8),
+        color: muteHex(pl.color, isFluor ? Math.max(0, mute - 0.14) : mute),
+        accent: muteHex(pl.accent, isFluor ? Math.max(0, mute - 0.14) : mute * 0.8),
         alpha,
-        emAlpha: 0,
-        emScale: 0.5,
+        emAlpha: isFluor ? emAlpha : 0,
+        emScale,
         rng,
       });
     }
   };
 
-  // (ii) Camada antiga: tags e throw-ups nitidos em tom mais fechado por baixo (sem borrao)
-  drawLayerPieces('antiga', { alpha: 0.56, mute: 0.42 });
+  // (ii) Camada antiga: reage a luz (apagada no escuro, viva perto do neon)
+  drawLayerPieces('antiga', { alpha: 0.56, mute: 0.40 });
 
-  // (iii) Camada media: parede tomada por letras, assinaturas, frases e simbolos nitidos (um pouco menos saturada que os destaques)
-  drawLayerPieces('media', { alpha: 0.78, mute: 0.28 });
+  // (iii) Camada media: densa e nitida, com pouquissimos toques fluorescentes seletivos
+  drawLayerPieces('media', { alpha: 0.80, mute: 0.24, emAlpha: 0.42, fluorescentEvery: 5 });
 
-  // (iv) Camada nova: destaques limpos e bem contornados (ainda abaixo das 24 pecas ilustradas, dos murais e dos jogadores)
-  drawLayerPieces('nova', { alpha: 0.88, mute: 0.20 });
+  // (iv) Camada nova: destaques nitidos com tracos fluorescentes de luz negra (ainda abaixo dos jogadores)
+  drawLayerPieces('nova', { alpha: 0.90, mute: 0.12, emAlpha: 0.68, fluorescentEvery: 2 });
 
   // Poucos escorridos nitidos pontuais (zero nuvem borrada de sprayCloud)
   const dripCount = plan.density === 'cheia' ? 10 : plan.density === 'media' ? 7 : 4;
-  const domMuted = muteHex(plan.dominantColor, 0.14);
-  const accMuted = muteHex(plan.accentColor, 0.18);
+  const domMuted = muteHex(plan.dominantColor, 0.12);
+  const accMuted = muteHex(plan.accentColor, 0.16);
   for (let i = 0; i < dripCount; i++) {
     const col = i % 3 === 0 ? accMuted : domMuted;
-    drawDrip(ctx, null, rng() * widthPx, rng() * (heightPx * 0.72), col, rng, 0, (0.5 + rng() * 0.85) * (refDim / 512), 0.5);
+    const isFluor = i % 3 === 0;
+    drawDrip(ctx, isFluor ? eCtx : null, rng() * widthPx, rng() * (heightPx * 0.72), col, rng, isFluor ? 0.48 : 0, (0.5 + rng() * 0.85) * (refDim / 512), emScale);
   }
 
-  return { colorCanvas, emissiveCanvas: null, plan };
+  return { colorCanvas, emissiveCanvas, plan };
 }
 
 /** Ruido 2D periodico (sem emenda nas bordas) para variacao organica de concreto e umidade no piso. */

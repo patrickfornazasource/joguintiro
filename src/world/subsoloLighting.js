@@ -1,12 +1,13 @@
-// Iluminacao final de galpao abandonado (ETAPA C / F5-05, mistura A+B aprovada pelo dono):
-// contraste noturno, sombras marcadas, feixes de janela e reflexos vivos nas pocas molhadas (A),
-// combinados com concreto neutro e 4 zonas de cor distintas (ambar, ciano, rosa, verde UV) sem
-// chao roxo uniforme (B). No Treino a luz base e puxada mais perto da B para nenhum corredor ou
-// spawn ficar escuro demais. Maximo 6 PointLights reais por mapa (2 em baixa) para 60 FPS.
+// Iluminacao cyberpunk noturna (ETAPA C / F5-05, ajuste final mais escuro e mais neon):
+// luz base e ambiente baixas para o galpao ficar escuro e dramatico, iluminado principalmente
+// por fontes neon (maximo 6 PointLights reais por mapa, 2 em baixa), pocas de luz colorida
+// fortes no chao, lavagens neon nas paredes, feixes de janela e reflexo umido marcado no piso
+// via envMap estatico 128x128 de alto contraste. Jogadores seguem #1 no teste em cinza e nenhum
+// ponto de nascimento fica breu.
 import * as THREE from 'three';
 import { ART_PALETTE, artSettings, getArtQuality, onArtSettingsChange } from '../config/artPalette.js';
 
-/** Cria um envMap estatico 128x128 de galpao noturno com tubos coloridos variados para reflexos nas pocas. */
+/** Cria um envMap estatico 128x128 escuro com tubos neon super fortes para reflexos marcados no piso umido. */
 function createSubsoloEnvMap(renderer) {
   if (!renderer || typeof document === 'undefined') return null;
   try {
@@ -21,26 +22,29 @@ function createSubsoloEnvMap(renderer) {
 
     const makeWall = (c1, c2) => faceCanvas((ctx, w, h) => {
       const g = ctx.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, '#363c4a');
-      g.addColorStop(0.5, '#1e222d');
-      g.addColorStop(1, '#2a2e39');
+      g.addColorStop(0, '#121524');
+      g.addColorStop(0.5, '#090b14');
+      g.addColorStop(1, '#0e101c');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
+      // Barras neon intensas nas paredes para refletir forte no piso molhado
       ctx.fillStyle = c1;
-      ctx.fillRect(10, 14, 48, 11);
+      ctx.fillRect(8, 12, 52, 14);
+      ctx.fillRect(14, 48, 8, 54);
       ctx.fillStyle = c2;
-      ctx.fillRect(68, 18, 48, 10);
+      ctx.fillRect(68, 18, 52, 12);
+      ctx.fillRect(104, 42, 8, 58);
     });
 
     const topFace = faceCanvas((ctx, w, h) => {
-      ctx.fillStyle = '#252a36';
+      ctx.fillStyle = '#090b14';
       ctx.fillRect(0, 0, w, h);
       const tubes = [
-        { x: 10, y: 15, w: 50, h: 10, c: '#38f4ff' },
-        { x: 66, y: 22, w: 50, h: 10, c: '#ff4be4' },
-        { x: 12, y: 58, w: 50, h: 10, c: '#ffd074' },
-        { x: 68, y: 74, w: 48, h: 10, c: '#8eff52' },
-        { x: 30, y: 102, w: 56, h: 9, c: '#54a4ff' },
+        { x: 8, y: 12, w: 54, h: 12, c: '#00f6ff' },
+        { x: 66, y: 18, w: 54, h: 12, c: '#ff2bd6' },
+        { x: 10, y: 54, w: 54, h: 12, c: '#7dff3a' },
+        { x: 66, y: 66, w: 52, h: 12, c: '#ffb840' },
+        { x: 24, y: 98, w: 78, h: 12, c: '#7d4dff' },
       ];
       for (const t of tubes) {
         ctx.fillStyle = t.c;
@@ -49,17 +53,17 @@ function createSubsoloEnvMap(renderer) {
     });
 
     const botFace = faceCanvas((ctx, w, h) => {
-      ctx.fillStyle = '#333742';
+      ctx.fillStyle = '#0e101a';
       ctx.fillRect(0, 0, w, h);
     });
 
     const cube = new THREE.CubeTexture([
-      makeWall('#38f4ff', '#ffd074'),
-      makeWall('#ff4be4', '#8eff52'),
+      makeWall('#00f6ff', '#ffb840'),
+      makeWall('#ff2bd6', '#7dff3a'),
       topFace,
       botFace,
-      makeWall('#54a4ff', '#ffd074'),
-      makeWall('#38f4ff', '#ff4be4'),
+      makeWall('#7d4dff', '#00f6ff'),
+      makeWall('#ff2bd6', '#ffb840'),
     ]);
     cube.colorSpace = THREE.SRGBColorSpace;
     cube.needsUpdate = true;
@@ -69,7 +73,7 @@ function createSubsoloEnvMap(renderer) {
   }
 }
 
-/** Textura radial suave para pocas de luz no chao e lavagens aditivas de cor. */
+/** Textura radial suave para pocas de luz neon no chao e lavagens aditivas nas paredes. */
 function createGlowPoolTexture() {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
@@ -77,9 +81,9 @@ function createGlowPoolTexture() {
   c.height = 128;
   const ctx = c.getContext('2d');
   const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 64);
-  g.addColorStop(0, 'rgba(255,255,255,0.92)');
-  g.addColorStop(0.35, 'rgba(255,255,255,0.42)');
-  g.addColorStop(0.7, 'rgba(255,255,255,0.12)');
+  g.addColorStop(0, 'rgba(255,255,255,0.96)');
+  g.addColorStop(0.32, 'rgba(255,255,255,0.48)');
+  g.addColorStop(0.68, 'rgba(255,255,255,0.14)');
   g.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);
@@ -96,8 +100,8 @@ function createGodRayTexture() {
   c.height = 256;
   const ctx = c.getContext('2d');
   const vg = ctx.createLinearGradient(0, 0, 0, 256);
-  vg.addColorStop(0, 'rgba(255,255,255,0.72)');
-  vg.addColorStop(0.45, 'rgba(255,255,255,0.26)');
+  vg.addColorStop(0, 'rgba(255,255,255,0.78)');
+  vg.addColorStop(0.45, 'rgba(255,255,255,0.28)');
   vg.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = vg;
   ctx.fillRect(0, 0, 128, 256);
@@ -116,32 +120,32 @@ function createGodRayTexture() {
   return tex;
 }
 
-/** Zonas de luz pontual reais (estritamente 6 no maximo por mapa) na mistura A+B. */
+/** Zonas de luz pontual reais (estritamente 6 no maximo por mapa, 2 em baixa) em contraste cyberpunk noturno. */
 function zoneLightsForMap(mapId) {
   if (mapId === 'treino') {
     return [
-      { color: ART_PALETTE.CYAN, pos: [-25, 11, 77], intensity: 118, distance: 80, decay: 1.42 },
-      { color: ART_PALETTE.LIME, pos: [30, 11, 77], intensity: 112, distance: 80, decay: 1.42 },
-      { color: ART_PALETTE.CYAN, pos: [77, 10.5, 38], intensity: 126, distance: 72, decay: 1.48 },
-      { color: ART_PALETTE.PINK, pos: [77, 10.5, 2], intensity: 132, distance: 76, decay: 1.46 },
-      { color: ART_PALETTE.LIME, pos: [8, 10.5, -77], intensity: 128, distance: 86, decay: 1.40 },
-      { color: ART_PALETTE.AMBER, pos: [-77, 9.5, -36], intensity: 124, distance: 82, decay: 1.42 },
+      { color: ART_PALETTE.CYAN, pos: [-35, 10.0, 77], intensity: 155, distance: 66, decay: 1.62 },
+      { color: ART_PALETTE.LIME, pos: [28, 10.0, 77], intensity: 145, distance: 66, decay: 1.62 },
+      { color: ART_PALETTE.CYAN, pos: [77, 9.6, 38], intensity: 165, distance: 56, decay: 1.72 },
+      { color: ART_PALETTE.PINK, pos: [77, 9.6, 2], intensity: 170, distance: 58, decay: 1.72 },
+      { color: ART_PALETTE.PINK, pos: [48, 10.0, -76], intensity: 168, distance: 68, decay: 1.56 },
+      { color: ART_PALETTE.AMBER, pos: [-77, 9.0, -40], intensity: 160, distance: 62, decay: 1.64 },
     ];
   }
-  // Sandbox: 4 zonas distintas (ambar na frente/escada, ciano na esquerda, rosa na direita, verde UV no salto)
+  // Sandbox: 6 focos neon bem localizados (decay 2.0) para criar sombras reais e contraste cyberpunk forte
   return [
-    { color: ART_PALETTE.AMBER, pos: [-6, 8.0, 15], intensity: 108, distance: 38, decay: 1.65 },
-    { color: ART_PALETTE.CYAN, pos: [-20, 9.2, -10], intensity: 132, distance: 40, decay: 1.70 },
-    { color: ART_PALETTE.PINK, pos: [20, 9.2, -4], intensity: 132, distance: 40, decay: 1.70 },
-    { color: ART_PALETTE.LIME, pos: [16, 8.6, 17], intensity: 102, distance: 36, decay: 1.70 },
-    { color: ART_PALETTE.ELECTRIC_BLUE, pos: [0, 10.5, -22], intensity: 118, distance: 42, decay: 1.65 },
-    { color: ART_PALETTE.AMBER, pos: [-18, 8.2, 16], intensity: 90, distance: 34, decay: 1.70 },
+    { color: ART_PALETTE.CYAN, pos: [-21, 8.2, -11], intensity: 175, distance: 30, decay: 1.95 },
+    { color: ART_PALETTE.PINK, pos: [21, 8.2, -5], intensity: 175, distance: 30, decay: 1.95 },
+    { color: ART_PALETTE.UV_PURPLE, pos: [0, 9.2, -23], intensity: 165, distance: 32, decay: 1.90 },
+    { color: ART_PALETTE.AMBER, pos: [-9, 7.2, 15], intensity: 115, distance: 26, decay: 1.95 },
+    { color: ART_PALETTE.LIME, pos: [17, 8.0, 17], intensity: 125, distance: 28, decay: 1.95 },
+    { color: ART_PALETTE.CYAN, pos: [2, 8.2, 23], intensity: 82, distance: 26, decay: 1.95 },
   ];
 }
 
 /**
- * Monta feixes de janela ("god rays"), pocas de luz no chao e lavagens aditivas por zona
- * (zero luz real extra, custo minimo de GPU).
+ * Monta pocas de luz neon fortes no chao, lavagens de cor nas paredes/teto e feixes de janela
+ * (zero luz real extra, custo minimo de GPU em 60 FPS).
  */
 function buildAtmosphereQuads(mapId, quality) {
   const group = new THREE.Group();
@@ -186,50 +190,60 @@ function buildAtmosphereQuads(mapId, quality) {
 
   const unitPlane = new THREE.PlaneGeometry(1, 1);
 
+  // Pocas de luz neon fortes no chao (foco cyberpunk + garante claridade jogavel em todos os spawns 1/4/7/9/11)
   const floorPools = mapId === 'treino'
     ? [
-        { x: -77, z: -46, rx: 14, rz: 16, color: ART_PALETTE.AMBER, op: 0.24 },
-        { x: -77, z: 12, rx: 15, rz: 18, color: ART_PALETTE.CYAN, op: 0.20 },
-        { x: 77, z: 36, rx: 14, rz: 18, color: ART_PALETTE.CYAN, op: 0.24 },
-        { x: 77, z: 6, rx: 14, rz: 18, color: ART_PALETTE.PINK, op: 0.24 },
-        { x: 77, z: -26, rx: 14, rz: 18, color: ART_PALETTE.LIME, op: 0.22 },
-        { x: -55, z: 77, rx: 16, rz: 14, color: ART_PALETTE.CYAN, op: 0.22 },
-        { x: -16, z: -77, rx: 20, rz: 14, color: ART_PALETTE.PINK, op: 0.22 },
+        { x: -77, z: -48, rx: 16, rz: 18, color: ART_PALETTE.AMBER, op: 0.42 },
+        { x: -77, z: -22, rx: 15, rz: 16, color: ART_PALETTE.PINK, op: 0.30 },
+        { x: -77, z: 12, rx: 16, rz: 20, color: ART_PALETTE.CYAN, op: 0.34 },
+        { x: 77, z: 40, rx: 16, rz: 20, color: ART_PALETTE.CYAN, op: 0.40 },
+        { x: 77, z: 12, rx: 16, rz: 20, color: ART_PALETTE.PINK, op: 0.42 },
+        { x: 77, z: -18, rx: 16, rz: 20, color: ART_PALETTE.LIME, op: 0.36 },
+        { x: 77, z: -64, rx: 20, rz: 22, color: ART_PALETTE.CYAN, op: 0.44 }, // spawn 11 (Tinta UV)
+        { x: 46, z: -77, rx: 22, rz: 18, color: ART_PALETTE.PINK, op: 0.44 }, // spawn 7 (dash)
+        { x: -55, z: 77, rx: 18, rz: 16, color: ART_PALETTE.CYAN, op: 0.36 }, // spawn 1
+        { x: 20, z: 77, rx: 18, rz: 16, color: ART_PALETTE.LIME, op: 0.34 },
+        { x: -16, z: -77, rx: 22, rz: 16, color: ART_PALETTE.UV_PURPLE, op: 0.34 },
       ]
     : [
-        { x: -8, z: 14, rx: 14, rz: 12, color: ART_PALETTE.AMBER, op: 0.22 },
-        { x: -19, z: -10, rx: 14, rz: 18, color: ART_PALETTE.CYAN, op: 0.26 },
-        { x: 19, z: -6, rx: 14, rz: 18, color: ART_PALETTE.PINK, op: 0.26 },
-        { x: 16, z: 17, rx: 13, rz: 12, color: ART_PALETTE.LIME, op: 0.22 },
-        { x: 0, z: -20, rx: 16, rz: 12, color: ART_PALETTE.ELECTRIC_BLUE, op: 0.22 },
+        { x: -10, z: 14, rx: 12, rz: 11, color: ART_PALETTE.AMBER, op: 0.34 },
+        { x: -20, z: -10, rx: 14, rz: 18, color: ART_PALETTE.CYAN, op: 0.44 },
+        { x: 20, z: -6, rx: 14, rz: 18, color: ART_PALETTE.PINK, op: 0.44 },
+        { x: 16, z: 17, rx: 13, rz: 12, color: ART_PALETTE.LIME, op: 0.36 },
+        { x: 0, z: -21, rx: 16, rz: 12, color: ART_PALETTE.UV_PURPLE, op: 0.40 },
       ];
 
+  // Lavagens neon focadas nas paredes ao redor dos tubos verticais e letreiros
   const wallWashes = mapId === 'treino'
     ? [
-        { x: 98.8, y: 11, z: 34, ry: -Math.PI / 2, w: 24, h: 12, color: ART_PALETTE.CYAN, op: 0.20 },
-        { x: 55.3, y: 11, z: 8, ry: Math.PI / 2, w: 24, h: 12, color: ART_PALETTE.PINK, op: 0.20 },
-        { x: 98.8, y: 11, z: -24, ry: -Math.PI / 2, w: 24, h: 12, color: ART_PALETTE.LIME, op: 0.18 },
-        { x: -98.8, y: 10, z: -40, ry: Math.PI / 2, w: 24, h: 12, color: ART_PALETTE.AMBER, op: 0.22 },
+        { x: 98.8, y: 10, z: 36, ry: -Math.PI / 2, w: 22, h: 11, color: ART_PALETTE.CYAN, op: 0.32 },
+        { x: 55.3, y: 10, z: 24, ry: Math.PI / 2, w: 22, h: 11, color: ART_PALETTE.PINK, op: 0.32 },
+        { x: 98.8, y: 10, z: 4, ry: -Math.PI / 2, w: 22, h: 11, color: ART_PALETTE.PINK, op: 0.32 },
+        { x: 55.3, y: 10, z: -18, ry: Math.PI / 2, w: 22, h: 11, color: ART_PALETTE.LIME, op: 0.30 },
+        { x: -98.8, y: 9.5, z: -40, ry: Math.PI / 2, w: 22, h: 11, color: ART_PALETTE.AMBER, op: 0.34 },
+        { x: -55.3, y: 9.5, z: -38, ry: -Math.PI / 2, w: 22, h: 11, color: ART_PALETTE.PINK, op: 0.28 },
+        { x: 48, y: 9.5, z: -98.8, ry: 0, w: 28, h: 12, color: ART_PALETTE.PINK, op: 0.34 },
+        { x: 98.8, y: 9.5, z: -64, ry: -Math.PI / 2, w: 24, h: 12, color: ART_PALETTE.CYAN, op: 0.34 },
       ]
     : [
-        { x: 0, y: 11.5, z: -28.85, ry: 0, w: 24, h: 12, color: ART_PALETTE.ELECTRIC_BLUE, op: 0.20 },
-        { x: -28.85, y: 10.5, z: -10, ry: Math.PI / 2, w: 22, h: 11, color: ART_PALETTE.CYAN, op: 0.22 },
-        { x: 28.85, y: 10.5, z: -4, ry: -Math.PI / 2, w: 22, h: 11, color: ART_PALETTE.PINK, op: 0.22 },
-        { x: -28.85, y: 8.5, z: 12, ry: Math.PI / 2, w: 18, h: 10, color: ART_PALETTE.AMBER, op: 0.22 },
-        { x: 28.85, y: 8.5, z: 16, ry: -Math.PI / 2, w: 18, h: 10, color: ART_PALETTE.LIME, op: 0.18 },
+        { x: 0, y: 11, z: -28.85, ry: 0, w: 22, h: 11, color: ART_PALETTE.UV_PURPLE, op: 0.32 },
+        { x: -28.85, y: 10, z: -10, ry: Math.PI / 2, w: 20, h: 10, color: ART_PALETTE.CYAN, op: 0.34 },
+        { x: 28.85, y: 10, z: -4, ry: -Math.PI / 2, w: 20, h: 10, color: ART_PALETTE.PINK, op: 0.34 },
+        { x: -28.85, y: 8, z: 12, ry: Math.PI / 2, w: 16, h: 9, color: ART_PALETTE.AMBER, op: 0.28 },
+        { x: 28.85, y: 8, z: 16, ry: -Math.PI / 2, w: 16, h: 9, color: ART_PALETTE.LIME, op: 0.28 },
       ];
 
   const rays = mapId === 'treino'
     ? [
-        { x: 93, y: 9.8, z: 32, w: 6.2, h: 15.5, ry: -Math.PI / 2, tiltZ: 0.34, color: '#78f2ff', op: 0.20 },
-        { x: 93, y: 9.8, z: -12, w: 6.2, h: 15.5, ry: -Math.PI / 2, tiltZ: 0.34, color: '#ff8be8', op: 0.18 },
-        { x: -93, y: 9.8, z: -44, w: 6.2, h: 15.5, ry: Math.PI / 2, tiltZ: -0.34, color: '#ffdf9e', op: 0.20 },
+        { x: 93, y: 9.8, z: 32, w: 6.4, h: 15.5, ry: -Math.PI / 2, tiltZ: 0.34, color: '#4af0ff', op: 0.24 },
+        { x: 93, y: 9.8, z: -12, w: 6.4, h: 15.5, ry: -Math.PI / 2, tiltZ: 0.34, color: '#ff5ce0', op: 0.22 },
+        { x: -93, y: 9.8, z: -44, w: 6.4, h: 15.5, ry: Math.PI / 2, tiltZ: -0.34, color: '#ffd588', op: 0.24 },
       ]
     : [
-        { x: -23.5, y: 9.8, z: -10, w: 6.2, h: 15.0, ry: Math.PI / 2, tiltZ: -0.38, color: '#7af2ff', op: 0.22 },
-        { x: -23.5, y: 9.8, z: 10, w: 5.8, h: 15.0, ry: Math.PI / 2, tiltZ: -0.38, color: '#ffdf9e', op: 0.22 },
-        { x: 23.5, y: 9.8, z: -8, w: 6.2, h: 15.0, ry: -Math.PI / 2, tiltZ: 0.38, color: '#ff8be8', op: 0.22 },
-        { x: 0, y: 9.8, z: -23.5, w: 6.8, h: 15.0, ry: 0, tiltX: 0.38, color: '#9ad8ff', op: 0.20 },
+        { x: -23.5, y: 9.8, z: -10, w: 6.4, h: 15.0, ry: Math.PI / 2, tiltZ: -0.38, color: '#4af0ff', op: 0.26 },
+        { x: -23.5, y: 9.8, z: 10, w: 6.0, h: 15.0, ry: Math.PI / 2, tiltZ: -0.38, color: '#ffd588', op: 0.24 },
+        { x: 23.5, y: 9.8, z: -8, w: 6.4, h: 15.0, ry: -Math.PI / 2, tiltZ: 0.38, color: '#ff5ce0', op: 0.26 },
+        { x: 0, y: 9.8, z: -23.5, w: 7.0, h: 15.0, ry: 0, tiltX: 0.38, color: '#9c70ff', op: 0.24 },
       ];
 
   for (const p of floorPools) {
@@ -263,7 +277,7 @@ function buildAtmosphereQuads(mapId, quality) {
   return group;
 }
 
-/** Ajusta materiais de teto, vigas, chao e LEDs para a mistura A+B (concreto neutro + contraste noturno). */
+/** Ajusta materiais de teto, vigas, chao e LEDs para o galpao cyberpunk noturno de alto contraste. */
 function applyNightNeonMaterials(scene, isTreino) {
   const seen = new Set();
   const visitMat = (mat) => {
@@ -273,20 +287,19 @@ function applyNightNeonMaterials(scene, isTreino) {
     if (!role) return;
 
     if (role === 'ceiling') {
-      mat.emissive?.setHex(isTreino ? 0x3b4150 : 0x2c3240);
-      mat.emissiveIntensity = isTreino ? 0.34 : 0.28;
+      mat.emissive?.setHex(isTreino ? 0x0e111b : 0x090b12);
+      mat.emissiveIntensity = isTreino ? 0.10 : 0.06;
     } else if (role === 'beam' || role === 'pipe') {
-      mat.emissive?.setHex(isTreino ? 0x262b36 : 0x1c202a);
-      mat.emissiveIntensity = isTreino ? 0.24 : 0.18;
-      mat.envMapIntensity = 1.55;
+      mat.emissive?.setHex(0x080a10);
+      mat.emissiveIntensity = 0.06;
+      mat.envMapIntensity = 2.4;
     } else if (role === 'floor') {
-      mat.color?.setHex(isTreino ? 0xb4b8c0 : 0xa8acb4);
-      mat.metalness = isTreino ? 0.16 : 0.18;
-      mat.envMapIntensity = isTreino ? 1.35 : 1.45;
+      mat.color?.setHex(isTreino ? 0x767c8c : 0x6a7080);
+      mat.metalness = isTreino ? 0.32 : 0.34;
+      mat.envMapIntensity = isTreino ? 2.65 : 2.85;
     } else if (role === 'windowGlass') {
-      mat.color?.setHex(0x88bcff);
+      mat.color?.setHex(0x5288ff);
     } else if (role === 'ledTube' && mat.userData.ledColor === 'purple') {
-      // Troca parte dos tubos roxos por verde UV para variar as zonas de cor (B)
       mat.color?.setHex(0x8aff52);
     } else if (role === 'ledHalo' && mat.userData.ledColor === 'purple') {
       mat.color?.setHex(0x7dff3a);
@@ -301,27 +314,27 @@ function applyNightNeonMaterials(scene, isTreino) {
 }
 
 /**
- * Configura a iluminacao final A+B de galpao noturno com zonas de cor variadas (ETAPA C / F5-05).
- * Chamada unica em src/main.js: mantem jogadores como o elemento #1 mais visivel da tela.
+ * Configura a iluminacao cyberpunk noturna (ETAPA C / F5-05): ambiente escuro movido a neon,
+ * reflexo umido forte no piso e jogadores mantidos em #1 no teste em cinza.
  */
 export function applySubsoloLighting(scene, map, renderer = null) {
   const mapId = map?.id ?? 'sandbox';
   const isTreino = mapId === 'treino';
   const quality = getArtQuality();
 
-  // Mistura A+B: Sandbox com contraste noturno mais forte (A+B), Treino mais claro longe das zonas de luz (pedido do Revisor)
-  const bg = isTreino ? 0x1d2232 : 0x141824;
-  const fogDensity = isTreino ? 0.0036 : 0.0056;
-  const hemiSky = isTreino ? 0xb4c6e6 : 0x869cc4;
-  const hemiGround = isTreino ? 0x6c6866 : 0x424044;
-  const hemiBase = isTreino ? 1.06 : 0.74;
-  const dirColor = isTreino ? 0xf5f7ff : 0xebf0ff;
-  const dirBase = isTreino ? 0.84 : 0.60;
+  // Ambiente escuro de galpao cyberpunk noturno: o neon comanda o visual, com sombras reais entre zonas
+  const bg = isTreino ? 0x070912 : 0x05060c;
+  const fogDensity = isTreino ? 0.0052 : 0.0074;
+  const hemiSky = isTreino ? 0x3b4872 : 0x2c365c;
+  const hemiGround = isTreino ? 0x14131e : 0x0d0c16;
+  const hemiBase = isTreino ? 0.28 : 0.19;
+  const dirColor = isTreino ? 0x9ab2f0 : 0x849ce0;
+  const dirBase = isTreino ? 0.18 : 0.12;
   const dirPos = isTreino ? [16, 24, 14] : [18, 22, -16];
 
   if (renderer) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.02;
   }
 
   scene.background = new THREE.Color(bg);
@@ -342,7 +355,7 @@ export function applySubsoloLighting(scene, map, renderer = null) {
   const pointLights = [];
   for (let i = 0; i < maxPoints; i++) {
     const s = specs[i];
-    const light = new THREE.PointLight(s.color, s.intensity * artSettings.brightness, s.distance, s.decay ?? 1.65);
+    const light = new THREE.PointLight(s.color, s.intensity * artSettings.brightness, s.distance, s.decay ?? 1.58);
     light.position.set(s.pos[0], s.pos[1], s.pos[2]);
     scene.add(light);
     pointLights.push({ light, base: s.intensity });
