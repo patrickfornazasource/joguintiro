@@ -61,9 +61,11 @@ export const HIERARCHY = Object.freeze({
 /** Qualidades gráficas. */
 export const QUALITY_LEVELS = Object.freeze(['baixa', 'media', 'alta']);
 
-// Estado das opções de arte. Valores iniciais do espelho: o Artista ainda não passou os padrões
-// (provisório: qualidade alta, brilho 1, força do bloom 1).
-export const artSettings = { quality: 'alta', brightness: 1, bloomStrength: 1 };
+// Estado das opções de arte. Valores iniciais iguais aos do arquivo real do Artista: qualidade média,
+// brilho 1,0 (faixa 0,7 a 1,4) e força do bloom 0,36 (faixa 0 a 1). O arquivo real também lê
+// ?qualidade= e o valor salvo no navegador; este espelho não lê (isso é do Artista). O brilho é
+// aplicado pelo Artista no jogo inteiro: os efeitos do Executor não multiplicam por ele.
+export const artSettings = { quality: 'media', brightness: 1, bloomStrength: 0.36 };
 const listeners = new Set();
 const notify = () => {
   for (const fn of listeners) fn(artSettings);

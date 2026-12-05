@@ -331,7 +331,7 @@ export function fireSpray(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE) 
     damage += d;
     killed ||= kill;
     pellets.push({ dir, hit: hit.kind, part: hit.part, dist: hit.dist, damage: d, killed: kill, point: hit.point, target: hit.target });
-    player.events.push({ type: 'shot', weapon: 'spray', origin: { ...aim.origin }, dir: { ...dir }, aim: { ...aim.dir }, point: hit.point, hit: hit.kind, part: hit.part, dist: hit.dist, targetId: hit.target?.id ?? null, speed, damage: d, killed: kill });
+    player.events.push({ type: 'shot', weapon: 'spray', origin: { ...aim.origin }, dir: { ...dir }, aim: { ...aim.dir }, point: hit.point, hit: hit.kind, part: hit.part, dist: hit.dist, targetId: hit.target?.id ?? null, normal: hit.normal ?? null, box: hit.box ?? null, speed, damage: d, killed: kill });
   }
   const r = cfg.SPRAY_RECOIL;
   applyWeaponImpulse(player, { x: -aim.dir.x * r, y: -aim.dir.y * r * cfg.SPRAY_RECOIL_VERTICAL_SCALE, z: -aim.dir.z * r }, cfg, move);
@@ -484,7 +484,7 @@ function rifleShot(shooter, aim, world, cfg, move, burstIndex) {
   const killed = hit.kind === 'target' && dealDamage(world, hit.target, damage, player, knockback(aim.dir, cfg, move)) > 0 && hit.target.health <= 0;
   applyRecoil(player, aim.dir, cfg.RIFLE_RECOIL, cfg, move);
   const result = { fired: true, hit: hit.kind, part: hit.part, damage, killed, point: hit.point, target: hit.target, speed, burstIndex };
-  player.events.push({ type: 'shot', weapon: 'rifle', origin: { ...aim.origin }, dir: { ...aim.dir }, point: hit.point, hit: hit.kind, part: hit.part, dist: hit.dist, targetId: hit.target?.id ?? null, speed, damage, killed, burstIndex });
+  player.events.push({ type: 'shot', weapon: 'rifle', origin: { ...aim.origin }, dir: { ...aim.dir }, point: hit.point, hit: hit.kind, part: hit.part, dist: hit.dist, targetId: hit.target?.id ?? null, normal: hit.normal ?? null, box: hit.box ?? null, speed, damage, killed, burstIndex });
   return result;
 }
 
@@ -596,7 +596,7 @@ export function fireSniper(shooter, aim, world = {}, cfg = WEAPONS, move = MOVE)
     killed = dealDamage(world, hit.target, damage, player, knockback(aim.dir, cfg, move)) > 0 && hit.target.health <= 0;
   }
   applyRecoil(player, aim.dir, cfg.SNIPER_RECOIL, cfg, move);
-  player.events.push({ type: 'shot', weapon: 'sniper', origin: { ...aim.origin }, dir: { ...aim.dir }, point: hit.point, hit: hit.kind, part: hit.part, dist: hit.dist, targetId: hit.target?.id ?? null, speed, damage, killed, hitkill });
+  player.events.push({ type: 'shot', weapon: 'sniper', origin: { ...aim.origin }, dir: { ...aim.dir }, point: hit.point, hit: hit.kind, part: hit.part, dist: hit.dist, targetId: hit.target?.id ?? null, normal: hit.normal ?? null, box: hit.box ?? null, speed, damage, killed, hitkill });
   return { fired: true, hit: hit.kind, part: hit.part, damage, killed, hitkill, point: hit.point, target: hit.target, speed };
 }
 

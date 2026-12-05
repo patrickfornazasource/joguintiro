@@ -256,7 +256,7 @@ test('qualidade baixa: sem a cintilação em pontinhos (a do bloco inteiro conti
   assert.equal(high.sparkle, true);
   assert.equal(low.group.children[0].children[0].material.userData.uv.uUvSparkleDepth.value, 0);
   assert.equal(high.group.children[0].children[0].material.userData.uv.uUvSparkleDepth.value, UV_LIT_FX.SPARKLE_DEPTH);
-  assert.equal(getArtQuality(), 'alta', 'espelho provisório de artPalette.js');
+  assert.equal(getArtQuality(), 'media', 'espelho provisório de artPalette.js (padrão do Artista: média)');
   // Trocar a qualidade no meio do jogo não cria nada: só muda um número.
   high.setQuality('baixa');
   assert.equal(high.sparkle, false);

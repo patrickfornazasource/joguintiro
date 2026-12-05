@@ -49,16 +49,18 @@ jobs:
         run: npm run shot -- --url-params "?fantasma=1" --conferir-aura --out aura.png
       - name: Blocos de Tinta UV apagados com ?ver-uv=1 (F4-07)
         run: npm run shot -- --url-params "?mapa=treino&spawn=11&ver-uv=1" --out ver-uv.png
-      - name: Tinta UV acesa pela aura do jogador falso rápido na estação 11 (F4-02)
-        run: npm run shot -- --url-params "?mapa=treino&spawn=11&fantasma=1" --conferir-uv --out tinta-uv.png
+      - name: Tinta UV acesa pela aura do jogador falso rápido na estação 11 do treino, o padrão desta conferência (F4-02)
+        run: npm run shot -- --url-params "?fantasma=1" --conferir-uv --out tinta-uv.png
       - name: Tinta UV piscando no último segundo antes de apagar, na parte fraca (F4-04)
         run: npm run shot -- --url-params "?mapa=treino&spawn=11" --conferir-aviso-uv --out tinta-uv-aviso.png
       - name: Bônus de Carga ao acender Tinta UV, com o aviso "+N Carga" (F4-06)
         run: npm run shot -- --url-params "?mapa=treino&spawn=11" --conferir-bonus-uv --out tinta-uv-bonus.png
       - name: Rastro de pichação na cor do jogador depois de correr rápido (F4-05)
         run: npm run shot -- --conferir-rastro --out rastro.png
-      - name: Tinta UV acendendo a partir do ponto de contato da aura, no meio do efeito (F5-06)
-        run: npm run shot -- --url-params "?mapa=treino&spawn=11" --conferir-acender-uv --out tinta-uv-acendendo.png
+      - name: Tinta UV acendendo a partir do ponto de contato da aura, no meio do efeito, na estação 11 do treino, o padrão desta conferência (F5-06)
+        run: npm run shot -- --conferir-acender-uv --out tinta-uv-acendendo.png
+      - name: Efeitos de tiro, com rastro de tinta, faíscas e marcas de impacto parados no meio (F5-07)
+        run: npm run shot -- --conferir-tiro --out tiro.png
       - name: Linhas de velocidade e campo de visão aberto em alta velocidade (F5-09)
         run: npm run shot -- --conferir-velocidade --out velocidade.png
       - name: Alta velocidade com a opção de reduzir efeitos de câmera ligada, sem linhas nem campo de visão aberto (F5-09)
