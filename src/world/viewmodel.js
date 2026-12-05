@@ -4,6 +4,7 @@
 // e não estica quando o campo de visão abre com a velocidade).
 import * as THREE from 'three';
 import { VIEWMODEL } from '../config/camera.js';
+import { createWeaponMaterials, buildPunkWeapon } from './weaponModels.js';
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
@@ -42,53 +43,9 @@ export function bobOffset(phase, amp, cfg = VIEWMODEL) {
   };
 }
 
-// --- Modelos (formas simples, a arte final é da Fase 5) ---
+// --- Modelos estilizados punk (src/world/weaponModels.js) ---
 
-const BODY_COLOR = 0x26262e;
 const NEON_BASE = 0x111111; // cor do neon apagado (Carga 0)
-
-function box(w, h, d, mat, x = 0, y = 0, z = 0) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-  m.position.set(x, y, z);
-  return m;
-}
-
-// Cilindro deitado ao longo do cano (eixo z).
-function tube(r, len, mat, x = 0, y = 0, z = 0) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 16), mat);
-  m.rotation.x = Math.PI / 2;
-  m.position.set(x, y, z);
-  return m;
-}
-
-function buildModel(id, body, neon) {
-  const g = new THREE.Group();
-  g.name = id;
-  if (id === 'rifle') {
-    g.add(box(0.07, 0.09, 0.36, body));
-    g.add(tube(0.016, 0.2, body, 0, 0.01, -0.27));
-    g.add(box(0.05, 0.12, 0.06, body, 0, -0.09, 0.08)); // cabo
-    g.add(box(0.074, 0.015, 0.3, neon, 0, 0.03, -0.01)); // faixa neon
-  } else if (id === 'spray') {
-    g.add(box(0.11, 0.1, 0.26, body));
-    g.add(tube(0.032, 0.1, body, 0, 0, -0.18));
-    g.add(box(0.06, 0.12, 0.06, body, 0, -0.1, 0.06));
-    g.add(tube(0.036, 0.02, neon, 0, 0, -0.22)); // anel neon na boca
-    g.add(box(0.114, 0.02, 0.2, neon, 0, 0.035, 0));
-  } else if (id === 'can') {
-    g.add(tube(0.05, 0.4, body, 0, 0, -0.05));
-    g.add(box(0.05, 0.12, 0.06, body, 0, -0.1, 0.06));
-    g.add(tube(0.054, 0.025, neon, 0, 0, -0.2)); // anéis neon
-    g.add(tube(0.054, 0.025, neon, 0, 0, 0.05));
-  } else if (id === 'sniper') {
-    g.add(box(0.06, 0.08, 0.46, body));
-    g.add(tube(0.013, 0.24, body, 0, 0.01, -0.35));
-    g.add(tube(0.025, 0.16, body, 0, 0.075, -0.02)); // luneta
-    g.add(box(0.05, 0.12, 0.06, body, 0, -0.09, 0.1));
-    g.add(box(0.064, 0.012, 0.4, neon, 0, 0.025, -0.02));
-  }
-  return g;
-}
 
 /**
  * Cria a arma na tela. Uso: onEvent(e) para cada evento do jogo (coice),
@@ -96,21 +53,25 @@ function buildModel(id, body, neon) {
  */
 export function createViewmodel(cfg = VIEWMODEL) {
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x333344, 1.2));
-  const light = new THREE.DirectionalLight(0xffffff, 1.2);
-  light.position.set(1, 2, 1);
-  scene.add(light);
+  scene.add(new THREE.HemisphereLight(0xf6f2ff, 0x3b3552, 1.55));
+  const keyLight = new THREE.DirectionalLight(0xfff5e4, 1.35);
+  keyLight.position.set(1.2, 2.2, 2.0);
+  scene.add(keyLight);
+  // Luz de contorno roxa UV vinda da esquerda para destacar metal, adesivos, rebites e fita.
+  const rimLight = new THREE.DirectionalLight(0x9a70ff, 1.0);
+  rimLight.position.set(-2.2, 0.9, 1.4);
+  scene.add(rimLight);
   const camera = new THREE.PerspectiveCamera(cfg.FOV, 16 / 9, 0.01, 10);
 
   const holder = new THREE.Group(); // posição na tela + balanço + coice
   scene.add(holder);
-  const body = new THREE.MeshStandardMaterial({ color: BODY_COLOR, metalness: 0.3, roughness: 0.6 });
+  const materials = createWeaponMaterials();
   const models = {};
   const neons = {};
   for (const id of Object.keys(cfg.COLORS)) {
     const neon = new THREE.MeshStandardMaterial({ color: NEON_BASE, emissive: cfg.COLORS[id], emissiveIntensity: cfg.GLOW_MIN });
     neons[id] = neon;
-    models[id] = buildModel(id, body, neon);
+    models[id] = buildPunkWeapon(id, materials, neon);
     models[id].visible = false;
     holder.add(models[id]);
   }
@@ -170,7 +131,13 @@ export function createViewmodel(cfg = VIEWMODEL) {
     },
     /** Prepara o desenho de todas as armas antes do jogo começar (sem travada na primeira troca). */
     warmup(renderer) {
+      const prev = {};
+      for (const [id, m] of Object.entries(models)) {
+        prev[id] = m.visible;
+        m.visible = true;
+      }
       renderer.compile(scene, camera);
+      for (const [id, m] of Object.entries(models)) m.visible = prev[id];
     },
     /** Desenha a arma por cima do jogo (depois de renderer.render do jogo). */
     render(renderer) {
