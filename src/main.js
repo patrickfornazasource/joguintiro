@@ -257,8 +257,8 @@ paintTrails.prepare(false);
 uvLayer.prepare(false);
 tracers.warmup(renderer, camera);
 projectileMeshes.warmup(renderer, camera);
-viewmodel.warmup(renderer);
-viewmodel.loadAssets(renderer);
+viewmodel.warmup(renderer, scene);
+viewmodel.loadAssets(renderer, scene);
 // Conferência automática (npm run shot -- --morrer N): ?teste=1 no endereço deixa o script matar o
 // jogador e ler quantos objetos e programas de desenho existem, para pegar acúmulo a cada morte.
 if (new URLSearchParams(window.location.search).get('teste') === '1') {
@@ -523,6 +523,8 @@ const loop = createLoop({
       landDip: me.landDip,
       dt: frameDt,
       aspect: camera.aspect,
+      worldScene: scene,
+      worldCamera: camera,
     });
     viewmodel.render(renderer);
     const p = me.player;

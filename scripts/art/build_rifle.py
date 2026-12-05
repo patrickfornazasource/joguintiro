@@ -706,38 +706,38 @@ def build_optic_glass_material():
 # GEOMETRIA DE FPS MODERNO DO RIFLE CINÉTICO
 # ============================================================================
 def build_rifle_geometry():
-    # Paleta sóbria: preto/grafite anodizado escuro, aço usinado, polímero fosco, borracha, cobre polido
+    # Paleta sóbria com metal mais liso (rugosidade menor) para refletir bem as cores neon das zonas!
     m_gunmetal = build_modern_pbr_material(
         'AnodizedGraphite',
-        base_color=(0.022, 0.024, 0.030, 1.0),
-        edge_wear_color=(0.48, 0.50, 0.56, 1.0),
-        metallic=0.88,
-        roughness=0.36,
+        base_color=(0.028, 0.030, 0.038, 1.0),
+        edge_wear_color=(0.62, 0.65, 0.72, 1.0),
+        metallic=0.92,
+        roughness=0.23,
         edge_wear_strength=0.72,
         bump_kind='brushed_metal',
-        bump_strength=0.28,
+        bump_strength=0.24,
         receive_decals=True,
     )
     m_alloy = build_modern_pbr_material(
         'DarkTitaniumAlloy',
-        base_color=(0.058, 0.062, 0.074, 1.0),
-        edge_wear_color=(0.64, 0.67, 0.74, 1.0),
-        metallic=0.90,
-        roughness=0.32,
+        base_color=(0.075, 0.080, 0.095, 1.0),
+        edge_wear_color=(0.76, 0.79, 0.86, 1.0),
+        metallic=0.94,
+        roughness=0.19,
         edge_wear_strength=0.75,
         bump_kind='brushed_metal',
-        bump_strength=0.26,
+        bump_strength=0.22,
         receive_decals=True,
     )
     m_steel = build_modern_pbr_material(
         'MachinedSteel',
-        base_color=(0.34, 0.36, 0.41, 1.0),
-        edge_wear_color=(0.82, 0.85, 0.90, 1.0),
-        metallic=0.96,
-        roughness=0.24,
+        base_color=(0.42, 0.45, 0.52, 1.0),
+        edge_wear_color=(0.88, 0.90, 0.96, 1.0),
+        metallic=0.98,
+        roughness=0.15,
         edge_wear_strength=0.50,
         bump_kind='brushed_metal',
-        bump_strength=0.22,
+        bump_strength=0.18,
         receive_decals=False,
     )
     m_polymer = build_modern_pbr_material(
@@ -773,13 +773,13 @@ def build_rifle_geometry():
     )
     m_copper = build_modern_pbr_material(
         'PolishedCopper',
-        base_color=(0.76, 0.28, 0.07, 1.0),
-        edge_wear_color=(1.0, 0.72, 0.38, 1.0),
-        metallic=0.96,
-        roughness=0.20,
+        base_color=(0.78, 0.30, 0.08, 1.0),
+        edge_wear_color=(1.0, 0.74, 0.40, 1.0),
+        metallic=0.98,
+        roughness=0.16,
         edge_wear_strength=0.40,
         bump_kind='copper',
-        bump_strength=0.18,
+        bump_strength=0.14,
     )
     m_brass = build_modern_pbr_material(
         'MachinedBrass',
@@ -1097,24 +1097,23 @@ def build_rifle_geometry():
 
 
 # ============================================================================
-# MÃOS E ANTEBRAÇOS EM PRIMEIRA PESSOA (luvas táticas punk sem dedos + manga)
+# MÃOS E ANTEBRAÇOS CYBERPUNK NEON (jaqueta técnica refletiva, placas metálicas
+# cibernéticas no antebraço, juntas mecânicas no punho, faixas de LED, luvas
+# táticas blindadas com costuras luminosas e dedos anatômicos bem modelados)
 # ============================================================================
 def make_limb_segment(name, p0, p1, r0, r1, segs, mat, squash_x=1.0, squash_z=1.0):
-    """Segmento anatômico suave (dedo, palma ou antebraço) entre dois pontos 3D com extremidades arredondadas."""
+    """Segmento anatômico suave entre dois pontos 3D com extremidades arredondadas."""
     v0 = Vector(p0)
     v1 = Vector(p1)
     dv = v1 - v0
-    length = dv.length
-    if length < 1e-5:
-        length = 1e-5
+    length = max(1e-5, dv.length)
     bm = bmesh.new()
-    # Perfil tipo cápsula suave para parecer dedo/braço orgânico e não cilindro cortado
     rings_spec = [
         (0.0, r0 * 0.35),
-        (0.08, r0 * 0.88),
-        (0.22, r0),
-        (0.78, r1),
-        (0.92, r1 * 0.88),
+        (0.08, r0 * 0.90),
+        (0.24, r0),
+        (0.76, r1),
+        (0.92, r1 * 0.90),
         (1.0, r1 * 0.35),
     ]
     rings = []
@@ -1134,41 +1133,144 @@ def make_limb_segment(name, p0, p1, r0, r1, segs, mat, squash_x=1.0, squash_z=1.
     bm.faces.new(rings[-1])
 
     quat = Vector((0, 1, 0)).rotation_difference(dv.normalized())
-    rot_m = quat.to_matrix()
-    bmesh.ops.rotate(bm, verts=bm.verts, matrix=rot_m)
+    bmesh.ops.rotate(bm, verts=bm.verts, matrix=quat.to_matrix())
     bmesh.ops.translate(bm, verts=bm.verts, vec=v0)
     return make_mesh_obj(name, bm, mat, bevel=0.0)
 
 
-def add_articulated_finger(objs, prefix, joints, radii, m_glove, m_skin, segs=10):
-    """Dedo articulado em 3 falanges: base coberta pela luva sem dedos + ponta de pele exposta."""
-    for i in range(len(joints) - 1):
-        mat = m_glove if i == 0 else m_skin
-        objs.append(make_limb_segment(f'{prefix}_seg{i}', joints[i], joints[i + 1], radii[i], radii[i + 1], segs, mat))
+def make_oriented_plate(name, p0, p1, offset_local, size_xyz, mat, bevel=0.0018):
+    """Placa metálica ou tira de LED alinhada exatamente ao eixo do antebraço/punho."""
+    v0 = Vector(p0)
+    v1 = Vector(p1)
+    dv = v1 - v0
+    mid = (v0 + v1) * 0.5
+    quat = Vector((0, 1, 0)).rotation_difference(dv.normalized())
+    rot_m = quat.to_matrix()
+
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, verts=bm.verts, vec=Vector(size_xyz))
+    bmesh.ops.translate(bm, verts=bm.verts, vec=Vector(offset_local))
+    bmesh.ops.rotate(bm, verts=bm.verts, matrix=rot_m)
+    bmesh.ops.translate(bm, verts=bm.verts, vec=mid)
+    return make_mesh_obj(name, bm, mat, bevel=bevel, bevel_segs=2)
 
 
-def make_jacket_sleeve(name, p0, p1, r0, r1, segs, mat, wrinkles=4):
-    """Manga de jaqueta/moletom realista com dobras naturais de tecido perto do punho."""
+def make_oriented_collar(name, center, axis_vec, r_out, r_in, length, segs, mat, bevel=0.0012):
+    """Colar/anel mecânico chanfrado (junta cibernética no punho ou anel LED) alinhado ao braço."""
+    bm = bmesh.new()
+    half = length * 0.5
+    outer_a, outer_b, inner_a, inner_b = [], [], [], []
+    for i in range(segs):
+        a = 2.0 * math.pi * i / segs
+        ca, sa = math.cos(a), math.sin(a)
+        outer_a.append(bm.verts.new((ca * r_out, -half, sa * r_out)))
+        outer_b.append(bm.verts.new((ca * r_out, half, sa * r_out)))
+        inner_a.append(bm.verts.new((ca * r_in, -half, sa * r_in)))
+        inner_b.append(bm.verts.new((ca * r_in, half, sa * r_in)))
+    for i in range(segs):
+        ni = (i + 1) % segs
+        bm.faces.new((outer_a[i], outer_a[ni], outer_b[ni], outer_b[i]))
+        bm.faces.new((inner_b[i], inner_b[ni], inner_a[ni], inner_a[i]))
+        bm.faces.new((outer_b[i], outer_b[ni], inner_b[ni], inner_b[i]))
+        bm.faces.new((inner_a[i], inner_a[ni], outer_a[ni], outer_a[i]))
+
+    quat = Vector((0, 1, 0)).rotation_difference(Vector(axis_vec).normalized())
+    bmesh.ops.rotate(bm, verts=bm.verts, matrix=quat.to_matrix())
+    bmesh.ops.translate(bm, verts=bm.verts, vec=Vector(center))
+    return make_mesh_obj(name, bm, mat, bevel=bevel, bevel_segs=1)
+
+
+def make_anatomical_phalanx(name, p0, p1, r0, r1, mat, is_tip=False, segs=12):
+    """Falange anatômica com seção ovalada, leve volume articular e ponta afilada (nada de boneco)."""
     v0 = Vector(p0)
     v1 = Vector(p1)
     dv = v1 - v0
     length = max(1e-5, dv.length)
     bm = bmesh.new()
-    steps = 14
+    if is_tip:
+        rings_spec = [
+            (0.0, r0 * 0.45, 1.05, 0.84),
+            (0.12, r0 * 1.02, 1.08, 0.84),  # leve volume na articulação distal
+            (0.45, (r0 + r1) * 0.50, 1.06, 0.80),
+            (0.80, r1 * 0.92, 1.02, 0.74),  # ponta achatada realista
+            (0.95, r1 * 0.62, 0.94, 0.62),
+            (1.0, r1 * 0.22, 0.85, 0.55),
+        ]
+    else:
+        rings_spec = [
+            (0.0, r0 * 0.42, 1.06, 0.86),
+            (0.14, r0 * 1.04, 1.08, 0.86),  # nó da junta proximal
+            (0.50, (r0 + r1) * 0.48, 1.04, 0.82),  # leve afinamento no meio da falange
+            (0.86, r1 * 1.03, 1.08, 0.84),  # nó da junta seguinte
+            (1.0, r1 * 0.42, 1.02, 0.82),
+        ]
+    rings = []
+    for (t, r, sx, sz) in rings_spec:
+        y = t * length
+        ring = []
+        for i in range(segs):
+            a = 2.0 * math.pi * i / segs
+            ring.append(bm.verts.new((math.cos(a) * r * sx, y, math.sin(a) * r * sz)))
+        rings.append(ring)
+    for k in range(len(rings) - 1):
+        ra, rb = rings[k], rings[k + 1]
+        for i in range(segs):
+            ni = (i + 1) % segs
+            bm.faces.new((ra[i], ra[ni], rb[ni], rb[i]))
+    bm.faces.new(list(reversed(rings[0])))
+    bm.faces.new(rings[-1])
+
+    quat = Vector((0, 1, 0)).rotation_difference(dv.normalized())
+    bmesh.ops.rotate(bm, verts=bm.verts, matrix=quat.to_matrix())
+    bmesh.ops.translate(bm, verts=bm.verts, vec=v0)
+    return make_mesh_obj(name, bm, mat, bevel=0.0)
+
+
+def add_cyber_finger(objs, prefix, joints, radii, m_glove, m_armor, m_skin, armor_dir=(0, 0, 1)):
+    """Dedo anatômico articulado: 1ª falange com luva + placa blindada dorsal, 2ª e ponta em pele modelada."""
+    for i in range(len(joints) - 1):
+        is_tip = (i == len(joints) - 2)
+        mat = m_glove if i == 0 else m_skin
+        objs.append(make_anatomical_phalanx(f'{prefix}_ph{i}', joints[i], joints[i + 1], radii[i], radii[i + 1], mat, is_tip=is_tip))
+        # Placa dorsal blindada chanfrada na primeira falange da luva tática
+        if i == 0:
+            v0, v1 = Vector(joints[0]), Vector(joints[1])
+            seg_len = (v1 - v0).length
+            off = Vector(armor_dir).normalized() * (radii[0] * 0.78)
+            objs.append(
+                make_oriented_plate(
+                    f'{prefix}_plate',
+                    v0 + off,
+                    v1 + off,
+                    (0, 0, 0),
+                    (radii[0] * 1.45, seg_len * 0.72, radii[0] * 0.45),
+                    m_armor,
+                    bevel=0.0010,
+                )
+            )
+
+
+def make_jacket_sleeve(name, p0, p1, r0, r1, segs, mat, wrinkles=4):
+    """Manga de jaqueta técnica cyberpunk com painéis marcados e dobras naturais de tecido."""
+    v0 = Vector(p0)
+    v1 = Vector(p1)
+    dv = v1 - v0
+    length = max(1e-5, dv.length)
+    bm = bmesh.new()
+    steps = 16
     rings = []
     for k in range(steps + 1):
         t = k / float(steps)
         base_r = r0 * (1.0 - t) + r1 * t
-        # Dobras sutis de tecido concentradas perto do punho (t de 0.55 a 0.95)
         fold = 0.0
-        if 0.45 < t < 0.96:
-            env = math.sin((t - 0.45) / 0.51 * math.pi)
-            fold = math.sin(t * wrinkles * math.pi * 2.0) * 0.0028 * env
+        if 0.35 < t < 0.96:
+            env = math.sin((t - 0.35) / 0.61 * math.pi)
+            fold = math.sin(t * wrinkles * math.pi * 2.0) * 0.0024 * env
         ring = []
         for i in range(segs):
             a = 2.0 * math.pi * i / segs
-            # Leve achatamento anatômico + dobra assimétrica
-            asym = 1.0 + 0.05 * math.cos(a * 2.0 + t * 5.0)
+            asym = 1.0 + 0.045 * math.cos(a * 2.0 + t * 4.5)
             rx = (base_r + fold) * asym * 1.04
             rz = (base_r + fold) * (2.0 - asym) * 0.94
             ring.append(bm.verts.new((math.cos(a) * rx, t * length, math.sin(a) * rz)))
@@ -1187,169 +1289,234 @@ def make_jacket_sleeve(name, p0, p1, r0, r1, segs, mat, wrinkles=4):
     return make_mesh_obj(name, bm, mat, bevel=0.0)
 
 
+def build_cyber_led_material():
+    mat = bpy.data.materials.new(name='CyberArmLED')
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes.get('Principled BSDF')
+    if bsdf:
+        bsdf.inputs['Base Color'].default_value = (0.04, 0.05, 0.06, 1.0)
+        bsdf.inputs['Emission Color'].default_value = (0.12, 0.92, 1.0, 1.0)
+        bsdf.inputs['Emission Strength'].default_value = 2.6
+        bsdf.inputs['Roughness'].default_value = 0.20
+    return mat
+
+
 def build_fps_hands():
-    """Constrói mão direita no cabo/gatilho + mão esquerda no guarda-mão, com luvas punk sem dedos e mangas."""
-    m_sleeve = build_modern_pbr_material(
-        'PunkJacketSleeve',
-        base_color=(0.026, 0.028, 0.036, 1.0),
-        edge_wear_color=(0.12, 0.13, 0.17, 1.0),
-        metallic=0.02,
-        roughness=0.88,
-        edge_wear_strength=0.18,
+    """Constrói braços/mãos cyberpunk neon: jaqueta técnica refletiva, placas cibernéticas, juntas no punho e LEDs."""
+    m_tech_jacket = build_modern_pbr_material(
+        'CyberTechJacket',
+        base_color=(0.022, 0.024, 0.032, 1.0),
+        edge_wear_color=(0.14, 0.16, 0.22, 1.0),
+        metallic=0.14,
+        roughness=0.68,
+        edge_wear_strength=0.25,
         bump_kind='polymer_stipple',
-        bump_strength=0.52,
-        receive_decals=False,
+        bump_strength=0.45,
     )
-    m_cuff = build_modern_pbr_material(
-        'SleeveCuffAccent',
-        base_color=(0.015, 0.015, 0.020, 1.0),
-        edge_wear_color=(0.08, 0.09, 0.12, 1.0),
-        metallic=0.04,
-        roughness=0.82,
-        edge_wear_strength=0.15,
-        bump_kind='rubber_rib',
-        bump_strength=0.58,
-    )
-    m_glove = build_modern_pbr_material(
-        'TacticalGloveLeather',
-        base_color=(0.022, 0.021, 0.026, 1.0),
-        edge_wear_color=(0.16, 0.15, 0.19, 1.0),
-        metallic=0.06,
-        roughness=0.62,
+    m_reflective = build_modern_pbr_material(
+        'TechReflectiveTrim',
+        base_color=(0.55, 0.58, 0.66, 1.0),
+        edge_wear_color=(0.94, 0.96, 1.0, 1.0),
+        metallic=0.92,
+        roughness=0.16,
         edge_wear_strength=0.35,
-        bump_kind='polymer_stipple',
-        bump_strength=0.45,
-    )
-    m_knuckle = build_modern_pbr_material(
-        'CarbonKnuckleGuard',
-        base_color=(0.045, 0.048, 0.060, 1.0),
-        edge_wear_color=(0.35, 0.38, 0.44, 1.0),
-        metallic=0.72,
-        roughness=0.34,
-        edge_wear_strength=0.55,
         bump_kind='brushed_metal',
-        bump_strength=0.28,
-    )
-    m_strap = build_modern_pbr_material(
-        'PunkWristStrap',
-        base_color=(0.5, 0.5, 0.5, 1.0),
-        edge_wear_color=(0.75, 0.65, 0.45, 1.0),
-        metallic=0.04,
-        roughness=0.54,
-        edge_wear_strength=0.15,
-        bump_strength=0.45,
-        tape_mode='hazard',
-    )
-    m_skin = build_modern_pbr_material(
-        'HandSkin',
-        base_color=(0.48, 0.28, 0.18, 1.0),
-        edge_wear_color=(0.62, 0.39, 0.27, 1.0),
-        metallic=0.0,
-        roughness=0.66,
-        edge_wear_strength=0.08,
-        bump_kind='polymer_stipple',
         bump_strength=0.16,
     )
-    m_stud = build_modern_pbr_material(
-        'PunkGloveStud',
-        base_color=(0.42, 0.45, 0.52, 1.0),
-        edge_wear_color=(0.86, 0.88, 0.94, 1.0),
+    m_cyber_plate = build_modern_pbr_material(
+        'CyberTitaniumPlate',
+        base_color=(0.068, 0.074, 0.092, 1.0),
+        edge_wear_color=(0.76, 0.80, 0.88, 1.0),
         metallic=0.95,
-        roughness=0.22,
+        roughness=0.18,
+        edge_wear_strength=0.72,
+        bump_kind='brushed_metal',
+        bump_strength=0.22,
+    )
+    m_chrome = build_modern_pbr_material(
+        'CyberChromeJoint',
+        base_color=(0.48, 0.52, 0.60, 1.0),
+        edge_wear_color=(0.92, 0.95, 1.0, 1.0),
+        metallic=0.98,
+        roughness=0.14,
         edge_wear_strength=0.40,
         bump_kind='brushed_metal',
-        bump_strength=0.15,
+        bump_strength=0.14,
     )
+    m_brass_pin = build_modern_pbr_material(
+        'CyberBrassPin',
+        base_color=(0.78, 0.54, 0.14, 1.0),
+        edge_wear_color=(1.0, 0.84, 0.42, 1.0),
+        metallic=0.96,
+        roughness=0.18,
+        edge_wear_strength=0.35,
+        bump_kind='brushed_metal',
+        bump_strength=0.14,
+    )
+    m_glove = build_modern_pbr_material(
+        'CyberGloveLeather',
+        base_color=(0.018, 0.019, 0.025, 1.0),
+        edge_wear_color=(0.16, 0.17, 0.22, 1.0),
+        metallic=0.12,
+        roughness=0.48,
+        edge_wear_strength=0.38,
+        bump_kind='polymer_stipple',
+        bump_strength=0.38,
+    )
+    m_skin = build_modern_pbr_material(
+        'HandSkinNatural',
+        base_color=(0.46, 0.27, 0.18, 1.0),
+        edge_wear_color=(0.58, 0.36, 0.25, 1.0),
+        metallic=0.0,
+        roughness=0.62,
+        edge_wear_strength=0.06,
+        bump_kind='polymer_stipple',
+        bump_strength=0.14,
+    )
+    m_bore = build_modern_pbr_material(
+        'CyberRecessDark',
+        base_color=(0.005, 0.005, 0.008, 1.0),
+        edge_wear_color=(0.02, 0.02, 0.03, 1.0),
+        metallic=0.3,
+        roughness=0.88,
+        edge_wear_strength=0.0,
+        bump_strength=0.05,
+    )
+    m_arm_led = build_cyber_led_material()
 
     objs = []
+    led_objs = []
 
     # ========================================================================
-    # MÃO DIREITA (no cabo da pistola e dedo no gatilho)
+    # BRAÇO E MÃO ESQUERDA (PROTAGONISTA NO CANTO INFERIOR ESQUERDO DA TELA!)
     # ========================================================================
-    # Antebraço direito + manga de jaqueta com dobras naturais e punho ajustado
-    objs.append(make_jacket_sleeve('R_ForearmSleeve', (0.20, -0.44, -0.24), (0.056, -0.175, -0.095), 0.050, 0.036, 16, m_sleeve, wrinkles=3))
-    objs.append(make_limb_segment('R_SleeveCuff', (0.066, -0.192, -0.102), (0.046, -0.158, -0.086), 0.038, 0.035, 16, m_cuff))
-    objs.append(make_limb_segment('R_WristBase', (0.048, -0.160, -0.088), (0.030, -0.125, -0.072), 0.032, 0.030, 14, m_glove))
-    # Faixa punk / velcro no pulso direito
-    objs.append(make_limb_segment('R_WristStrap', (0.046, -0.154, -0.085), (0.036, -0.136, -0.077), 0.0345, 0.0335, 14, m_strap))
+    L_p0 = Vector((-0.28, -0.22, -0.27))
+    L_p1 = Vector((-0.066, 0.148, -0.074))
+    L_dir = (L_p1 - L_p0).normalized()
 
-    # Palma / dorso da mão direita abraçando o lado direito do cabo
-    objs.append(make_limb_segment('R_Palm', (0.032, -0.128, -0.074), (0.025, -0.078, -0.078), 0.032, 0.030, 14, m_glove, squash_x=0.68, squash_z=1.18))
-    # Protetor de juntas em carbono no dorso da mão direita + rebites punk
-    objs.append(make_box('R_KnuckleGuard', (0.012, 0.030, 0.052), (0.038, -0.088, -0.078), m_knuckle, rot_xyz=(0.20, 0.0, 0.0), bevel=0.003))
-    for kz in (-0.062, -0.078, -0.094):
-        objs.append(make_cyl_axis(f'R_Stud_{kz}', 0.0035, 0.0022, 0.004, 6, (0.044, -0.088, kz), m_stud, axis='X', bevel=0.0004))
+    # Manga técnica cyberpunk com dobras naturais
+    objs.append(make_jacket_sleeve('L_TechSleeve', L_p0, L_p1, 0.049, 0.034, 18, m_tech_jacket, wrinkles=4))
+    # Faixas refletivas técnicas percorrendo o antebraço esquerdo (refletem forte o rosa e o ciano!)
+    objs.append(make_oriented_plate('L_ReflectiveStripA', L_p0.lerp(L_p1, 0.18), L_p0.lerp(L_p1, 0.72), (-0.014, 0.0, 0.038), (0.007, 0.22, 0.004), m_reflective, bevel=0.0008))
+    objs.append(make_oriented_plate('L_ReflectiveStripB', L_p0.lerp(L_p1, 0.20), L_p0.lerp(L_p1, 0.74), (0.016, 0.0, 0.038), (0.006, 0.21, 0.004), m_reflective, bevel=0.0008))
+    # Braçadeira técnica no meio do antebraço com fecho cromado
+    objs.append(make_oriented_collar('L_ForearmStrap', L_p0.lerp(L_p1, 0.44), L_dir, 0.045, 0.038, 0.024, 18, m_cyber_plate, bevel=0.0014))
+    objs.append(make_oriented_plate('L_StrapBuckle', L_p0.lerp(L_p1, 0.41), L_p0.lerp(L_p1, 0.47), (-0.002, 0.0, 0.046), (0.024, 0.028, 0.008), m_chrome, bevel=0.0014))
 
-    # Dedo indicador direito estendido até o gatilho!
-    add_articulated_finger(
-        objs, 'R_Index',
-        [(0.028, -0.080, -0.052), (0.024, -0.054, -0.046), (0.014, -0.038, -0.045), (0.002, -0.036, -0.045)],
-        [0.0095, 0.0085, 0.0076, 0.0066], m_glove, m_skin
-    )
-    # Dedos médio, anelar e mínimo curvados na frente do cabo
-    add_articulated_finger(
-        objs, 'R_Middle',
-        [(0.026, -0.082, -0.070), (0.020, -0.064, -0.073), (-0.002, -0.064, -0.076), (-0.020, -0.074, -0.078)],
-        [0.0096, 0.0088, 0.0080, 0.0070], m_glove, m_skin
-    )
-    add_articulated_finger(
-        objs, 'R_Ring',
-        [(0.026, -0.088, -0.088), (0.020, -0.070, -0.091), (-0.002, -0.070, -0.094), (-0.020, -0.080, -0.096)],
-        [0.0092, 0.0084, 0.0076, 0.0066], m_glove, m_skin
-    )
-    add_articulated_finger(
-        objs, 'R_Pinky',
-        [(0.025, -0.094, -0.105), (0.019, -0.078, -0.108), (0.000, -0.078, -0.111), (-0.017, -0.087, -0.113)],
-        [0.0084, 0.0076, 0.0068, 0.0060], m_glove, m_skin
-    )
-    # Polegar direito abraçando o lado esquerdo do cabo perto do seletor de tiro
-    add_articulated_finger(
-        objs, 'R_Thumb',
-        [(0.014, -0.116, -0.056), (-0.018, -0.106, -0.048), (-0.030, -0.084, -0.038), (-0.031, -0.068, -0.030)],
-        [0.0115, 0.0102, 0.0090, 0.0078], m_glove, m_skin
-    )
+    # Placa cibernética blindada no antebraço esquerdo (titânio escuro + pistões cromados + tubos LED!)
+    plate_a = L_p0.lerp(L_p1, 0.56)
+    plate_b = L_p0.lerp(L_p1, 0.94)
+    objs.append(make_oriented_plate('L_CyberForearmShell', plate_a, plate_b, (0.0, 0.0, 0.035), (0.044, 0.145, 0.011), m_cyber_plate, bevel=0.0024))
+    objs.append(make_oriented_plate('L_CyberForearmCore', plate_a, plate_b, (0.0, 0.0, 0.041), (0.022, 0.125, 0.007), m_chrome, bevel=0.0015))
+    # Hastes / micro-pistões hidráulicos cromados correndo nas laterais da placa cibernética
+    for sx in (-0.026, 0.026):
+        pa = plate_a + Vector((0, 0, 0.025))
+        pb = plate_b + Vector((0, 0, 0.025))
+        objs.append(make_oriented_plate(f'L_PistonRod_{sx}', pa, pb, (sx, 0.0, 0.006), (0.0055, 0.132, 0.0055), m_chrome, bevel=0.0012))
+    # Parafusos metálicos prendendo a placa cibernética
+    for t_s in (0.62, 0.88):
+        for sx in (-0.016, 0.016):
+            objs.append(make_oriented_plate(f'L_PlateBolt_{t_s}_{sx}', L_p0.lerp(L_p1, t_s - 0.01), L_p0.lerp(L_p1, t_s + 0.01), (sx, 0.0, 0.043), (0.005, 0.005, 0.004), m_brass_pin, bevel=0.0008))
 
-    # ========================================================================
-    # MÃO ESQUERDA (apoio tático no guarda-mão / batente frontal, sem tapar os grafites!)
-    # ========================================================================
-    # Antebraço esquerdo + manga de jaqueta com dobras naturais, faixa tática e punho ajustado
-    objs.append(make_jacket_sleeve('L_ForearmSleeve', (-0.28, -0.22, -0.27), (-0.068, 0.145, -0.076), 0.050, 0.036, 16, m_sleeve, wrinkles=4))
-    objs.append(make_limb_segment('L_SleeveArmBand', (-0.178, -0.044, -0.178), (-0.154, -0.002, -0.156), 0.045, 0.044, 16, m_cuff))
-    objs.append(make_limb_segment('L_SleeveCuff', (-0.082, 0.120, -0.089), (-0.056, 0.162, -0.065), 0.038, 0.035, 16, m_cuff))
-    objs.append(make_limb_segment('L_WristBase', (-0.058, 0.160, -0.066), (-0.034, 0.194, -0.042), 0.032, 0.029, 14, m_glove))
-    # Faixa punk / munhequeira com fita de perigo no pulso esquerdo
-    objs.append(make_limb_segment('L_WristStrap', (-0.054, 0.166, -0.062), (-0.042, 0.184, -0.050), 0.0345, 0.0330, 14, m_strap))
+    # Dois tubos / faixas de LED neon percorrendo a placa cibernética do antebraço esquerdo!
+    led_objs.append(make_oriented_plate('L_ArmLED_Left', plate_a, plate_b, (-0.015, 0.0, 0.042), (0.0042, 0.118, 0.0042), m_arm_led, bevel=0.0008))
+    led_objs.append(make_oriented_plate('L_ArmLED_Right', plate_a, plate_b, (0.015, 0.0, 0.042), (0.0042, 0.118, 0.0042), m_arm_led, bevel=0.0008))
 
-    # Palma esquerda apoiando por baixo e lateral esquerda do guarda-mão (atrás do handstop)
-    objs.append(make_limb_segment('L_Palm', (-0.032, 0.192, -0.042), (-0.010, 0.228, -0.032), 0.032, 0.031, 14, m_glove, squash_x=1.18, squash_z=0.68))
-    # Protetor de juntas em carbono no dorso/lateral esquerda da mão esquerda + rebites
-    objs.append(make_box('L_KnuckleGuard', (0.012, 0.050, 0.022), (-0.038, 0.214, -0.032), m_knuckle, rot_xyz=(0.0, 0.35, 0.15), bevel=0.003))
-    for ky in (0.198, 0.214, 0.230):
-        objs.append(make_cyl_axis(f'L_Stud_{ky}', 0.0035, 0.0022, 0.004, 6, (-0.044, ky, -0.032), m_stud, axis='X', bevel=0.0004))
+    # Junta mecânica cibernética no punho esquerdo (colar usinado + anel cromado + anel LED neon!)
+    L_wrist_c = L_p1 + L_dir * 0.014
+    objs.append(make_oriented_collar('L_WristMechBase', L_wrist_c, L_dir, 0.036, 0.027, 0.026, 20, m_cyber_plate, bevel=0.0014))
+    objs.append(make_oriented_collar('L_WristChromeRing', L_wrist_c + L_dir * 0.010, L_dir, 0.0375, 0.030, 0.008, 20, m_chrome, bevel=0.0010))
+    led_objs.append(make_oriented_collar('L_WristLEDRing', L_wrist_c - L_dir * 0.004, L_dir, 0.0372, 0.032, 0.005, 20, m_arm_led, bevel=0.0006))
+    # Base do punho conectando à luva
+    objs.append(make_limb_segment('L_WristInner', L_p1, (-0.034, 0.194, -0.042), 0.029, 0.026, 14, m_glove))
 
-    # Polegar esquerdo apoiado ao longo da lateral baixa do guarda-mão (pegada tática sem tapar o ZERO 99!)
-    add_articulated_finger(
+    # Palma e dorso esculpidos da mão esquerda (com placa blindada dorsal + costura luminosa!)
+    objs.append(make_limb_segment('L_PalmMain', (-0.032, 0.192, -0.042), (-0.008, 0.228, -0.032), 0.030, 0.029, 16, m_glove, squash_x=1.18, squash_z=0.64))
+    objs.append(make_box('L_DorsalArmor', (0.010, 0.048, 0.020), (-0.037, 0.214, -0.031), m_cyber_plate, rot_xyz=(0.0, 0.34, 0.14), bevel=0.0022))
+    # Costura luminosa neon na luva esquerda + 4 placas individuais de juntas em cromo
+    led_objs.append(make_box('L_GloveLEDSeam', (0.0045, 0.042, 0.004), (-0.042, 0.214, -0.026), m_arm_led, rot_xyz=(0.0, 0.34, 0.14), bevel=0.0008))
+    for ky in (0.195, 0.209, 0.223, 0.237):
+        objs.append(make_box(f'L_KnucklePlate_{ky}', (0.008, 0.011, 0.010), (-0.040, ky, -0.035), m_chrome, rot_xyz=(0.0, 0.25, 0.12), bevel=0.0014))
+
+    # Polegar esquerdo anatômico (esguio, bem modelado, apoiado no guarda-mão sem tapar o ZERO 99)
+    add_cyber_finger(
         objs, 'L_Thumb',
-        [(-0.032, 0.198, -0.022), (-0.036, 0.224, -0.008), (-0.035, 0.250, 0.000), (-0.033, 0.268, 0.003)],
-        [0.0115, 0.0102, 0.0090, 0.0078], m_glove, m_skin
+        [(-0.031, 0.197, -0.022), (-0.035, 0.222, -0.008), (-0.034, 0.246, 0.000), (-0.032, 0.264, 0.003)],
+        [0.0102, 0.0090, 0.0080, 0.0068], m_glove, m_cyber_plate, m_skin, armor_dir=(-1, 0, 0.4)
     )
-    # 4 dedos esquerdos abraçando por baixo e subindo pelo lado direito (+X) do guarda-mão
-    finger_ys = [0.242, 0.224, 0.206, 0.189]
-    finger_names = ['L_Index', 'L_Middle', 'L_Ring', 'L_Pinky']
-    finger_rads = [
-        [0.0095, 0.0086, 0.0078, 0.0068],
-        [0.0098, 0.0090, 0.0080, 0.0070],
-        [0.0092, 0.0084, 0.0076, 0.0066],
-        [0.0084, 0.0076, 0.0068, 0.0060],
+    # 4 dedos esquerdos anatômicos envolvendo a parte inferior e direita do guarda-mão
+    finger_specs_l = [
+        ('L_Index', 0.242, [0.0084, 0.0076, 0.0068, 0.0058]),
+        ('L_Middle', 0.224, [0.0088, 0.0079, 0.0070, 0.0060]),
+        ('L_Ring', 0.206, [0.0082, 0.0074, 0.0066, 0.0056]),
+        ('L_Pinky', 0.189, [0.0074, 0.0066, 0.0058, 0.0050]),
     ]
-    for fname, fy, frad in zip(finger_names, finger_ys, finger_rads):
-        add_articulated_finger(
+    for fname, fy, frad in finger_specs_l:
+        add_cyber_finger(
             objs, fname,
-            [(-0.006, fy, -0.036), (0.022, fy, -0.032), (0.035, fy, -0.014), (0.033, fy, 0.008)],
-            frad, m_glove, m_skin
+            [(-0.006, fy, -0.035), (0.021, fy, -0.031), (0.034, fy, -0.013), (0.032, fy, 0.007)],
+            frad, m_glove, m_cyber_plate, m_skin, armor_dir=(0, 0, -1)
         )
 
-    return objs
+    # ========================================================================
+    # BRAÇO E MÃO DIREITA (NO CABO E GATILHO, MESMO ACABAMENTO CYBERPUNK)
+    # ========================================================================
+    R_p0 = Vector((0.20, -0.44, -0.24))
+    R_p1 = Vector((0.054, -0.172, -0.094))
+    R_dir = (R_p1 - R_p0).normalized()
+
+    objs.append(make_jacket_sleeve('R_TechSleeve', R_p0, R_p1, 0.049, 0.034, 18, m_tech_jacket, wrinkles=3))
+    objs.append(make_oriented_plate('R_ReflectiveStrip', R_p0.lerp(R_p1, 0.25), R_p0.lerp(R_p1, 0.80), (0.0, 0.0, 0.038), (0.008, 0.18, 0.004), m_reflective, bevel=0.0008))
+    # Placa cibernética + LED no antebraço direito
+    r_pa = R_p0.lerp(R_p1, 0.62)
+    r_pb = R_p0.lerp(R_p1, 0.95)
+    objs.append(make_oriented_plate('R_CyberForearmShell', r_pa, r_pb, (0.0, 0.0, 0.034), (0.040, 0.115, 0.010), m_cyber_plate, bevel=0.0022))
+    led_objs.append(make_oriented_plate('R_ArmLED', r_pa, r_pb, (-0.012, 0.0, 0.040), (0.0042, 0.095, 0.0042), m_arm_led, bevel=0.0008))
+
+    # Junta mecânica cibernética no punho direito + anel LED
+    R_wrist_c = R_p1 + R_dir * 0.012
+    objs.append(make_oriented_collar('R_WristMechBase', R_wrist_c, R_dir, 0.0355, 0.027, 0.024, 20, m_cyber_plate, bevel=0.0014))
+    objs.append(make_oriented_collar('R_WristChromeRing', R_wrist_c + R_dir * 0.009, R_dir, 0.037, 0.030, 0.0075, 20, m_chrome, bevel=0.0010))
+    led_objs.append(make_oriented_collar('R_WristLEDRing', R_wrist_c - R_dir * 0.004, R_dir, 0.0368, 0.032, 0.0048, 20, m_arm_led, bevel=0.0006))
+    objs.append(make_limb_segment('R_WristInner', R_p1, (0.030, -0.124, -0.072), 0.029, 0.027, 14, m_glove))
+
+    # Palma/dorso blindado da mão direita + costura luminosa + 4 placas de juntas cromadas
+    objs.append(make_limb_segment('R_PalmMain', (0.031, -0.126, -0.074), (0.024, -0.078, -0.078), 0.030, 0.028, 16, m_glove, squash_x=0.64, squash_z=1.18))
+    objs.append(make_box('R_DorsalArmor', (0.010, 0.028, 0.052), (0.036, -0.090, -0.078), m_cyber_plate, rot_xyz=(0.20, 0.0, 0.0), bevel=0.0022))
+    led_objs.append(make_box('R_GloveLEDSeam', (0.004, 0.0045, 0.044), (0.041, -0.094, -0.078), m_arm_led, rot_xyz=(0.20, 0.0, 0.0), bevel=0.0008))
+    for kz in (-0.058, -0.073, -0.088, -0.102):
+        objs.append(make_box(f'R_KnucklePlate_{kz}', (0.008, 0.011, 0.010), (0.037, -0.080, kz), m_chrome, rot_xyz=(0.20, 0.0, 0.0), bevel=0.0014))
+
+    # Dedo indicador direito anatômico estendido no gatilho
+    add_cyber_finger(
+        objs, 'R_Index',
+        [(0.027, -0.080, -0.052), (0.023, -0.055, -0.046), (0.013, -0.039, -0.045), (0.002, -0.036, -0.045)],
+        [0.0084, 0.0076, 0.0068, 0.0058], m_glove, m_cyber_plate, m_skin, armor_dir=(1, 0, 0.2)
+    )
+    # Dedos médio, anelar e mínimo anatômicos curvados no cabo
+    add_cyber_finger(
+        objs, 'R_Middle',
+        [(0.025, -0.082, -0.070), (0.019, -0.064, -0.073), (-0.002, -0.064, -0.076), (-0.019, -0.074, -0.078)],
+        [0.0086, 0.0078, 0.0070, 0.0060], m_glove, m_cyber_plate, m_skin, armor_dir=(0, 1, 0)
+    )
+    add_cyber_finger(
+        objs, 'R_Ring',
+        [(0.025, -0.088, -0.087), (0.019, -0.070, -0.090), (-0.002, -0.070, -0.093), (-0.019, -0.080, -0.095)],
+        [0.0082, 0.0074, 0.0066, 0.0056], m_glove, m_cyber_plate, m_skin, armor_dir=(0, 1, 0)
+    )
+    add_cyber_finger(
+        objs, 'R_Pinky',
+        [(0.024, -0.094, -0.103), (0.018, -0.078, -0.106), (0.000, -0.078, -0.109), (-0.016, -0.087, -0.111)],
+        [0.0074, 0.0066, 0.0058, 0.0050], m_glove, m_cyber_plate, m_skin, armor_dir=(0, 1, 0)
+    )
+    # Polegar direito anatômico abraçando a esquerda do cabo (perto do seletor de tiro)
+    add_cyber_finger(
+        objs, 'R_Thumb',
+        [(0.014, -0.115, -0.056), (-0.016, -0.105, -0.048), (-0.028, -0.084, -0.038), (-0.030, -0.068, -0.030)],
+        [0.0102, 0.0090, 0.0080, 0.0068], m_glove, m_cyber_plate, m_skin, armor_dir=(-0.6, 0, 1)
+    )
+
+    return objs, led_objs
 
 
 # ============================================================================
@@ -1534,7 +1701,7 @@ def export_glb(objs, out_path):
         export_yup=True,
         export_apply=True,
         export_image_format='WEBP',
-        export_image_quality=62,
+        export_image_quality=56,
         export_materials='EXPORT',
     )
 
@@ -1542,23 +1709,25 @@ def export_glb(objs, out_path):
 def main():
     clear_scene()
     body_objs, glass_objs, neon_objs = build_rifle_geometry()
-    hand_objs = build_fps_hands()
+    hand_objs, hand_led_objs = build_fps_hands()
 
     body_mesh = join_objects(body_objs, 'RifleBody')
     hands_mesh = join_objects(hand_objs, 'RifleHands')
     glass_mesh = join_objects(glass_objs, 'RifleGlass')
+    arm_led_mesh = join_objects(hand_led_objs, 'CyberArmLED')
     neon_mesh = join_objects(neon_objs, 'RifleNeon')
 
-    tri_count = sum(len(p.vertices) - 2 for o in (body_mesh, hands_mesh, glass_mesh, neon_mesh) for p in o.data.polygons)
-    print(f'Rifle v5 + Mãos modelado: {tri_count} triângulos')
+    tri_count = sum(len(p.vertices) - 2 for o in (body_mesh, hands_mesh, glass_mesh, arm_led_mesh, neon_mesh) for p in o.data.polygons)
+    print(f'Rifle v6 + Mãos Cyberpunk modelado: {tri_count} triângulos')
 
-    # Rifle: BaseColor 1280x1280 + Normal/ORM 768x768; Mãos: 512x512 + 512x512 (total abaixo de 1 MB!)
-    bake_pbr_package(body_mesh, 'Rifle', col_size=1280, map_size=768, ao_samples=20)
+    # Rifle: BaseColor 1024 + Normal/ORM 512; Mãos Cyberpunk: BaseColor 512 + Normal/ORM 512 (total <= ~1 MB!)
+    bake_pbr_package(body_mesh, 'Rifle', col_size=1024, map_size=512, ao_samples=20)
     bake_pbr_package(hands_mesh, 'Hands', col_size=512, map_size=512, ao_samples=16)
 
-    export_glb([body_mesh, hands_mesh, glass_mesh, neon_mesh], OUT_GLB)
+    # Exporta neon_mesh POR ÚLTIMO para manter a ordem esperada pelo teste da arma na tela.
+    export_glb([body_mesh, hands_mesh, glass_mesh, arm_led_mesh, neon_mesh], OUT_GLB)
     size_kb = os.path.getsize(OUT_GLB) / 1024.0
-    print(f'GLB PBR v5 (Rifle + Mãos) exportado em {OUT_GLB} ({size_kb:.1f} KB)')
+    print(f'GLB PBR v6 (Rifle + Mãos Cyberpunk) exportado em {OUT_GLB} ({size_kb:.1f} KB)')
 
 
 if __name__ == '__main__':

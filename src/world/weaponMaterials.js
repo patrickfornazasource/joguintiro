@@ -626,3 +626,33 @@ export function createWeaponEnvMap(renderer) {
   pmrem.dispose();
   return envRT.texture;
 }
+
+/**
+ * Captura uma única vez ao abrir um cubemap 128x128 do mapa real (tubos LED, pichações, zonas neon)
+ * e converte via PMREMGenerator para o envMap PBR do viewmodel. Descarta o CubeRenderTarget logo após.
+ */
+export function captureMapEnvMap(renderer, worldScene, pos = [0, 3.5, 0]) {
+  if (!renderer || !worldScene || typeof THREE.CubeCamera !== 'function' || typeof THREE.PMREMGenerator !== 'function') {
+    return createWeaponEnvMap(renderer);
+  }
+  try {
+    const cubeRT = new THREE.WebGLCubeRenderTarget(128, {
+      generateMipmaps: true,
+      minFilter: THREE.LinearMipmapLinearFilter,
+      type: THREE.HalfFloatType,
+    });
+    const cubeCam = new THREE.CubeCamera(0.2, 120, cubeRT);
+    cubeCam.position.set(pos[0], pos[1], pos[2]);
+    cubeCam.update(renderer, worldScene);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileCubemapShader();
+    const envRT = pmrem.fromCubemap(cubeRT.texture);
+
+    cubeRT.dispose();
+    pmrem.dispose();
+    return envRT.texture;
+  } catch {
+    return createWeaponEnvMap(renderer);
+  }
+}

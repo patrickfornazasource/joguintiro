@@ -6,7 +6,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VIEWMODEL } from '../config/camera.js';
 import { createWeaponMaterials, buildPunkWeapon } from './weaponModels.js';
-import { createWeaponEnvMap } from './weaponMaterials.js';
+import { createWeaponEnvMap, captureMapEnvMap } from './weaponMaterials.js';
+
+const MAX_WORLD_POINT_LIGHTS = 6;
 
 // Modelos .glb com PBR completo e mãos em primeira pessoa, posicionados retos como FPS moderno.
 // O holder já tem VIEWMODEL.YAW (+0.05 rad), então rot.y = -0.035 deixa o cano quase reto para frente.
@@ -66,14 +68,142 @@ const NEON_BASE = 0x111111; // cor do neon apagado (Carga 0)
  */
 export function createViewmodel(cfg = VIEWMODEL) {
   const scene = new THREE.Scene();
-  // Iluminação PBR realista (luz ambiente + refletor quente + contorno roxo UV) para destacar metal e grafite.
-  scene.add(new THREE.HemisphereLight(0xf2efff, 0x262138, 0.95));
-  const keyLight = new THREE.DirectionalLight(0xfff4e4, 1.45);
-  keyLight.position.set(1.4, 2.4, 2.0);
-  scene.add(keyLight);
-  const rimLight = new THREE.DirectionalLight(0x9a70ff, 0.95);
-  rimLight.position.set(-2.2, 1.0, 1.2);
-  scene.add(rimLight);
+  // Conjunto fixo de luzes pré-alocadas (zero criação por quadro) que espelha as luzes reais da cena
+  // (HemisphereLight, DirectionalLight e até 6 PointLights) + contorno/rebote da cor da zona neon atual.
+  const hemiLight = new THREE.HemisphereLight(0xf2efff, 0x262138, 0.95);
+  scene.add(hemiLight);
+  const dirLight = new THREE.DirectionalLight(0xfff4e4, 1.35);
+  dirLight.position.set(1.4, 2.4, 2.0);
+  scene.add(dirLight);
+  const zoneRimLight = new THREE.DirectionalLight(0x9a70ff, 0.85);
+  zoneRimLight.position.set(-1.6, 1.1, 1.0);
+  scene.add(zoneRimLight);
+  // Rebote próximo da zona neon (dá resposta visível no metal e nas placas cromadas ao trocar de zona).
+  const zoneBounceLight = new THREE.PointLight(0xffffff, 0, 8, 1.2);
+  zoneBounceLight.position.set(0.08, 0.42, -0.32);
+  scene.add(zoneBounceLight);
+
+  const worldPoints = [];
+  for (let i = 0; i < MAX_WORLD_POINT_LIGHTS; i++) {
+    const pt = new THREE.PointLight(0xffffff, 0, 40, 1.65);
+    scene.add(pt);
+    worldPoints.push(pt);
+  }
+
+  // Objetos temporários pré-alocados para transformar posições/cores das luzes da cena sem alocar por quadro.
+  let cachedWorldScene = null;
+  let cachedHemi = null;
+  let cachedDir = null;
+  const cachedPoints = [];
+  const _camPos = new THREE.Vector3();
+  const _camQuat = new THREE.Quaternion();
+  const _invQuat = new THREE.Quaternion();
+  const _lightPos = new THREE.Vector3();
+  const _dirVec = new THREE.Vector3();
+  const _zoneColor = new THREE.Color();
+  const _smoothZone = new THREE.Color(0x9a70ff);
+  const _hsl = { h: 0, s: 0, l: 0 };
+  let zoneInitialized = false;
+
+  function cacheWorldLights(worldScene) {
+    if (!worldScene || worldScene === cachedWorldScene) return;
+    cachedWorldScene = worldScene;
+    cachedHemi = null;
+    cachedDir = null;
+    cachedPoints.length = 0;
+    worldScene.traverse((o) => {
+      if (!o.isLight) return;
+      if (o.isHemisphereLight && !cachedHemi) cachedHemi = o;
+      else if (o.isDirectionalLight && !cachedDir) cachedDir = o;
+      else if (o.isPointLight && cachedPoints.length < MAX_WORLD_POINT_LIGHTS) cachedPoints.push(o);
+    });
+  }
+
+  function syncWorldLights(worldScene, worldCamera, dt) {
+    if (!worldScene || !worldCamera) return;
+    cacheWorldLights(worldScene);
+    worldCamera.getWorldPosition(_camPos);
+    worldCamera.getWorldQuaternion(_camQuat);
+    _invQuat.copy(_camQuat).invert();
+
+    // 1. Espelha luz ambiente hemisférica da cena
+    if (cachedHemi) {
+      hemiLight.color.copy(cachedHemi.color);
+      hemiLight.groundColor.copy(cachedHemi.groundColor);
+      hemiLight.intensity = cachedHemi.intensity * 0.92;
+    }
+
+    // 2. Espelha luz direcional da cena girada para o referencial da câmera
+    if (cachedDir) {
+      dirLight.color.copy(cachedDir.color);
+      dirLight.intensity = cachedDir.intensity * 1.15;
+      _dirVec.copy(cachedDir.position).applyQuaternion(_invQuat);
+      dirLight.position.copy(_dirVec);
+    }
+
+    // 3. Espelha até 6 PointLights reais da cena na posição relativa à câmera e calcula cor dominante da zona
+    let totalWeight = 0;
+    let accumR = 0;
+    let accumG = 0;
+    let accumB = 0;
+    let strongestWeight = 0;
+
+    for (let i = 0; i < MAX_WORLD_POINT_LIGHTS; i++) {
+      const dst = worldPoints[i];
+      const src = cachedPoints[i];
+      if (!src || !src.visible || !(src.intensity > 0)) {
+        dst.intensity = 0;
+        continue;
+      }
+      src.getWorldPosition(_lightPos);
+      _lightPos.sub(_camPos);
+      const distSq = Math.max(1.0, _lightPos.lengthSq());
+      const dist = Math.sqrt(distSq);
+      _lightPos.applyQuaternion(_invQuat);
+      dst.position.copy(_lightPos);
+      dst.color.copy(src.color);
+      // Amplifica moderadamente a luz pontual para o metal do viewmodel reagir bem ao neon do teto
+      dst.intensity = src.intensity * 1.55;
+      dst.distance = src.distance;
+      dst.decay = src.decay;
+
+      // Pondera a cor da zona pela proximidade (inverso do cubo da distância) e saturação da luz
+      src.color.getHSL(_hsl);
+      const satBoost = 0.25 + _hsl.s * 1.75;
+      const falloff = src.distance > 0 ? Math.max(0, 1 - dist / (src.distance * 1.15)) : 1;
+      const w = (src.intensity * satBoost * falloff) / (distSq * 0.15 + 1.0);
+      if (w > 1e-4) {
+        totalWeight += w;
+        accumR += src.color.r * w;
+        accumG += src.color.g * w;
+        accumB += src.color.b * w;
+        if (w > strongestWeight) strongestWeight = w;
+      }
+    }
+
+    if (totalWeight > 1e-3) {
+      _zoneColor.setRGB(accumR / totalWeight, accumG / totalWeight, accumB / totalWeight);
+      if (!zoneInitialized || !(dt > 0)) {
+        _smoothZone.copy(_zoneColor);
+        zoneInitialized = true;
+      } else {
+        const blend = 1 - Math.exp(-8 * dt);
+        _smoothZone.lerp(_zoneColor, blend);
+      }
+      const zonePower = clamp01(strongestWeight / 18);
+      // Contorno e rebote local da zona neon + leve tingimento na luz hemisférica
+      zoneRimLight.color.copy(_smoothZone);
+      zoneRimLight.intensity = 1.1 + 1.9 * zonePower;
+      zoneBounceLight.color.copy(_smoothZone);
+      zoneBounceLight.intensity = 0.8 + 1.9 * zonePower;
+      hemiLight.color.lerp(_smoothZone, 0.38 * zonePower);
+    } else {
+      zoneRimLight.color.setHex(0x9a70ff);
+      zoneRimLight.intensity = 0.75;
+      zoneBounceLight.intensity = 0;
+    }
+  }
+
   const camera = new THREE.PerspectiveCamera(cfg.FOV, 16 / 9, 0.01, 10);
 
   const holder = new THREE.Group(); // posição na tela + balanço + coice
@@ -114,6 +244,14 @@ export function createViewmodel(cfg = VIEWMODEL) {
       const matName = o.material?.name ?? '';
       if (matName.includes('Neon') || o.name.includes('Neon')) {
         o.material = neons[id];
+      } else if (matName.includes('CyberArmLED') || o.name.includes('CyberArmLED')) {
+        o.material = new THREE.MeshStandardMaterial({
+          color: 0x0b1014,
+          emissive: 0x1eeeff,
+          emissiveIntensity: 2.3,
+          roughness: 0.22,
+          metalness: 0.1,
+        });
       } else if (matName.includes('Glass') || o.name.includes('Glass')) {
         o.material = new THREE.MeshStandardMaterial({
           color: 0x1a5c88,
@@ -134,7 +272,7 @@ export function createViewmodel(cfg = VIEWMODEL) {
         if (o.material.roughnessMap) o.material.roughnessMap.anisotropy = 4;
         if (o.material.metalnessMap) o.material.metalnessMap.anisotropy = 4;
         if (o.material.aoMap) o.material.aoMapIntensity = 0.85;
-        o.material.envMapIntensity = 1.25;
+        o.material.envMapIntensity = 1.45;
         o.material.needsUpdate = true;
       }
     });
@@ -165,8 +303,8 @@ export function createViewmodel(cfg = VIEWMODEL) {
       const kind = recoilKind(e);
       if (kind && cfg.RECOIL[kind]) recoil = { kind, t: 0 };
     },
-    /** Estado do quadro: arma, Carga, velocidade, se anda no chão, afundamento ao pousar e tela. */
-    update({ weaponId, charge = 0, chargeMax = 100, speed = 0, walking = false, landDip = 0, dt = 0, aspect }) {
+    /** Estado do quadro: arma, Carga, velocidade, se anda no chão, afundamento ao pousar, tela e cena/câmera. */
+    update({ weaponId, charge = 0, chargeMax = 100, speed = 0, walking = false, landDip = 0, dt = 0, aspect, worldScene = null, worldCamera = null }) {
       if (weaponId !== current) {
         if (models[current]) models[current].visible = false;
         if (models[weaponId]) models[weaponId].visible = true;
@@ -175,6 +313,7 @@ export function createViewmodel(cfg = VIEWMODEL) {
       const neon = neons[weaponId];
       if (neon) neon.emissiveIntensity = glowForCharge(charge, chargeMax, cfg);
       const step = Math.max(0, dt);
+      if (worldScene && worldCamera) syncWorldLights(worldScene, worldCamera, step);
       if (aspect && Math.abs(camera.aspect - aspect) > 1e-6) {
         camera.aspect = aspect;
         camera.updateProjectionMatrix();
@@ -198,13 +337,14 @@ export function createViewmodel(cfg = VIEWMODEL) {
       holder.position.set(cfg.POS_X + bob.x, cfg.POS_Y + bob.y - landDip * cfg.LAND_FACTOR, cfg.POS_Z + back);
       holder.rotation.set(lift, cfg.YAW, 0);
     },
-    /** Prepara o desenho de todas as armas antes do jogo começar (sem travada na primeira troca). */
-    warmup(renderer) {
+    /** Prepara o desenho de todas as armas antes do jogo começar (e captura uma vez o cubemap do mapa). */
+    warmup(renderer, worldScene = null) {
+      if (worldScene) cacheWorldLights(worldScene);
       if (!scene.environment) {
-        const envMap = createWeaponEnvMap(renderer);
+        const envMap = worldScene ? captureMapEnvMap(renderer, worldScene) : createWeaponEnvMap(renderer);
         if (envMap) {
           scene.environment = envMap;
-          scene.environmentIntensity = 0.95;
+          scene.environmentIntensity = 1.25;
         }
       }
       const prev = {};
@@ -215,8 +355,8 @@ export function createViewmodel(cfg = VIEWMODEL) {
       renderer.compile(scene, camera);
       for (const [id, m] of Object.entries(models)) m.visible = prev[id];
     },
-    /** Carrega os modelos .glb pintados à mão uma única vez na abertura e prepara os shaders. */
-    async loadAssets(renderer) {
+    /** Carrega os modelos .glb uma única vez na abertura e prepara os shaders. */
+    async loadAssets(renderer, worldScene = null) {
       if (typeof fetch !== 'function') {
         assetsReady = true;
         return;
@@ -231,7 +371,7 @@ export function createViewmodel(cfg = VIEWMODEL) {
             .catch((err) => console.warn(`LUZ NEGRA: falha ao carregar ${spec.url}:`, err)),
         ),
       );
-      if (renderer) this.warmup(renderer);
+      if (renderer) this.warmup(renderer, worldScene);
       assetsReady = true;
     },
     /** Desenha a arma por cima do jogo (depois de renderer.render do jogo). */
