@@ -4,6 +4,7 @@
 // e não estica quando o campo de visão abre com a velocidade).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { VIEWMODEL } from '../config/camera.js';
 import { createWeaponMaterials, buildPunkWeapon } from './weaponModels.js';
 import { createWeaponEnvMap, captureMapEnvMap } from './weaponMaterials.js';
@@ -102,8 +103,27 @@ export function createViewmodel(cfg = VIEWMODEL) {
   const _dirVec = new THREE.Vector3();
   const _zoneColor = new THREE.Color();
   const _smoothZone = new THREE.Color(0x9a70ff);
+  const _vividNeon = new THREE.Color(0x00eeff);
   const _hsl = { h: 0, s: 0, l: 0 };
   let zoneInitialized = false;
+
+  // Materiais únicos pré-alocados para o neon colorido dos braços/luvas (emissivo acima do limiar do bloom + halo aditivo vivo).
+  const armLedMat = new THREE.MeshStandardMaterial({
+    color: 0x008fb3,
+    emissive: 0x00f0ff,
+    emissiveIntensity: 1.45,
+    roughness: 0.14,
+    metalness: 0.05,
+    toneMapped: false,
+  });
+  const armGlowMat = new THREE.MeshBasicMaterial({
+    color: 0x00f0ff,
+    transparent: true,
+    opacity: 0.46,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
 
   function cacheWorldLights(worldScene) {
     if (!worldScene || worldScene === cachedWorldScene) return;
@@ -197,10 +217,28 @@ export function createViewmodel(cfg = VIEWMODEL) {
       zoneBounceLight.color.copy(_smoothZone);
       zoneBounceLight.intensity = 0.8 + 1.9 * zonePower;
       hemiLight.color.lerp(_smoothZone, 0.38 * zonePower);
+
+      // Neon colorido dos braços/luvas acompanha a zona com saturação cheia (acima do limiar do bloom, sem lavar para branco)
+      _smoothZone.getHSL(_hsl);
+      if (_hsl.s > 0.20) {
+        _vividNeon.setHSL(_hsl.h, 1.0, 0.50);
+      } else {
+        _vividNeon.setHex(0x00f0ff);
+      }
+      armLedMat.emissive.copy(_vividNeon);
+      armLedMat.color.copy(_vividNeon).multiplyScalar(0.42);
+      armLedMat.emissiveIntensity = 1.35 + 0.35 * zonePower;
+      armGlowMat.color.copy(_vividNeon);
+      armGlowMat.opacity = 0.42 + 0.14 * zonePower;
     } else {
       zoneRimLight.color.setHex(0x9a70ff);
       zoneRimLight.intensity = 0.75;
       zoneBounceLight.intensity = 0;
+      armLedMat.emissive.setHex(0x00f0ff);
+      armLedMat.color.setHex(0x006680);
+      armLedMat.emissiveIntensity = 1.45;
+      armGlowMat.color.setHex(0x00f0ff);
+      armGlowMat.opacity = 0.44;
     }
   }
 
@@ -244,14 +282,10 @@ export function createViewmodel(cfg = VIEWMODEL) {
       const matName = o.material?.name ?? '';
       if (matName.includes('Neon') || o.name.includes('Neon')) {
         o.material = neons[id];
+      } else if (matName.includes('CyberArmGlow') || o.name.includes('CyberArmGlow')) {
+        o.material = armGlowMat;
       } else if (matName.includes('CyberArmLED') || o.name.includes('CyberArmLED')) {
-        o.material = new THREE.MeshStandardMaterial({
-          color: 0x0b1014,
-          emissive: 0x1eeeff,
-          emissiveIntensity: 2.3,
-          roughness: 0.22,
-          metalness: 0.1,
-        });
+        o.material = armLedMat;
       } else if (matName.includes('Glass') || o.name.includes('Glass')) {
         o.material = new THREE.MeshStandardMaterial({
           color: 0x1a5c88,
@@ -362,6 +396,7 @@ export function createViewmodel(cfg = VIEWMODEL) {
         return;
       }
       const loader = new GLTFLoader();
+      loader.setMeshoptDecoder(MeshoptDecoder);
       const entries = Object.entries(GLB_WEAPONS);
       await Promise.all(
         entries.map(([id, spec]) =>
