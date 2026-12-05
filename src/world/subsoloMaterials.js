@@ -133,17 +133,19 @@ export function createSubsoloMaterials(mapId = 'sandbox', { quality = null } = {
   const baseSeed = hashKey(String(mapId));
   const hasDom = typeof document !== 'undefined';
 
-  // Chão e topos de concreto limpo
+  // Chão e topos de concreto de galpão com poças molhadas (roughnessMap reflete os LEDs via envMap)
   const floorSet = hasDom ? generateFloorConcreteTextures(baseSeed + 307, { size: 512 }) : null;
   const floorConcrete = floorSet
     ? new THREE.MeshStandardMaterial({
         map: makeTiledTexture(floorSet.colorCanvas, true),
         bumpMap: makeTiledTexture(floorSet.bumpCanvas, false),
-        bumpScale: 0.03,
-        roughness: 0.88,
-        metalness: 0.04,
+        bumpScale: 0.035,
+        roughnessMap: makeTiledTexture(floorSet.roughnessCanvas, false),
+        roughness: 1.0,
+        metalness: 0.22,
+        envMapIntensity: 1.45,
       })
-    : new THREE.MeshStandardMaterial({ color: '#655f73', roughness: 0.88 });
+    : new THREE.MeshStandardMaterial({ color: '#6d667c', roughness: 0.85 });
 
   // Concreto base escuro para a caixa estrutural atrás dos painéis e partes não visíveis (ex.: fosso)
   const baseConcrete = new THREE.MeshStandardMaterial({

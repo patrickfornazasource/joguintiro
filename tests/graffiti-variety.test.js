@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { PIECE_LIBRARY, WALL_DOMINANT_COLORS, planWallComposition } from '../src/world/graffiti.js';
 import { MAX_TEXTURE_BUDGET_BYTES, planWallResolutions } from '../src/world/subsoloMaterials.js';
 import { collectWallPanels, createMapMeshes } from '../src/world/mapRenderer.js';
+import { applySubsoloLighting } from '../src/world/subsoloLighting.js';
+import * as THREE from 'three';
 import {
   ART_PALETTE,
   UV_PAINT_COLORS,
@@ -15,6 +17,7 @@ import {
   QUALITY_LEVELS,
   getArtQuality,
   setArtQuality,
+  setArtAccessibility,
 } from '../src/config/artPalette.js';
 import { PLAYER_COLORS } from '../shared/constants.js';
 import { sandbox } from '../shared/maps/sandbox.js';
@@ -91,4 +94,26 @@ test('contrato artPalette.js: cores de Tinta UV e tiro não colidem com PLAYER_C
   assert.equal(setArtQuality('alta'), 'alta');
   assert.equal(getArtQuality(), 'alta');
   setArtQuality(prev);
+});
+
+test('iluminacao Etapa C: no maximo 6 PointLights reais (2 em baixa), nevoa leve e ajuste de brilho ao vivo', () => {
+  const prevQ = getArtQuality();
+  for (const map of [sandbox, treino]) {
+    setArtQuality('alta');
+    const sceneHigh = new THREE.Scene();
+    const resHigh = applySubsoloLighting(sceneHigh, map);
+    assert.ok(resHigh.pointLights.length >= 4 && resHigh.pointLights.length <= 6);
+    assert.ok(sceneHigh.fog instanceof THREE.FogExp2);
+
+    const baseSun = resHigh.sun.intensity;
+    setArtAccessibility({ brightness: 1.2 });
+    assert.ok(resHigh.sun.intensity > baseSun);
+    setArtAccessibility({ brightness: 1.0 });
+
+    setArtQuality('baixa');
+    const sceneLow = new THREE.Scene();
+    const resLow = applySubsoloLighting(sceneLow, map);
+    assert.ok(resLow.pointLights.length <= 2);
+  }
+  setArtQuality(prevQ);
 });

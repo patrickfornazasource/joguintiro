@@ -19,8 +19,8 @@ const STRIPE_HEIGHT = 0.15;
 /** Largura máxima (m) de um único painel contínuo de parede antes de virar seções únicas vizinhas. */
 const MAX_SECTION_W = 20;
 
-/** Repetição de laje de concreto apenas no chão/topos limpos (sem pichação repetida). */
-const FLOOR_TILE_M = 4.0;
+/** Repetição de laje de concreto apenas no chão/topos limpos (escala larga para poças não repetirem). */
+const FLOOR_TILE_M = 8.5;
 
 /** Deslocamento visual minúsculo (m) para o painel da face ficar limpo sobre a caixa base sem z-fighting. */
 const PANEL_EPS = 0.014;

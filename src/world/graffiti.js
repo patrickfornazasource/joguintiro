@@ -502,50 +502,105 @@ export function generateUniqueWallTextures({
   return { colorCanvas, emissiveCanvas, plan };
 }
 
-/** Textura de chão/topo de concreto limpo com manchas sutis e respingos leves. */
+/**
+ * Textura de chão/topo de concreto de galpão com manchas, rachaduras sutis e poças molhadas
+ * (roughnessCanvas com poças de roughness baixa para refletir os LEDs sem custo extra por quadro).
+ */
 export function generateFloorConcreteTextures(seed = 303, opts = {}) {
   const size = opts.size ?? 512;
   const makeCanvas = opts.makeCanvas ?? defaultMakeCanvas;
   const colorCanvas = makeCanvas(size, size);
   const bumpCanvas = makeCanvas(size, size);
-  if (!colorCanvas || !bumpCanvas) return null;
+  const roughnessCanvas = makeCanvas(size, size);
+  if (!colorCanvas || !bumpCanvas || !roughnessCanvas) return null;
 
   const ctx = colorCanvas.getContext('2d');
   const bCtx = bumpCanvas.getContext('2d');
+  const rCtx = roughnessCanvas.getContext('2d');
   const rng = createSeededRng(seed);
 
-  ctx.fillStyle = '#655f73';
+  ctx.fillStyle = '#6d667c';
   ctx.fillRect(0, 0, size, size);
   bCtx.fillStyle = '#808080';
   bCtx.fillRect(0, 0, size, size);
+  // Concreto seco fosco (roughness ~0.88)
+  rCtx.fillStyle = '#e0e0e0';
+  rCtx.fillRect(0, 0, size, size);
 
   const step = size / 4;
-  ctx.strokeStyle = 'rgba(42,38,56,0.28)';
-  ctx.lineWidth = 2;
-  bCtx.strokeStyle = '#404040';
-  bCtx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(42,38,56,0.30)';
+  ctx.lineWidth = 2.2;
+  bCtx.strokeStyle = '#3c3c3c';
+  bCtx.lineWidth = 2.2;
   for (let k = 0; k <= size; k += step) {
     ctx.beginPath(); ctx.moveTo(k, 0); ctx.lineTo(k, size); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(0, k); ctx.lineTo(size, k); ctx.stroke();
     bCtx.beginPath(); bCtx.moveTo(k, 0); bCtx.lineTo(k, size); bCtx.stroke();
     bCtx.beginPath(); bCtx.moveTo(0, k); bCtx.lineTo(size, k); bCtx.stroke();
   }
-  for (let i = 0; i < 36; i++) {
+  // Variação larga de desgaste e manchas de concreto
+  for (let i = 0; i < 42; i++) {
     const mx = rng() * size;
     const my = rng() * size;
-    const mr = 25 + rng() * 75;
-    airbrush(ctx, mx, my, mr, rng() > 0.5 ? '#8f88a0' : '#3a3448', 0.14);
+    const mr = 28 + rng() * 88;
+    airbrush(ctx, mx, my, mr, rng() > 0.5 ? '#968fa8' : '#433c54', 0.17);
+  }
+  // Poças molhadas orgânicas (vários lóbulos irregulares espalhados, sem parecer ovais repetidas!)
+  for (let i = 0; i < 4; i++) {
+    const px = 90 + rng() * (size - 180);
+    const py = 90 + rng() * (size - 180);
+    const lobes = 5 + Math.floor(rng() * 4);
+    for (let l = 0; l < lobes; l++) {
+      const lx = px + (rng() - 0.5) * size * 0.16;
+      const ly = py + (rng() - 0.5) * size * 0.14;
+      const rad = (24 + rng() * 54) * (size / 512);
+
+      const cg = ctx.createRadialGradient(lx, ly, 4, lx, ly, rad);
+      cg.addColorStop(0, 'rgba(38,34,54,0.22)');
+      cg.addColorStop(0.65, 'rgba(44,40,60,0.12)');
+      cg.addColorStop(1, 'rgba(44,40,60,0)');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.arc(lx, ly, rad, 0, Math.PI * 2);
+      ctx.fill();
+
+      const rg = rCtx.createRadialGradient(lx, ly, 4, lx, ly, rad);
+      rg.addColorStop(0, 'rgba(28,28,28,0.88)'); // poça úmida reflexiva (roughness ~0.14)
+      rg.addColorStop(0.6, 'rgba(72,72,72,0.55)');
+      rg.addColorStop(1, 'rgba(224,224,224,0)');
+      rCtx.fillStyle = rg;
+      rCtx.beginPath();
+      rCtx.arc(lx, ly, rad, 0, Math.PI * 2);
+      rCtx.fill();
+    }
+  }
+  // Rachaduras finas no piso
+  ctx.strokeStyle = 'rgba(34,29,48,0.42)';
+  ctx.lineWidth = 1.4;
+  for (let i = 0; i < 4; i++) {
+    let cx = rng() * size;
+    let cy = rng() * size;
+    let ang = rng() * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    for (let s = 0; s < 6; s++) {
+      ang += (rng() - 0.5) * 0.9;
+      cx += Math.cos(ang) * (16 + rng() * 24);
+      cy += Math.sin(ang) * (16 + rng() * 24);
+      ctx.lineTo(cx, cy);
+    }
+    ctx.stroke();
   }
   const cols = [ESTETICA_PALETTE.pink, ESTETICA_PALETTE.lime, ESTETICA_PALETTE.cyan, ESTETICA_PALETTE.orange];
-  for (let i = 0; i < 10; i++) {
-    sprayCloud(ctx, rng() * size, rng() * size, 16 + rng() * 30, cols[i % cols.length], 20, rng, 0.14);
+  for (let i = 0; i < 12; i++) {
+    sprayCloud(ctx, rng() * size, rng() * size, 16 + rng() * 32, cols[i % cols.length], 22, rng, 0.16);
   }
-  for (let i = 0; i < 1400; i++) {
-    ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(26,22,38,0.05)';
+  for (let i = 0; i < 1600; i++) {
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(26,22,38,0.055)';
     ctx.fillRect(rng() * size, rng() * size, 2, 2);
   }
 
-  return { colorCanvas, bumpCanvas };
+  return { colorCanvas, bumpCanvas, roughnessCanvas };
 }
 
 /** Textura de metal escuro escovado para corrimãos e bases de plataforma de salto (F5-04). */
