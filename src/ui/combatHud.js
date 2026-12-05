@@ -159,6 +159,37 @@ export function createHitMarker(time = HUD.HIT_MARKER_TIME) {
   };
 }
 
+/**
+ * Aviso curto "+N Carga" (F4-06, bônus de Tinta UV): aparece ao receber um bônus e some depois de
+ * `time` segundos. Bônus seguidos com o aviso ainda na tela somam no mesmo aviso. Sem DOM.
+ */
+export function createChargeNote(time = HUD.CHARGE_NOTE_TIME) {
+  let amount = 0;
+  let left = 0;
+  return {
+    /** Bônus que entrou (pontos). 0 ou menos não mostra nada (Carga já estava cheia). */
+    add(n) {
+      if (!(n > 0)) return;
+      amount = left > 0 ? amount + n : n;
+      left = time;
+    },
+    /** Avança o relógio (s). */
+    step(dt) {
+      if (left <= 0) return;
+      left = Math.max(0, left - dt);
+      if (left <= 0) amount = 0;
+    },
+    /** Texto do aviso ('' quando não aparece). */
+    get text() {
+      return left > 0 ? `+${Math.max(1, Math.round(amount))} Carga` : '';
+    },
+    /** Transparência: inteiro na primeira metade do tempo, some em linha reta na segunda. */
+    get opacity() {
+      return left > 0 && time > 0 ? Math.min(1, (2 * left) / time) : 0;
+    },
+  };
+}
+
 // ---------- Desenho (DOM) ----------
 
 const BAR_WIDTH = 260; // px
@@ -209,6 +240,10 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
   const divisionsBox = make('div', { position: 'absolute', inset: '0' }, chargeTrack);
   const dischargeMark = make('div', { position: 'absolute', top: '-5px', bottom: '-5px', width: '3px', marginLeft: '-1px', background: '#ff3df0' }, chargeTrack);
 
+  // Aviso "+N Carga" ao acender Tinta UV (F4-06): à esquerda da barra de Carga.
+  const noteEl = make('div', { position: 'absolute', right: `${28 + BAR_WIDTH + 14}px`, bottom: '92px', font: '700 18px/1 ui-monospace, Consolas, monospace', color: HUD.CHARGE_NOTE_COLOR, display: 'none' }, root);
+  noteEl.id = 'hud-charge-note';
+
   // Arma equipada (F2-08): acima da barra de Carga.
   const weaponEl = make('div', { position: 'absolute', right: '28px', bottom: '136px', font: '700 18px/1 ui-monospace, Consolas, monospace' }, root);
   weaponEl.id = 'hud-weapon';
@@ -229,9 +264,10 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
   doc.body.appendChild(root);
 
   const marker = createHitMarker();
+  const chargeNote = createChargeNote();
   let lastCost = null;
   let lastDischargeAt = null;
-  const view = { weapon: null, shots: null, damageText: null, multText: null, multOpacity: null, tier: null, health: null, markerKind: undefined, death: null };
+  const view = { note: '', noteOpacity: null, weapon: null, shots: null, damageText: null, multText: null, multOpacity: null, tier: null, health: null, markerKind: undefined, death: null };
 
   function drawDivisions(cost) {
     divisionsBox.textContent = '';
@@ -243,6 +279,11 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
   return {
     el: root,
     marker,
+    chargeNote,
+    /** Bônus de Carga que entrou (F4-06): mostra "+N Carga". */
+    chargeBonus(amount) {
+      chargeNote.add(amount);
+    },
     /**
      * Atualiza a cada quadro.
      * @param {{ charge: number, speed: number, health?: number, weaponId?: string, switching?: boolean,
@@ -314,6 +355,19 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
         healthText.textContent = h.text;
         healthFill.style.width = `${h.fraction * 100}%`;
         view.health = h.text;
+      }
+
+      chargeNote.step(dt);
+      const note = chargeNote.text;
+      if (note !== view.note) {
+        noteEl.textContent = note;
+        noteEl.style.display = note ? 'block' : 'none';
+        view.note = note;
+      }
+      const no = chargeNote.opacity.toFixed(2);
+      if (no !== view.noteOpacity) {
+        noteEl.style.opacity = no;
+        view.noteOpacity = no;
       }
 
       marker.step(dt);

@@ -15,6 +15,8 @@ import { getMap } from '../shared/maps/index.js';
 import { validateMap } from '../shared/maps/format.js';
 import { createUvPaint, stepUvPaint, resetUvPaint, uvPaintSummary, lightAllUv, uvWarnState } from '../shared/uv/paint.js';
 import { playerAura } from '../shared/uv/aura.js';
+import { applyUvState, stepUvMirror } from '../shared/uv/sync.js';
+import { addUvChargeBonus } from '../shared/combat/charge.js';
 import { createUvPaintLayer } from './world/uvPaint.js';
 import { createMapMeshes } from './world/mapRenderer.js';
 import { createLocalPlayer, resolveSensitivity, resolveFov } from './player/localPlayer.js';
@@ -289,6 +291,22 @@ if (new URLSearchParams(window.location.search).get('teste') === '1') {
     },
     /** Quantos blocos de Tinta UV acesos aparecem na parte fraca do piscar (F4-04). */
     uvDim: () => uvLayer.dimCount,
+    /** Põe o jogador em `pos` com velocidade `vel` (F4-03 e F4-06: testes da Tinta UV). */
+    place: (pos, vel) => {
+      Object.assign(me.player.pos, pos);
+      Object.assign(me.player.vel, vel);
+    },
+    /** Onde o jogador está (pés), para conferir se um bloco de Tinta UV segura. */
+    where: () => ({ ...me.player.pos }),
+    /** Carga agora e troca da Carga (F4-06: o bônus só aparece se couber). */
+    charge: () => me.charge.value,
+    setCharge: (v) => {
+      me.charge.value = v;
+    },
+    /** Texto do aviso "+N Carga" na tela ('' sem aviso, F4-06). */
+    chargeNote: () => combatHud.chargeNote.text,
+    /** Tempo que falta de cada bloco de Tinta UV (s), e se veio do servidor (F4-03). */
+    uv: () => ({ timers: uvPaint.timers.slice(), server: !!netClient?.inRoom }),
   };
 }
 let lastFrame = performance.now();
@@ -319,6 +337,8 @@ const keyText = (k) => (k ? `${k.code || '(sem código)'} / ${k.key === ' ' ? 'E
 let lastDamageTaken = null;
 // F4-02: renascer no jogo sozinho volta com toda a Tinta UV apagada.
 let uvRespawns = me.respawns;
+// F4-06: último bônus de Carga da Tinta UV (painel F3).
+let lastUvBonus = null;
 // F4-04: só para a captura automática (?teste=1, window.__teste.uvHold): tempo fixo para apagar.
 let uvHoldTime = null;
 
@@ -335,6 +355,30 @@ function uvAuras() {
   return list;
 }
 
+/**
+ * F4-06: acendi o bloco `block` (sozinho: a minha aura acendeu; na sala: o servidor avisou). Soma o
+ * bônus de Carga com os limites (shared/combat/charge.js) e mostra "+N Carga".
+ */
+function onUvLit(block) {
+  const got = addUvChargeBonus(me.charge, block, UV, me.chargeCfg);
+  lastUvBonus = { block, got };
+  if (got > 0) combatHud.chargeBonus(got);
+}
+
+/**
+ * F4-03: na sala, a Tinta UV vem do servidor (welcome e uv): aplica o que chegou, descontando o tempo
+ * que a mensagem levou (relógio do servidor, F3-03), e deixa o tempo descer para o piscar. O jogo
+ * não acende nem apaga bloco sozinho. F4-06: os blocos que o servidor diz que eu acendi dão bônus.
+ */
+function stepRoomUv(dt) {
+  stepUvMirror(uvPaint, dt);
+  const serverNow = netClient.serverNow();
+  for (const u of netClient.drainUv()) {
+    if (u.type === 'uv') applyUvState(uvPaint, u.blocks, serverNow === null ? 0 : serverNow - u.st, { full: u.full });
+    else if (u.type === 'uvLit') for (const b of u.blocks) onUvLit(b);
+  }
+}
+
 const loop = createLoop({
   step: PHYSICS.FIXED_DT,
   // Lógica em passos fixos: mesma física em qualquer FPS.
@@ -347,9 +391,15 @@ const loop = createLoop({
     if (me.online !== onlineNow) me.setOnline(onlineNow);
     if (onlineNow) me.setRemoteTargets(remoteTargets(netClient.others()));
     // F4-02: Tinta UV antes da física, para o bloco que a aura alcança já segurar neste passo.
-    // Na sala cada jogo calcula com as auras de todos (as mesmas para todos); o servidor passa a
-    // decidir na F4-03.
-    stepUvPaint(uvPaint, uvAuras(), dt);
+    // F4-03: na sala (conectado) quem decide é o servidor; sem conexão, a regra do jogo sozinho.
+    if (onlineNow) stepRoomUv(dt);
+    else {
+      const uvStep = stepUvPaint(uvPaint, uvAuras(), dt);
+      // F4-06: bloco que a minha aura (a primeira da lista) acendeu dá bônus de Carga.
+      uvStep.lit.forEach((b, k) => {
+        if (uvStep.litBy[k].includes(0)) onUvLit(b);
+      });
+    }
     if (uvHoldTime !== null) lightAllUv(uvPaint, uvHoldTime);
     me.step(input, dt);
     if (me.respawns !== uvRespawns) {
@@ -470,7 +520,7 @@ const loop = createLoop({
     debug.set('velocidade (m/s)', Math.hypot(p.vel.x, p.vel.z));
     debug.set('aura de luz negra (F4-01)', myAura.radius > 0 ? `raio ${myAura.radius.toFixed(1)} m` : `sem aura (abaixo de ${UV.UV_AURA_MIN_SPEED} m/s)`);
     const uvInfo = uvPaintSummary(uvPaint, p.pos);
-    debug.set('Tinta UV acesa (F4-02)', uvInfo.total ? `${uvInfo.lit} de ${uvInfo.total}${uvInfo.nearestTime !== null ? `, a mais perto apaga em ${uvInfo.nearestTime.toFixed(1)} s${uvWarnState(uvInfo.nearestTime).warning ? ' (piscando, F4-04)' : ''}` : ''}` : 'sem Tinta UV neste mapa');
+    debug.set('Tinta UV acesa (F4-02)', uvInfo.total ? `${netClient?.inRoom ? '(servidor) ' : ''}${uvInfo.lit} de ${uvInfo.total}${uvInfo.nearestTime !== null ? `, a mais perto apaga em ${uvInfo.nearestTime.toFixed(1)} s${uvWarnState(uvInfo.nearestTime).warning ? ' (piscando, F4-04)' : ''}` : ''}` : 'sem Tinta UV neste mapa');
     debug.set('queda (m/s)', p.vel.y);
     debug.set('no chão', p.onGround ? 'sim' : 'não');
     const SIDES = { left: 'esquerda', right: 'direita', front: 'frente', back: 'trás' };
@@ -480,6 +530,7 @@ const loop = createLoop({
     debug.set('pulo duplo', p.jumpsLeft > 0 ? 'disponível' : 'usado');
     debug.set('pulos na parede', `${p.wallJumpsLeft} de ${me.move.WALL_JUMP_MAX}`);
     debug.set('Carga (F2)', `${me.charge.value.toFixed(1)} de ${me.chargeCfg.CHARGE_MAX} (+${me.charge.rate.toFixed(1)}/s)`);
+    debug.set('bônus Tinta UV (F4-06)', `${me.charge.uvBonuses} de ${UV.CHARGE_UV_BONUS_MAX} neste voo${lastUvBonus ? `, último: bloco ${lastUvBonus.block} ${lastUvBonus.got > 0 ? `+${lastUvBonus.got.toFixed(0)}` : '(barrado pelo limite)'}` : ''}`);
     debug.set('dano do Rifle agora', rifleDamage(me.speed, me.weaponsCfg, me.move).toFixed(1));
     debug.set('último tiro', Number.isFinite(me.lastShot?.damage) ? `${me.lastShot.damage.toFixed(1)} de dano, acertou ${{ box: 'parede', target: me.lastShot.part === 'head' ? 'alvo na cabeça' : 'alvo no corpo', none: 'nada' }[me.lastShot.hit]}` : '-');
     debug.set('última Descarga', me.lastDischarge ? `${me.lastDischarge.spent.toFixed(0)} de Carga, ${me.lastDischarge.damage.toFixed(1)} de dano em ${me.lastDischarge.hits.length} alvo(s)` : '-');

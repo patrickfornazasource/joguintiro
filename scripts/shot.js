@@ -26,6 +26,9 @@
 // --conferir-aviso-uv: acende todos os blocos de Tinta UV presos no último segundo, na parte fraca do
 // piscar (F4-04), e falha se nenhum bloco aparecer fraco na hora da foto (ex.: ?mapa=treino&spawn=11).
 // Usa ?teste=1.
+// --conferir-bonus-uv: põe o jogador correndo rápido na frente da escada de Tinta UV do treino com a
+// Carga pela metade e falha se a Carga não subir com o aviso "+N Carga" (F4-06). Use com
+// ?mapa=treino&spawn=11. Usa ?teste=1.
 // 1. Faz o build. 2. Sobe o vite preview numa porta livre.
 // 3. Abre a página em 1280x720 e espera window.__READY === true (até 10 s).
 // 4. Salva a imagem em artifacts/ e encerra tudo.
@@ -36,7 +39,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, preview, createServer } from 'vite';
 import { chromium, firefox } from 'playwright';
-import { HEALTH, UV } from '../shared/constants.js';
+import { HEALTH, UV, CHARGE } from '../shared/constants.js';
+import { TREINO_UV } from '../shared/maps/treino.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const READY_TIMEOUT_MS = 10_000;
@@ -62,6 +66,7 @@ function parseArgs(argv) {
     else if (key === '--conferir-aura') opts.aura = true;
     else if (key === '--conferir-uv') opts.uv = true;
     else if (key === '--conferir-aviso-uv') opts.uvWarn = true;
+    else if (key === '--conferir-bonus-uv') opts.uvBonus = true;
     else if (key === '--sem-webgl') opts.noWebgl = true;
     else if (key === '--modo-dev') opts.dev = true;
     else if (key === '--bloquear-arquivo') opts.block = value() ?? '';
@@ -76,7 +81,7 @@ function parseArgs(argv) {
     else throw new Error(`Opção desconhecida: ${argv[i]}`);
   }
   if (opts.urlParams && !opts.urlParams.startsWith('?')) opts.urlParams = `?${opts.urlParams}`;
-  if ((opts.deaths || opts.aura || opts.uv || opts.uvWarn) && !/[?&]teste=1/.test(opts.urlParams)) opts.urlParams = opts.urlParams ? `${opts.urlParams}&teste=1` : '?teste=1';
+  if ((opts.deaths || opts.aura || opts.uv || opts.uvWarn || opts.uvBonus) && !/[?&]teste=1/.test(opts.urlParams)) opts.urlParams = opts.urlParams ? `${opts.urlParams}&teste=1` : '?teste=1';
   // Só um nome de arquivo vai para artifacts/; um caminho é usado como está.
   opts.out = path.basename(opts.out) === opts.out
     ? path.join(ROOT, 'artifacts', opts.out)
@@ -289,6 +294,26 @@ async function playAndShoot(page, opts, errors) {
       if (!(n >= 1)) errors.push('nenhum bloco de Tinta UV apareceu na parte fraca do piscar');
       else console.log(`Blocos de Tinta UV piscando (parte fraca) na tela: ${n}`);
     }
+  }
+  if (opts.uvBonus) {
+    // Corre a 22 m/s (acima da aura) na frente da escada de Tinta UV, com a Carga pela metade.
+    const r = await page.evaluate(async ({ x, z, half }) => {
+      const t = window.__teste;
+      if (!t?.place || !t.setCharge) return null;
+      t.setCharge(half);
+      const before = t.charge();
+      // Até o aviso aparecer (ou 2 s): a foto sai com o aviso na tela.
+      const t0 = performance.now();
+      while (!t.chargeNote() && performance.now() - t0 < 2000) {
+        t.place({ x, y: 0, z: z + 1 }, { x: 0, y: 0, z: -22 });
+        await new Promise((ok) => setTimeout(ok, 16));
+      }
+      return { before, after: t.charge(), note: t.chargeNote() };
+    }, { x: TREINO_UV.x, z: TREINO_UV.stairs.z0, half: CHARGE.CHARGE_MAX / 2 });
+    if (r === null) errors.push('window.__teste.place não existe (o jogo não abriu com ?teste=1)');
+    else if (!(r.after > r.before + UV.CHARGE_UV_BONUS - 1e-6)) errors.push(`a Carga não recebeu o bônus da Tinta UV (${r.before} para ${r.after})`);
+    else if (!/^\+\d+ Carga$/.test(r.note)) errors.push(`o aviso "+N Carga" não apareceu (texto: "${r.note}", Carga ${r.before} para ${r.after})`);
+    else console.log(`Bônus de Carga da Tinta UV: ${r.before.toFixed(1)} para ${r.after.toFixed(1)}, aviso "${r.note}"`);
   }
   fs.mkdirSync(path.dirname(opts.out), { recursive: true });
   await page.screenshot({ path: opts.out });

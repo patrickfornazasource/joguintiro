@@ -82,11 +82,14 @@ export function lightAllUv(state, time = UV.UV_ACTIVE_TIME) {
  *   jogadores (shared/uv/aura.js, playerAura); raio 0 = sem aura
  * @param {number} dt (s)
  * @param {typeof UV} [cfg]
- * @returns {{ lit: number[], off: number[] }} índices dos blocos que acenderam e que apagaram neste passo
+ * @returns {{ lit: number[], off: number[], litBy: number[][] }} índices dos blocos que acenderam e
+ *   que apagaram neste passo; litBy[k]: posições em `auras` das auras que acenderam o bloco lit[k]
+ *   (F4-06: quem ganha o bônus de Carga; dois juntos, os dois ganham)
  */
 export function stepUvPaint(state, auras, dt, cfg = UV) {
   const lit = [];
   const off = [];
+  const litBy = [];
   state.boxes.forEach((b, i) => {
     const was = state.timers[i] > 0;
     const touched = auras.some((a) => a && sphereTouchesBox(a.center, a.radius, b));
@@ -94,11 +97,18 @@ export function stepUvPaint(state, auras, dt, cfg = UV) {
     else state.timers[i] = Math.max(0, state.timers[i] - dt);
     if (state.timers[i] <= 1e-9) state.timers[i] = 0;
     const now = state.timers[i] > 0;
-    if (now && !was) lit.push(i);
+    if (now && !was) {
+      lit.push(i);
+      const who = [];
+      auras.forEach((a, k) => {
+        if (a && sphereTouchesBox(a.center, a.radius, b)) who.push(k);
+      });
+      litBy.push(who);
+    }
     if (was && !now) off.push(i);
   });
   writeActive(state);
-  return { lit, off };
+  return { lit, off, litBy };
 }
 
 /**

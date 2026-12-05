@@ -16,6 +16,9 @@ test('8 jogadores falsos por alguns segundos: sem erro, sem desconexão e banda 
   assert.ok(s.perPlayer.worstAvg < NET.BANDWIDTH_BUDGET, `banda ${s.perPlayer.worstAvg} KB/s`);
   assert.ok(s.msgsPerSec > 0, 'mediu mensagens');
   assert.ok(s.shots > 0, 'os jogadores falsos atiraram');
+  // F4-03: com a Tinta UV ligada (metade dos jogadores falsos corre pelos blocos), a banda continua no orçamento.
+  assert.ok(s.uvRunners > 0, 'havia jogadores falsos correndo pela Tinta UV');
+  assert.ok(s.uvMessages > 0, 'chegaram mensagens de Tinta UV do servidor');
   assert.ok(s.server && s.server.rssMax > 0 && s.server.cpuAvg >= 0, 'mediu processador e memória do servidor');
   assert.deepEqual(judge(s), { ok: true, problems: [] });
   // O mesmo resultado com um orçamento artificialmente baixo precisa reprovar.
