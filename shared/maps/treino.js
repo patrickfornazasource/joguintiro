@@ -234,7 +234,9 @@ export const treino = Object.freeze({
     { x: 14, y: 0, z: -77, yaw: WEST }, // 8
     { x: -77, y: 0, z: -58, yaw: NORTH }, // 9
     { x: -92, y: 0, z: 62, yaw: EAST }, // 10 (circuito completo: começa na faixa de largada)
-    { x: 90, y: 0, z: -58, yaw: SOUTH }, // 11 (Tinta UV: no chão, antes da escada de Tinta UV)
+    // 11 (Tinta UV): no chão, 20,5 m antes da escada de Tinta UV, para dar tempo de pegar velocidade
+    // (a aura só aparece a 15 m/s). Fica entre a plataforma da estação 6 (até z = -35) e a escada.
+    { x: 90, y: 0, z: -43.5, yaw: SOUTH },
   ],
   // Áreas dos alvos de treino (F2-05): no corredor oeste, depois do corrimão da estação 9, junto das
   // paredes de corrida e em plataformas (TREINO_RANGE). Aqui os alvos aparecem sem ?alvos=N.
@@ -251,7 +253,7 @@ export const treino = Object.freeze({
     { x: 8, y: 2.6, z: -77, yaw: WEST, title: '8 · Plataformas de salto', lines: ['Pise na plataforma verde.', 'Uma lança na outra até o outro lado.'] },
     { x: -77, y: 2.6, z: -51, yaw: NORTH, title: '9 · Escada com corrimão', lines: ['Suba a escada segurando W e, no alto,', 'puxe D (direita): você desce o corrimão.'] },
     { x: -86, y: 2.6, z: 62, yaw: EAST, title: '10 · Circuito completo', lines: ['Saia da faixa verde: o tempo começa.', 'Dê a volta toda até a faixa vermelha.'] },
-    { x: 94.5, y: 2.6, z: -62, yaw: SOUTH, title: '11 · Tinta UV', lines: ['Corra rápido perto dos blocos: a aura', 'de luz negra acende e eles seguram.'] },
+    { x: 94.5, y: 2.6, z: -48, yaw: SOUTH, title: '11 · Tinta UV', lines: ['Corra, dash (Shift), deslize (C) e pule:', 'a 15 m/s a aura aparece e acende os blocos.'] },
   ],
   // Cronômetro do circuito: sair da faixa de largada começa; entrar na de chegada termina, mas só
   // depois de passar, na ordem, pelos corredores leste (estações 4 a 6), sul (7 e 8) e oeste (9).
