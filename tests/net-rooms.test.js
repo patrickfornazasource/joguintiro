@@ -25,7 +25,9 @@ test('entrar: recebe welcome com o próprio id e a lista; os outros recebem play
   const b = fakeClient(rooms);
   rooms.handle(a.id, { t: MSG.JOIN, name: 'Ana' });
   // O ponto de entrada (spawn) é conferido no teste próprio, mais abaixo.
-  const { spawn, ...welcome } = a.last();
+  // F4-03: a Tinta UV da sala (campo uv) é conferida em tests/net-uv.test.js; aqui, tudo apagado.
+  const { spawn, uv, ...welcome } = a.last();
+  assert.deepEqual(uv.b, []);
   assert.deepEqual(welcome, { t: MSG.WELCOME, id: a.id, room: NET.DEFAULT_ROOM, players: [{ id: a.id, name: 'Ana', color: 0 }], map: DEFAULT_MAP_ID, empurrao: false, scores: [[a.id, 0, 0, null]] });
   assert.ok(getMap(DEFAULT_MAP_ID).spawns.some((s) => s.x === spawn.x && s.y === spawn.y && s.z === spawn.z), 'começa num ponto de nascimento do mapa');
 

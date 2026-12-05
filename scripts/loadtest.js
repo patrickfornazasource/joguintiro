@@ -9,6 +9,10 @@
 // jogador mais perto e atira rajadas de Rifle na cadência da arma (pior caso: todos atirando o
 // tempo todo), com um pedido inválido de propósito a cada NET.LOADTEST_INVALID_SHOT_EVERY disparos.
 // Responde ping, morre e renasce como no jogo.
+// F4-03: Tinta UV ligada. Um a cada NET.LOADTEST_UV_RUNNER_EVERY jogadores falsos, em vez de andar
+// como alvo, corre sem parar entre os blocos de Tinta UV do mapa a NET.LOADTEST_UV_SPEED (acima da
+// velocidade da aura): o servidor acende, segura e apaga blocos o tempo todo e manda as mensagens uv,
+// que entram na banda medida.
 //
 // Banda: bytes que passaram de verdade pela conexão de cada jogador (com o envelope do WebSocket),
 // 1 KB = 1024 bytes. O orçamento NET.BANDWIDTH_BUDGET soma o que o jogador envia e o que recebe.
@@ -24,6 +28,7 @@ import { NET, PLAYER, PHYSICS, WEAPONS } from '../shared/constants.js';
 import { MSG, encodeHit } from '../shared/net/protocol.js';
 import { encodeState, decodeSnapshot, playerState } from '../shared/net/snapshot.js';
 import { getMap } from '../shared/maps/index.js';
+import { uvBoxes } from '../shared/maps/format.js';
 import { createTarget, stepTarget, targetAreas } from '../shared/combat/targets.js';
 import { createPlayer } from '../shared/physics/player.js';
 import { castRay } from '../shared/combat/hitscan.js';
@@ -157,10 +162,48 @@ function startServerChild() {
  * Um jogador falso conectado em `url`. Conta bytes e mensagens; chama onProblem(texto) em erro ou
  * desconexão inesperada.
  */
+/**
+ * Caminho de ida e volta pelos blocos de Tinta UV do mapa (F4-03): o pé embaixo de cada bloco (no
+ * chão, nunca abaixo de 0). Menos de dois pontos: sem caminho.
+ */
+export function uvRoute(map) {
+  const pts = uvBoxes(map).map((b) => ({ x: (b.min.x + b.max.x) / 2, y: Math.max(0, b.min.y), z: (b.min.z + b.max.z) / 2 }));
+  if (pts.length < 2) return [];
+  return pts.concat(pts.slice(1, -1).reverse());
+}
+
+/**
+ * Posição e velocidade de quem corre pelo caminho fechado `route`, `dist` metros depois do começo, a
+ * `speed` m/s.
+ */
+export function routeAt(route, dist, speed) {
+  const segs = route.map((a, i) => {
+    const b = route[(i + 1) % route.length];
+    return { a, b, len: Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) };
+  }).filter((s) => s.len > 1e-6);
+  const total = segs.reduce((sum, s) => sum + s.len, 0);
+  let d = total > 0 ? ((dist % total) + total) % total : 0;
+  for (const s of segs) {
+    if (d <= s.len) {
+      const k = d / s.len;
+      const dir = { x: (s.b.x - s.a.x) / s.len, y: (s.b.y - s.a.y) / s.len, z: (s.b.z - s.a.z) / s.len };
+      return {
+        pos: { x: s.a.x + (s.b.x - s.a.x) * k, y: s.a.y + (s.b.y - s.a.y) * k, z: s.a.z + (s.b.z - s.a.z) * k },
+        vel: { x: dir.x * speed, y: dir.y * speed, z: dir.z * speed },
+      };
+    }
+    d -= s.len;
+  }
+  return { pos: { ...route[0] }, vel: { x: 0, y: 0, z: 0 } };
+}
+
 function createFakeClient({ url, index, room, mapId, onProblem, net = NET, weapons = WEAPONS }) {
   const map = getMap(mapId);
   const areas = targetAreas(map);
   const body = createTarget({ area: areas[index % areas.length], seed: index + 1 });
+  // F4-03: corredor da Tinta UV (anda pelo caminho dos blocos em vez de andar como alvo).
+  const route = index % net.LOADTEST_UV_RUNNER_EVERY === net.LOADTEST_UV_RUNNER_EVERY - 1 ? uvRoute(map) : [];
+  let routeDist = index * 7; // corredores espalhados pelo caminho (m)
   const c = {
     index,
     id: null,
@@ -174,6 +217,8 @@ function createFakeClient({ url, index, room, mapId, onProblem, net = NET, weapo
     hitsConfirmed: 0,
     deaths: 0,
     rejected: 0,
+    uvRunner: route.length > 0,
+    uvIn: 0,
     rtts: [],
     socket: null,
     stopping: false,
@@ -257,6 +302,10 @@ function createFakeClient({ url, index, room, mapId, onProblem, net = NET, weapo
           fire = null;
         }
         break;
+      case MSG.UV:
+      case MSG.UV_LIT:
+        c.uvIn++;
+        break;
       case MSG.PONG: {
         const sentAt = pings.shift();
         if (sentAt !== undefined) {
@@ -321,7 +370,13 @@ function createFakeClient({ url, index, room, mapId, onProblem, net = NET, weapo
     const r = advance(acc, (now - lastStep) / MS, PHYSICS.FIXED_DT, PHYSICS.MAX_ACCUMULATOR);
     lastStep = now;
     acc = r.acc;
-    if (!c.dead) for (let i = 0; i < r.steps; i++) stepTarget(body, map, PHYSICS.FIXED_DT);
+    if (!c.dead && route.length) {
+      routeDist += r.steps * PHYSICS.FIXED_DT * net.LOADTEST_UV_SPEED;
+      const at = routeAt(route, routeDist, net.LOADTEST_UV_SPEED);
+      body.pos = at.pos;
+      body.vel = at.vel;
+      body.onGround = true;
+    } else if (!c.dead) for (let i = 0; i < r.steps; i++) stepTarget(body, map, PHYSICS.FIXED_DT);
     send(encodeState(playerState(body, { yaw, pitch, weaponId: 'rifle', dead: c.dead }), ++seq, net));
     if (c.dead) return;
     const t = ct();
@@ -442,6 +497,8 @@ export async function runLoadTest({ players = NET.MAX_PLAYERS_PER_ROOM, seconds 
       hitsConfirmed: clients.reduce((s, c) => s + c.hitsConfirmed, 0),
       deaths: clients.reduce((s, c) => s + c.deaths, 0),
       rejected: clients.reduce((s, c) => s + c.rejected, 0),
+      uvRunners: clients.filter((c) => c.uvRunner).length,
+      uvMessages: clients.reduce((s, c) => s + c.uvIn, 0),
       disconnects: clients.filter((c) => c.disconnected).length,
       errors,
       rows,
@@ -485,6 +542,7 @@ export function formatSummary(s, verdict, budget = NET.BANDWIDTH_BUDGET) {
     `Mensagens por segundo (todas, nos dois sentidos): ${s.msgsPerSec}`,
     `Ping: média ${s.pingMs.avg} ms, maior ${s.pingMs.max} ms`,
     `Disparos: ${s.shots} (${s.invalidShots} inválidos de propósito); acertos confirmados ${s.hitsConfirmed}; mortes ${s.deaths}; pedidos recusados pelo servidor ${s.rejected}`,
+    `Tinta UV (F4-03): ${s.uvRunners ?? 0} jogadores falsos correndo pelos blocos; ${s.uvMessages ?? 0} mensagens de Tinta UV recebidas (todos somados)`,
     `Desconexões inesperadas: ${s.disconnects}; erros: ${s.errors.length}`,
     verdict.ok ? 'RESULTADO: PASSOU' : `RESULTADO: FALHOU (${verdict.problems.join('; ')})`,
   );

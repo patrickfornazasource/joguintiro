@@ -27,6 +27,9 @@
 //   servidor -> sala     respawn    { t, id, p, y }                alguém renasceu
 //   F3-07 (placar): welcome também traz scores: [[id, abates, mortes, atraso ms ou null], ...]
 //   servidor -> sala     scores     { t, s }                       placar inteiro, quando muda
+//   F4-03 (Tinta UV pelo servidor, formato em shared/uv/sync.js): welcome também traz uv: { st, b }
+//   servidor -> sala     uv         { t, st, b: [[bloco, ms que faltam], ...] }  blocos que mudaram
+//   servidor -> jogador  uvLit      { t, b: [bloco, ...] }         F4-06: você acendeu (bônus de Carga)
 //   Arma em w: posição em COMBAT_WEAPONS (0 Rifle, 1 Spray, 2 Lata, 3 Sniper, 4 Descarga); null = queda.
 // O formato de state e snapshot está em shared/net/snapshot.js.
 import { NET, WEAPONS } from '../constants.js';
@@ -56,6 +59,8 @@ export const MSG = Object.freeze({
   DEATH: 'death',
   RESPAWN: 'respawn',
   SCORES: 'scores',
+  UV: 'uv',
+  UV_LIT: 'uvLit',
 });
 
 /** Armas nas mensagens de combate (F3-05): as 4 vagas (WEAPON_SLOTS) e a Descarga. Ordem, não balanceamento. */

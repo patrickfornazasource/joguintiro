@@ -12,6 +12,8 @@
 // que o main.js lê a cada passo, e a vida do servidor no snapshot.
 // F3-07: guarda o placar do servidor (welcome e scores) em state.scores e manda no ping o atraso de
 // rede medido aqui, para o placar mostrar o mesmo atraso em todas as abas.
+// F4-03: guarda numa fila o estado da Tinta UV que o servidor manda (welcome e uv) e, F4-06, os
+// blocos que este jogador acendeu (uvLit); o main.js lê a cada passo (drainUv).
 import { NET } from '../../shared/constants.js';
 import { MSG, ERR, createRoomView, applyServerMessage, sanitizeName, encodeHit, encodeCan, encodeDischarge, encodeFell, decodeCombatMessage } from '../../shared/net/protocol.js';
 import { playerBox } from '../../shared/combat/playerBox.js';
@@ -19,6 +21,7 @@ import { validateRoomCode } from '../../shared/net/roomCode.js';
 import { encodeState, decodeSnapshot, createSendClock } from '../../shared/net/snapshot.js';
 import { createStateBuffer, pushState, sampleState, createServerClock } from '../../shared/net/interpolation.js';
 import { decodeScoreRows, cleanPing } from '../../shared/net/scoreboard.js';
+import { decodeUv, decodeUvLit } from '../../shared/uv/sync.js';
 
 export const NAME_STORAGE_KEY = 'luzNegra.nome';
 
@@ -217,6 +220,27 @@ export function joinSpawnMessage(msg) {
   return { type: 'respawn', id: msg.id, pos: { x: s.x, y: s.y, z: s.z }, yaw: Number.isFinite(s.yaw) ? s.yaw : 0 };
 }
 
+/**
+ * Mensagem do servidor com Tinta UV (F4-03 e F4-06) no formato da fila do jogo, ou null:
+ * { type: 'uv', st, blocks, full } (full: estado inteiro do welcome) ou { type: 'uvLit', blocks }.
+ */
+export function uvInboxEntry(msg) {
+  if (!msg || typeof msg !== 'object') return null;
+  if (msg.t === MSG.WELCOME) {
+    const u = decodeUv(msg.uv);
+    return u && { type: 'uv', ...u, full: true };
+  }
+  if (msg.t === MSG.UV) {
+    const u = decodeUv(msg);
+    return u && { type: 'uv', ...u, full: false };
+  }
+  if (msg.t === MSG.UV_LIT) {
+    const blocks = decodeUvLit(msg);
+    return blocks && { type: 'uvLit', blocks };
+  }
+  return null;
+}
+
 /** Outros jogadores vivos como alvos do tiro: a caixa da F3-04 (mesma do desenho e do servidor) e o id. */
 export function remoteTargets(others) {
   return (others ?? []).filter((o) => o && !o.dead && o.pos).map((o) => ({ ...playerBox(o), id: o.id }));
@@ -320,6 +344,8 @@ export function createNetClient({ room, name, map, url, onMap, empurrao } = {}) 
   const state = { status: 'conectando', view: createRoomView(), lastError: null, everConnected: false, sent: 0, received: 0, serverHealth: null, rejected: 0, combatSent: 0, scores: null };
   /** Mensagens de combate recebidas (damage, death, respawn), lidas pelo main.js a cada passo. */
   let combatInbox = [];
+  /** Tinta UV do servidor (F4-03) e blocos que acendi (F4-06), lidos pelo main.js a cada passo. */
+  let uvInbox = [];
   /** Hora de jogo desde que entrou na sala (s): soma dos passos fixos (ct dos pedidos). */
   let gameTime = 0;
   const snapshots = createSnapshotBuffer();
@@ -378,6 +404,9 @@ export function createNetClient({ room, name, map, url, onMap, empurrao } = {}) 
         }
         return;
       }
+      const uv = uvInboxEntry(msg);
+      if (uv) uvInbox.push(uv);
+      if (msg && (msg.t === MSG.UV || msg.t === MSG.UV_LIT)) return;
       if (msg && (msg.t === MSG.DAMAGE || msg.t === MSG.DEATH || msg.t === MSG.RESPAWN)) {
         const c = decodeCombatMessage(msg);
         if (c) combatInbox.push(c);
@@ -408,6 +437,7 @@ export function createNetClient({ room, name, map, url, onMap, empurrao } = {}) 
       remote.clear();
       pingSentAt = null;
       combatInbox = [];
+      uvInbox = [];
       state.serverHealth = null;
       state.scores = null;
       retry();
@@ -477,6 +507,19 @@ export function createNetClient({ room, name, map, url, onMap, empurrao } = {}) 
       const out = combatInbox;
       combatInbox = [];
       return out;
+    },
+    /**
+     * Tinta UV que chegou desde a última leitura, na ordem (e esvazia a fila): estado do servidor
+     * (F4-03) e blocos que este jogador acendeu (F4-06). Ver uvInboxEntry.
+     */
+    drainUv() {
+      const out = uvInbox;
+      uvInbox = [];
+      return out;
+    },
+    /** Hora do servidor estimada agora (s), ou null antes do primeiro snapshot (F3-03). */
+    serverNow() {
+      return remote.clock.serverNow(localSeconds());
     },
     /** Relógio do servidor (F3-03), para o painel de depuração. */
     clock: remote.clock,

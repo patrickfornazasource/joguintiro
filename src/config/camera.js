@@ -69,6 +69,10 @@ export const HUD = Object.freeze({
   SPEED_TIER_2: 25,
   /** Cores do velocímetro: normal, acima de 15, acima de 25. */
   SPEED_COLORS: Object.freeze(['#f0f0f0', '#00e5ff', '#ff3df0']),
+  /** Aviso "+N Carga" ao lado da barra de Carga ao acender Tinta UV (F4-06): tempo na tela (s). */
+  CHARGE_NOTE_TIME: 1.2,
+  /** Cor do aviso "+N Carga" (o roxo da Tinta UV). */
+  CHARGE_NOTE_COLOR: '#b98aff',
   /** Marcador de acerto (F2-04): tempo na tela (s). */
   HIT_MARKER_TIME: 0.25,
   /** Cores do marcador: acerto no corpo, na cabeça, acerto que mata. */

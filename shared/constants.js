@@ -535,6 +535,20 @@ export const NET = Object.freeze({
   LOADTEST_ROOM: 'carga-teste',
   /** Mapa usado pelo teste de carga: o treino tem áreas de andar para os jogadores falsos (F3-09). */
   LOADTEST_MAP: 'treino',
+  /**
+   * Tinta UV na sala (F4-03): enquanto uma aura segura um bloco aceso, o servidor só reenvia o tempo
+   * dele quando o fim que os jogos conhecem ficou para trás mais do que isto (s). Menor que
+   * UV.UV_ACTIVE_TIME - UV.UV_WARN_TIME, para o bloco segurado nunca piscar nos jogos. Quando a aura
+   * sai, o tempo exato vai na hora. Sugestão do executor. Provisório.
+   */
+  UV_HOLD_RESEND: 1,
+  /**
+   * Teste de carga com Tinta UV (F4-03): a cada quantos jogadores falsos um corre pelos blocos de
+   * Tinta UV do mapa em vez de andar como alvo (jogadores). 2 = metade corre.
+   */
+  LOADTEST_UV_RUNNER_EVERY: 2,
+  /** Velocidade dos jogadores falsos que correm pela Tinta UV no teste de carga (m/s, F4-03). Acima de UV.UV_AURA_MIN_SPEED. */
+  LOADTEST_UV_SPEED: 20,
 });
 
 /** Placar (Tab) e feed de abates (F3-07). Sugestão da ficha. Provisório. */
@@ -581,6 +595,25 @@ export const UV = Object.freeze({
    * o bloco nunca some de todo durante o aviso, só fica fraco (sugestão provisória da ficha F4-04).
    */
   UV_WARN_MIN_LEVEL: 0.35,
+  /**
+   * Validade do estado para a aura na sala (s, F4-03). O servidor ignora a aura de quem não manda
+   * estado há mais que isto (aba escondida, jogo travado, sinal perdido): sem isso, um último estado
+   * perto da Tinta UV seguraria os blocos acesos para sempre. O jogo manda estado 20 vezes por
+   * segundo (NET.CLIENT_SEND_RATE), então 0,75 s são uns 15 envios perdidos.
+   */
+  UV_AURA_STATE_MAX_AGE: 0.75,
+  /**
+   * Bônus de Carga ao acender um bloco de Tinta UV que estava apagado (pontos, F4-06, GDD seção 3,
+   * Pilar 1). Sugestão provisória da ficha: igual ao bônus do pulo na parede.
+   */
+  CHARGE_UV_BONUS: 5,
+  /**
+   * Máximo de bônus de Tinta UV por voo (bônus, F4-06). Zera ao tocar o chão, como o pulo na parede
+   * (limite da "fazenda" de Carga, decisão do dono em 28/11). Sugestão provisória da ficha.
+   */
+  CHARGE_UV_BONUS_MAX: 3,
+  /** Espera para o mesmo bloco dar bônus de novo ao mesmo jogador (s, F4-06). Sugestão provisória da ficha. */
+  CHARGE_UV_BLOCK_INTERVAL: 10,
 });
 
 /**
