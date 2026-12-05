@@ -139,7 +139,7 @@ Seguir [`ESTETICA.md`](ESTETICA.md).
 - [x] **[F5-10](tarefas/F5-10.md) Migração para WebGPU.** Desenho com o WebGPURenderer do Three.js e reserva automática em WebGL2 quando o navegador não tem WebGPU; shaders portados para nós (TSL). A meta de 60 FPS em vídeo integrado saiu por decisão do dono (06/12/2026).
   Pronto quando: script de desempenho com Playwright registra o FPS médio e o desenhista usado (WebGPU ou WebGL2), sem reprovar.
 
-- [ ] **F5-11 Testes de visibilidade automáticos.** Script que tira capturas em vários pontos do mapa, converte para cinza, mede brilho médio e contraste do jogador contra o fundo. Falha se algum ponto ficar abaixo do mínimo.
+- [x] **[F5-11](tarefas/F5-11.md) Testes de visibilidade automáticos.** Script que tira capturas em vários pontos do mapa, converte para cinza, mede brilho médio e contraste do jogador contra o fundo. Falha se algum ponto ficar abaixo do mínimo.
 
 **Marco F5 🧑 Teste humano #5:** capturas de tela comparadas com as referências. "Tem a energia daquele lugar e ainda dá para ver todo mundo?"
 

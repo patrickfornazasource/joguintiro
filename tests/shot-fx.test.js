@@ -324,7 +324,8 @@ test('main.js: os tiros passam o evento inteiro (lado e caixa) e os efeitos entr
   const code = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.match(code, /tracers\.add\(e\.origin, e\.dir, e\.point, e\.weapon, e\)/);
   assert.equal(code.split('\n').filter((l) => /iniciarEfeitosVisuais\(/.test(l)).length, 1);
-  assert.match(code, /iniciarEfeitosVisuais\(\{[^}]*tracers, netClient[^}]*\}\)/);
+  // F5-11 acrescentou os jogadores falsos (ghosts) na mesma linha.
+  assert.match(code, /iniciarEfeitosVisuais\(\{[^}]*tracers, netClient(, [^}]*)? \}\)/);
 });
 
 // ---- Captura automática (backlog do #90) ----

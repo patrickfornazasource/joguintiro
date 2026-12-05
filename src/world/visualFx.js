@@ -14,7 +14,8 @@
 // - Efeitos de tiro (F5-07): rastro de tinta, faíscas e marcas de impacto (src/world/tracers.js)
 //   respeitam a qualidade e a opção de reduzir efeitos (menos faíscas e menos marcas). Na sala, o tiro
 //   de outro jogador que me acerta ganha rastro a partir da mensagem de dano que já chega do servidor.
-// - Com ?teste=1, ganchos para as capturas automáticas (npm run shot).
+// - Com ?teste=1, ganchos para as capturas automáticas (npm run shot e, com ?fantasma=1, o boneco de
+//   teste do npm run visibilidade, F5-11).
 import { resolveReduceFx } from '../player/localPlayer.js';
 import { createSpeedLinesLayer } from './speedLines.js';
 import { createCombatFx } from './combatFx.js';
@@ -27,10 +28,11 @@ import { PLAYER } from '../../shared/constants.js';
  * @param {{ renderer: object, camera: object, me: object, uvLayer: object, uvAuras: () => Array,
  *   viewmodel: { render(renderer): void }, debug?: { set(k: string, v: unknown): void },
  *   storage?: Storage|null, search?: string, win?: object, tracers?: object, netClient?: object|null,
- *   post?: { setSpeedLines(layer): void, setReduced(on: boolean): void }|null }} ctx
+ *   post?: { setSpeedLines(layer): void, setReduced(on: boolean): void }|null,
+ *   ghosts?: { players: Array }|null }} ctx
  * @returns {{ speedLines: ReturnType<typeof createSpeedLinesLayer> }}
  */
-export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug = null, storage = null, search, win, tracers = null, netClient = null, post = null, scene = null, targets = null }) {
+export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug = null, storage = null, search, win, tracers = null, netClient = null, post = null, scene = null, targets = null, ghosts = null }) {
   const w = win ?? (typeof window !== 'undefined' ? window : {});
   const query = search ?? w.location?.search ?? '';
   me.reduceFx = resolveReduceFx(query, storage);
@@ -111,7 +113,6 @@ export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, 
       uvRevealHold: (age) => uvLayer.holdReveal(age),
       /** Quantos blocos de Tinta UV ainda estão acendendo a partir do ponto de contato (F5-06). */
       uvRevealing: () => uvLayer.revealingCount,
-      /** Efeitos de câmera agora (F5-09, npm run shot -- --conferir-velocidade). */
       /** F5-07: efeitos de tiro na tela (rastros, faíscas, marcas) e limites de agora. */
       shotFx: () => (tracers ? { tracers: tracers.tracerCount, sparks: tracers.sparkCount, decals: tracers.decalCount, limits: tracers.limits } : null),
       /** F5-07: efeitos de tiro parados nessa parte da vida (0 a 1, npm run shot -- --conferir-tiro). `null` solta. */
@@ -126,8 +127,39 @@ export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, 
       combatFx: () => (combatFx ? { hitMarks: combatFx.hitMarkCount, death: combatFx.deathCount, total: combatFx.count, muzzleFlash: !!viewmodel?.muzzleFlashActive, limits: combatFx.limits } : null),
       /** Vira o olhar (rad) para a captura mirar num lugar certo (F5-07). */
       aim: (yaw, pitch) => me.look(-(yaw - me.yaw) / me.sensitivity, -(pitch - me.pitch) / me.sensitivity),
+      /** Efeitos de câmera agora (F5-09, npm run shot -- --conferir-velocidade). */
       camera: () => ({ lines: speedLines.amount, linesVisible: speedLines.visible, fov: me.fov, fovBase: me.fovBase, roll: me.roll, reduced: me.reduceFx, quality: me.quality, speed: me.speed }),
+      /** F5-11 (npm run visibilidade, com ?fantasma=1): boneco de teste parado à frente da câmera. */
+      visibilidade: ghosts ? testDummy(ghosts.players, me) : null,
     });
   }
   return { speedLines, combatFx };
+}
+
+/**
+ * F5-11: o primeiro jogador falso do ?fantasma=1 vira o boneco de teste (os outros somem). `place`
+ * põe o boneco parado, em pé, a `dist` m à frente do olhar e `side` m para a direita, no chão do
+ * jogador, virado para a câmera; `show(false)` esconde (como morto: sem boneco e sem aura).
+ * Os jogadores falsos são lidos a cada quadro, então mudar o estado deles basta.
+ */
+export function testDummy(players, me) {
+  const [dummy, ...others] = players;
+  return {
+    place(dist, side) {
+      const fx = -Math.sin(me.yaw);
+      const fz = -Math.cos(me.yaw);
+      const p = me.player.pos;
+      dummy.pos = { x: p.x + fx * dist - fz * side, y: p.y, z: p.z + fz * dist + fx * side };
+      dummy.vel = { x: 0, y: 0, z: 0 };
+      dummy.yaw = me.yaw + Math.PI;
+      dummy.pitch = 0;
+      dummy.low = false;
+      dummy.dead = false;
+      for (const o of others) o.dead = true;
+      return { ...dummy.pos };
+    },
+    show(visible) {
+      dummy.dead = !visible;
+    },
+  };
 }
