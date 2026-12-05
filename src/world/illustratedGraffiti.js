@@ -1,7 +1,7 @@
-// Pichacao ilustrada limpa (16 pecas WebP recortadas) e murais de destaque aprovados (Etapa D:
-// 03a rosto e 03b encapuzado). Sem borrao, rabisco forcado ou sujeira por cima: contorno limpo,
-// variacao de tamanho e rotacao leve, poucas pecas por parede e zero repeticao lado a lado.
-// So visual: nao altera colisao nem shared/maps.
+// Pichacao ilustrada limpa (24 pecas WebP recortadas) aplicada como destaques por cima da
+// pichacao densa e nitida das paredes, alem de grandes letreiros de grafite em pontos focais.
+// Sem borrao nem murais fotograficos descolados: contorno limpo, variacao de tamanho e rotacao
+// leve, e zero repeticao da mesma peca lado a lado. So visual: nao altera colisao nem shared/maps.
 import * as THREE from 'three';
 import { createSeededRng } from './graffiti.js';
 
@@ -23,8 +23,8 @@ export const ILLUSTRATED_PIECES = Object.freeze([
   { id: '14-boca-presas', url: '/art/pecas/14-boca-presas.webp', kind: 'symbol', scaleBias: 0.98 },
   { id: '15-setas-raios', url: '/art/pecas/15-setas-raios.webp', kind: 'symbol', scaleBias: 1.02 },
   { id: '16-mascara-estrela', url: '/art/pecas/16-mascara-estrela.webp', kind: 'symbol', scaleBias: 1.04 },
-  { id: '17-velocidade-wildstyle', url: '/art/pecas/17-velocidade-wildstyle.webp', kind: 'word', scaleBias: 1.20 },
-  { id: '18-caos-throwup', url: '/art/pecas/18-caos-throwup.webp', kind: 'word', scaleBias: 1.12 },
+  { id: '17-velocidade-wildstyle', url: '/art/pecas/17-velocidade-wildstyle.webp', kind: 'word', scaleBias: 1.22 },
+  { id: '18-caos-throwup', url: '/art/pecas/18-caos-throwup.webp', kind: 'word', scaleBias: 1.14 },
   { id: '19-pulso-tag', url: '/art/pecas/19-pulso-tag.webp', kind: 'word', scaleBias: 1.10 },
   { id: '20-fuga-subway', url: '/art/pecas/20-fuga-subway.webp', kind: 'word', scaleBias: 1.10 },
   { id: '21-pantera-neon', url: '/art/pecas/21-pantera-neon.webp', kind: 'char', scaleBias: 1.08 },
@@ -33,36 +33,29 @@ export const ILLUSTRATED_PIECES = Object.freeze([
   { id: '24-sorriso-toxico', url: '/art/pecas/24-sorriso-toxico.webp', kind: 'char', scaleBias: 1.00 },
 ]);
 
-/** Os 2 murais grandes aprovados (Etapa D, 1024x1024 WebP). */
-export const HERO_MURALS = Object.freeze({
-  rosto: Object.freeze({ id: 'mural-rosto', url: '/art/murais/mural-rosto.webp' }),
-  corredor: Object.freeze({ id: 'mural-corredor', url: '/art/murais/mural-corredor.webp' }),
-});
+const PIECE_BY_ID = new Map(ILLUSTRATED_PIECES.map((p) => [p.id, p]));
 
-/** Memoria de GPU estimada (RGBA + mipmaps) para as 16 pecas (512x512) + 2 murais (1024x1024). */
+/** Memoria de GPU estimada (RGBA + mipmaps) para as 24 pecas ilustradas (512x512). */
 export const ILLUSTRATED_ART_BYTES = Math.round(
-  (ILLUSTRATED_PIECES.length * 512 * 512 + 2 * 1024 * 1024) * 4 * 1.34,
+  ILLUSTRATED_PIECES.length * 512 * 512 * 4 * 1.34,
 );
 
-/** Pontos curados dos murais aprovados em cada mapa (sempre abaixo das janelas e sem disputar com jogadores). */
-export function getCuratedMurals(mapId) {
+/** Grandes grafites de letras em pontos focais no lugar dos antigos murais (100% integrados ao estilo de rua). */
+export function getFocalLettering(mapId) {
   if (mapId === 'treino') {
     return [
-      // Corredor leste (Estacao 4 - corrida na parede): mural 03a na esquerda e 03b na direita
-      { mural: HERO_MURALS.rosto, x: 55.04, y: 7.4, z: 26, rotY: Math.PI / 2, size: 9.4 },
-      { mural: HERO_MURALS.corredor, x: 99.96, y: 7.4, z: 6, rotY: -Math.PI / 2, size: 9.4 },
-      // Corredor oeste (Estacao 9 - escada com corrimao): mural 03a na esquerda e 03b na direita
-      { mural: HERO_MURALS.rosto, x: -99.96, y: 7.4, z: -42, rotY: Math.PI / 2, size: 9.4 },
-      { mural: HERO_MURALS.corredor, x: -55.04, y: 7.4, z: -38, rotY: -Math.PI / 2, size: 9.4 },
-      // Corredores norte e sul
-      { mural: HERO_MURALS.corredor, x: -24, y: 7.4, z: 99.96, rotY: Math.PI, size: 9.4 },
-      { mural: HERO_MURALS.rosto, x: 18, y: 7.4, z: -99.96, rotY: 0, size: 9.4 },
+      { piece: PIECE_BY_ID.get('01-luz-negra-wildstyle'), x: 55.04, y: 7.4, z: 26, rotY: Math.PI / 2, size: 8.6, rotZ: -0.03 },
+      { piece: PIECE_BY_ID.get('17-velocidade-wildstyle'), x: 99.96, y: 7.6, z: 6, rotY: -Math.PI / 2, size: 8.8, rotZ: 0.03 },
+      { piece: PIECE_BY_ID.get('18-caos-throwup'), x: -99.96, y: 7.4, z: -42, rotY: Math.PI / 2, size: 8.2, rotZ: -0.03 },
+      { piece: PIECE_BY_ID.get('03-corre-wildstyle'), x: -55.04, y: 7.5, z: -38, rotY: -Math.PI / 2, size: 8.4, rotZ: 0.03 },
+      { piece: PIECE_BY_ID.get('07-frase-sem-freio'), x: -24, y: 7.4, z: 99.96, rotY: Math.PI, size: 8.2, rotZ: -0.02 },
+      { piece: PIECE_BY_ID.get('02-subsolo-throwup'), x: 18, y: 7.4, z: -99.96, rotY: 0, size: 8.4, rotZ: 0.02 },
     ];
   }
-  // Sandbox: mural 03b (encapuzado PARKOUR/RUN) centralizado na parede norte e 03a (rosto) na parede leste (zero duplicata no mesmo quadro)
+  // Sandbox: grande wildstyle "LUZ NEGRA" na parede norte e "VELOCIDADE" na parede leste
   return [
-    { mural: HERO_MURALS.corredor, x: 0, y: 6.8, z: -28.96, rotY: 0, size: 9.0 },
-    { mural: HERO_MURALS.rosto, x: 28.96, y: 7.4, z: -13, rotY: -Math.PI / 2, size: 9.2 },
+    { piece: PIECE_BY_ID.get('01-luz-negra-wildstyle'), x: 0, y: 7.2, z: -28.96, rotY: 0, size: 8.8, rotZ: -0.02 },
+    { piece: PIECE_BY_ID.get('17-velocidade-wildstyle'), x: 28.96, y: 7.4, z: -13, rotY: -Math.PI / 2, size: 8.6, rotZ: 0.03 },
   ];
 }
 
@@ -77,7 +70,7 @@ function getNeonSignSpots(mapId) {
     ];
   }
   return [
-    { x: 0, y: 12.6, z: -29 },
+    { x: 0, y: 12.7, z: -29 },
     { x: 29, y: 9.8, z: -4 },
     { x: -29, y: 9.8, z: 6 },
   ];
@@ -96,7 +89,6 @@ function hashStr(str) {
 function panelToWorld(panel, u, v, normalOffset = 0.032) {
   const cos = Math.cos(panel.rotY);
   const sin = Math.sin(panel.rotY);
-  // Em PlaneGeometry girado em Y por rotY: eixo local +X = (cos, 0, -sin), normal +Z = (sin, 0, cos)
   return {
     x: panel.x + u * cos + normalOffset * sin,
     y: panel.y + v,
@@ -104,13 +96,13 @@ function panelToWorld(panel, u, v, normalOffset = 0.032) {
   };
 }
 
-function overlapsAnyMuralOrSign(pos, halfSize, murals, signs) {
-  for (const m of murals) {
+function overlapsAnyFocalOrSign(pos, halfSize, focals, signs) {
+  for (const m of focals) {
     const dx = Math.abs(pos.x - m.x);
     const dz = Math.abs(pos.z - m.z);
     const dy = Math.abs(pos.y - m.y);
     const horiz = Math.max(dx, dz);
-    if (horiz < m.size * 0.5 + halfSize + 1.4 && dy < m.size * 0.5 + halfSize + 1.2 && Math.min(dx, dz) < 2.2) {
+    if (horiz < m.size * 0.45 + halfSize + 1.0 && dy < m.size * 0.36 + halfSize + 0.9 && Math.min(dx, dz) < 2.2) {
       return true;
     }
   }
@@ -126,19 +118,18 @@ function overlapsAnyMuralOrSign(pos, halfSize, murals, signs) {
 }
 
 /**
- * Planeja o posicionamento deterministico das 16 pecas ilustradas nas paredes do mapa.
- * Poucas pecas por parede, tamanho e rotacao leve variados, zero repeticao lado a lado e
- * zero sobreposicao com os murais aprovados. Funcao pura (testavel em Node).
+ * Planeja o posicionamento deterministico das 24 pecas ilustradas nas paredes do mapa.
+ * Tamanho e rotacao leve variados, zero repeticao lado a lado e zero sobreposicao com letreiros focais.
+ * Funcao pura (testavel em Node).
  */
 export function planIllustratedPlacements(panels, mapId = 'sandbox') {
-  const murals = getCuratedMurals(mapId);
+  const focals = getFocalLettering(mapId);
   const signs = getNeonSignSpots(mapId);
   const placements = [];
   const prevIdsByWall = new Map();
   const usageCount = new Map(ILLUSTRATED_PIECES.map((p) => [p.id, 0]));
 
   for (const panel of panels) {
-    // Pula faces muito estreitas ou muito baixas para nunca cortar uma peca na borda
     if (panel.widthM < 2.2 || panel.heightM < 1.3) continue;
 
     const rng = createSeededRng(hashStr(`${mapId}|${panel.key}`));
@@ -147,13 +138,10 @@ export function planIllustratedPlacements(panels, mapId = 'sandbox') {
 
     let slotCount = 0;
     if (isLargePerimeter) {
-      // Paredes externas grandes: 3 a 4 destaques ilustrados por cima da pichacao densa de fundo
       slotCount = panel.widthM >= 16 ? 4 : 3;
     } else if (isMediumWall) {
-      // Paredes de corrida ou blocos largos: 2 a 3 pecas limpas
       slotCount = panel.widthM >= 11 ? 3 : 2;
     } else {
-      // Blocos menores de cobertura: ~75% ganham 1 peca limpa
       slotCount = rng() < 0.75 ? 1 : 0;
     }
 
@@ -167,7 +155,6 @@ export function planIllustratedPlacements(panels, mapId = 'sandbox') {
     const usableW = panel.widthM - 1.2;
     const slotW = usableW / slotCount;
 
-    // Faixa vertical segura: acima do rodape/chao e bem abaixo das janelas altas (y <= 12 m)
     const panelBottom = panel.y - panel.heightM * 0.5;
     const panelTop = panel.y + panel.heightM * 0.5;
     const minY = Math.max(panelBottom + 0.55, isLargePerimeter ? 2.4 : 0.7);
@@ -176,14 +163,12 @@ export function planIllustratedPlacements(panels, mapId = 'sandbox') {
     if (usableH < 0.85) continue;
 
     for (let s = 0; s < slotCount; s++) {
-      // Escolhe entre as pecas menos usadas que nao apareceram na secao vizinha nem neste painel
       const candidates = ILLUSTRATED_PIECES.filter((p) => !excluded.has(p.id));
       if (!candidates.length) break;
       candidates.sort((a, b) => (usageCount.get(a.id) ?? 0) - (usageCount.get(b.id) ?? 0));
       const poolSize = Math.min(candidates.length, 6);
       const piece = candidates[Math.floor(rng() * poolSize)];
 
-      // Tamanho proporcional a parede com variacao natural, sempre cabendo com folga na face
       const targetSize = isLargePerimeter
         ? (3.6 + rng() * 1.9) * piece.scaleBias
         : isMediumWall
@@ -204,9 +189,9 @@ export function planIllustratedPlacements(panels, mapId = 'sandbox') {
       const v = worldY - panel.y;
 
       const worldPos = panelToWorld(panel, u, v, 0.032 + (s % 2) * 0.004);
-      if (overlapsAnyMuralOrSign(worldPos, size * 0.5, murals, signs)) continue;
+      if (overlapsAnyFocalOrSign(worldPos, size * 0.5, focals, signs)) continue;
 
-      const rotZ = (rng() - 0.5) * 0.16; // rotacao leve (~ -4.6 a +4.6 graus)
+      const rotZ = (rng() - 0.5) * 0.16;
 
       excluded.add(piece.id);
       chosenOnPanel.push(piece.id);
@@ -232,44 +217,10 @@ export function planIllustratedPlacements(panels, mapId = 'sandbox') {
   return placements;
 }
 
-// Cache compartilhado de materiais (24 pecas + 2 murais): zero vazamento e contagem fixa de texturas na GPU
+// Cache compartilhado dos 24 materiais de pecas: zero vazamento e contagem fixa na GPU
 const pieceMatCache = new Map();
-const muralMatCache = new Map();
 let sharedTextureLoader = null;
-let sharedMuralAlphaMap = null;
 
-/** Mascara alfa suave nas bordas dos murais para fundir a arte direto na parede sem cara de adesivo quadrado. */
-function getMuralEdgeAlphaMap() {
-  if (sharedMuralAlphaMap || typeof document === 'undefined') return sharedMuralAlphaMap;
-  const size = 128;
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, size, size);
-
-  // Degrade macio so nos 9% finais de cada lado
-  const border = Math.round(size * 0.09);
-  const fadeSide = (x0, y0, x1, y1, rx, ry, rw, rh) => {
-    const g = ctx.createLinearGradient(x0, y0, x1, y1);
-    g.addColorStop(0, 'rgba(0,0,0,1)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(rx, ry, rw, rh);
-  };
-  fadeSide(0, 0, 0, border, 0, 0, size, border);
-  fadeSide(0, size, 0, size - border, 0, size - border, size, border);
-  fadeSide(0, 0, border, 0, 0, 0, border, size);
-  fadeSide(size, 0, size - border, 0, size - border, 0, border, size);
-
-  sharedMuralAlphaMap = new THREE.CanvasTexture(c);
-  sharedMuralAlphaMap.wrapS = THREE.ClampToEdgeWrapping;
-  sharedMuralAlphaMap.wrapT = THREE.ClampToEdgeWrapping;
-  return sharedMuralAlphaMap;
-}
-
-/** Carrega textura WebP em resolucao nativa (evita texStorage2D imutavel de placeholder menor). */
 function loadStableTexture(url) {
   if (!sharedTextureLoader) sharedTextureLoader = new THREE.TextureLoader();
   const tex = sharedTextureLoader.load(url);
@@ -291,7 +242,7 @@ function getPieceMaterial(pieceId, url) {
     map: tex,
     emissive: new THREE.Color(0xffffff),
     emissiveMap: tex,
-    emissiveIntensity: 0.44, // abaixo de BLOOM_LIMIAR (0.80): vivo no escuro, mas jogadores seguem em #1
+    emissiveIntensity: 0.42, // abaixo de BLOOM_LIMIAR (0.80): vivo no escuro, mas jogadores seguem em #1
     transparent: true,
     alphaTest: 0.08,
     depthWrite: false,
@@ -305,35 +256,9 @@ function getPieceMaterial(pieceId, url) {
   return mat;
 }
 
-function getMuralMaterial(mural) {
-  if (muralMatCache.has(mural.id)) return muralMatCache.get(mural.id);
-  if (typeof document === 'undefined') {
-    const m = new THREE.MeshStandardMaterial({ color: 0xffffff });
-    muralMatCache.set(mural.id, m);
-    return m;
-  }
-  const tex = loadStableTexture(mural.url);
-  const mat = new THREE.MeshStandardMaterial({
-    map: tex,
-    emissive: new THREE.Color(0xffffff),
-    emissiveMap: tex,
-    emissiveIntensity: 0.34, // destaque limpo e elegante sem roubar foco dos jogadores
-    alphaMap: getMuralEdgeAlphaMap(),
-    transparent: true,
-    depthWrite: false,
-    roughness: 0.76,
-    metalness: 0.04,
-    polygonOffset: true,
-    polygonOffsetFactor: -3,
-    polygonOffsetUnits: -3,
-  });
-  muralMatCache.set(mural.id, mat);
-  return mat;
-}
-
 /**
- * Monta a camada 3D das 16 pecas ilustradas limpas + os 2 murais aprovados (Etapa D).
- * Usa uma unica PlaneGeometry(1, 1) compartilhada e 18 materiais em cache (60 FPS).
+ * Monta a camada 3D das 24 pecas ilustradas limpas + grandes letreiros de grafite em pontos focais.
+ * Usa uma unica PlaneGeometry(1, 1) compartilhada e 24 materiais em cache (60 FPS).
  */
 export function createIllustratedGraffitiLayer(mapId, panels) {
   const group = new THREE.Group();
@@ -342,7 +267,7 @@ export function createIllustratedGraffitiLayer(mapId, panels) {
   const unitPlane = new THREE.PlaneGeometry(1, 1);
   const warmedMats = new Set();
 
-  // 1. As 16 pecas ilustradas limpas nas paredes do mapa
+  // 1. As 24 pecas ilustradas limpas nas paredes do mapa
   const placements = planIllustratedPlacements(panels, mapId);
   for (const pl of placements) {
     const mat = getPieceMaterial(pl.pieceId, pl.url);
@@ -352,7 +277,6 @@ export function createIllustratedGraffitiLayer(mapId, panels) {
     mesh.rotation.y = pl.rotY;
     mesh.rotation.z = pl.rotZ;
     mesh.scale.set(pl.size, pl.size, 1);
-    // Garante upload do slot de textura na GPU ja no 1o quadro (mesmo para paredes atras da camera)
     if (!warmedMats.has(mat)) {
       mesh.frustumCulled = false;
       warmedMats.add(mat);
@@ -360,14 +284,17 @@ export function createIllustratedGraffitiLayer(mapId, panels) {
     group.add(mesh);
   }
 
-  // 2. Os 2 murais grandes aprovados (Etapa D: 03a rosto e 03b encapuzado)
-  const murals = getCuratedMurals(mapId);
-  for (const m of murals) {
-    const mat = getMuralMaterial(m.mural);
+  // 2. Grandes grafites de letras em pontos focais (substituindo os murais fotograficos)
+  const focals = getFocalLettering(mapId);
+  for (const f of focals) {
+    if (!f.piece) continue;
+    const mat = getPieceMaterial(f.piece.id, f.piece.url);
     const mesh = new THREE.Mesh(unitPlane, mat);
-    mesh.position.set(m.x, m.y, m.z);
-    mesh.rotation.y = m.rotY;
-    mesh.scale.set(m.size, m.size, 1);
+    mesh.position.set(f.x, f.y, f.z);
+    mesh.rotation.order = 'YXZ';
+    mesh.rotation.y = f.rotY;
+    mesh.rotation.z = f.rotZ ?? 0;
+    mesh.scale.set(f.size, f.size, 1);
     if (!warmedMats.has(mat)) {
       mesh.frustumCulled = false;
       warmedMats.add(mat);
@@ -376,6 +303,6 @@ export function createIllustratedGraffitiLayer(mapId, panels) {
   }
 
   group.userData.illustratedCount = placements.length;
-  group.userData.muralCount = murals.length;
+  group.userData.focalCount = focals.length;
   return group;
 }

@@ -490,16 +490,41 @@ export function generateUniqueWallTextures({
   return { colorCanvas, emissiveCanvas: null, plan };
 }
 
+/** Ruido 2D periodico (sem emenda nas bordas) para variacao organica de concreto e umidade no piso. */
+function makePeriodicNoise(gridN, rng) {
+  const vals = new Float32Array(gridN * gridN);
+  for (let i = 0; i < vals.length; i++) vals[i] = rng();
+  const smooth = (t) => t * t * (3 - 2 * t);
+  return (u, v) => {
+    const x = ((u % 1) + 1) % 1 * gridN;
+    const y = ((v % 1) + 1) % 1 * gridN;
+    const x0 = Math.floor(x) % gridN;
+    const y0 = Math.floor(y) % gridN;
+    const x1 = (x0 + 1) % gridN;
+    const y1 = (y0 + 1) % gridN;
+    const fx = smooth(x - Math.floor(x));
+    const fy = smooth(y - Math.floor(y));
+    const v00 = vals[y0 * gridN + x0];
+    const v10 = vals[y0 * gridN + x1];
+    const v01 = vals[y1 * gridN + x0];
+    const v11 = vals[y1 * gridN + x1];
+    const top = v00 + (v10 - v00) * fx;
+    const bot = v01 + (v11 - v01) * fx;
+    return top + (bot - top) * fy;
+  };
+}
+
 /**
- * Textura de chão/topo de concreto de galpão com manchas, rachaduras sutis e poças molhadas
- * (roughnessCanvas com poças de roughness baixa para refletir os LEDs sem custo extra por quadro).
+ * Textura realista de piso de concreto industrial (1024x1024) com placas distintas, juntas
+ * chanfradas, desgaste, agregado fino, rachaduras de canto e umidade organica sem manchas redondas.
  */
 export function generateFloorConcreteTextures(seed = 303, opts = {}) {
-  const size = opts.size ?? 512;
+  const size = opts.size ?? 1024;
+  const mapSize = opts.auxSize ?? 512;
   const makeCanvas = opts.makeCanvas ?? defaultMakeCanvas;
   const colorCanvas = makeCanvas(size, size);
-  const bumpCanvas = makeCanvas(size, size);
-  const roughnessCanvas = makeCanvas(size, size);
+  const bumpCanvas = makeCanvas(mapSize, mapSize);
+  const roughnessCanvas = makeCanvas(mapSize, mapSize);
   if (!colorCanvas || !bumpCanvas || !roughnessCanvas) return null;
 
   const ctx = colorCanvas.getContext('2d');
@@ -507,85 +532,152 @@ export function generateFloorConcreteTextures(seed = 303, opts = {}) {
   const rCtx = roughnessCanvas.getContext('2d');
   const rng = createSeededRng(seed);
 
-  ctx.fillStyle = '#767880';
-  ctx.fillRect(0, 0, size, size);
-  bCtx.fillStyle = '#808080';
-  bCtx.fillRect(0, 0, size, size);
-  // Concreto seco fosco (roughness ~0.88)
-  rCtx.fillStyle = '#e0e0e0';
-  rCtx.fillRect(0, 0, size, size);
+  // 1. Placas de concreto 4x4 com leve variacao de tom e marcas de desempenadeira (sem liso artificial)
+  const slabs = 4;
+  const step = size / slabs;
+  for (let row = 0; row < slabs; row++) {
+    for (let col = 0; col < slabs; col++) {
+      const tone = Math.round(112 + (rng() - 0.5) * 18);
+      const warm = Math.round((rng() - 0.5) * 6);
+      ctx.fillStyle = `rgb(${tone + warm},${tone + 1},${tone + 5 - warm})`;
+      ctx.fillRect(col * step, row * step, step, step);
 
-  const step = size / 4;
-  ctx.strokeStyle = 'rgba(40,42,48,0.32)';
-  ctx.lineWidth = 2.2;
-  bCtx.strokeStyle = '#3c3c3c';
-  bCtx.lineWidth = 2.2;
-  for (let k = 0; k <= size; k += step) {
-    ctx.beginPath(); ctx.moveTo(k, 0); ctx.lineTo(k, size); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, k); ctx.lineTo(size, k); ctx.stroke();
-    bCtx.beginPath(); bCtx.moveTo(k, 0); bCtx.lineTo(k, size); bCtx.stroke();
-    bCtx.beginPath(); bCtx.moveTo(0, k); bCtx.lineTo(size, k); bCtx.stroke();
-  }
-  // Variação larga de desgaste e manchas de concreto (neutro para responder a cada zona de luz)
-  for (let i = 0; i < 42; i++) {
-    const mx = rng() * size;
-    const my = rng() * size;
-    const mr = 28 + rng() * 88;
-    airbrush(ctx, mx, my, mr, rng() > 0.5 ? '#96989e' : '#4b4d56', 0.17);
-  }
-  // Poças molhadas orgânicas (vários lóbulos irregulares espalhados, sem parecer ovais repetidas!)
-  for (let i = 0; i < 4; i++) {
-    const px = 90 + rng() * (size - 180);
-    const py = 90 + rng() * (size - 180);
-    const lobes = 5 + Math.floor(rng() * 4);
-    for (let l = 0; l < lobes; l++) {
-      const lx = px + (rng() - 0.5) * size * 0.16;
-      const ly = py + (rng() - 0.5) * size * 0.14;
-      const rad = (24 + rng() * 54) * (size / 512);
-
-      const cg = ctx.createRadialGradient(lx, ly, 4, lx, ly, rad);
-      cg.addColorStop(0, 'rgba(38,34,54,0.22)');
-      cg.addColorStop(0.65, 'rgba(44,40,60,0.12)');
-      cg.addColorStop(1, 'rgba(44,40,60,0)');
-      ctx.fillStyle = cg;
-      ctx.beginPath();
-      ctx.arc(lx, ly, rad, 0, Math.PI * 2);
-      ctx.fill();
-
-      const rg = rCtx.createRadialGradient(lx, ly, 4, lx, ly, rad);
-      rg.addColorStop(0, 'rgba(28,28,28,0.88)'); // poça úmida reflexiva (roughness ~0.14)
-      rg.addColorStop(0.6, 'rgba(72,72,72,0.55)');
-      rg.addColorStop(1, 'rgba(224,224,224,0)');
-      rCtx.fillStyle = rg;
-      rCtx.beginPath();
-      rCtx.arc(lx, ly, rad, 0, Math.PI * 2);
-      rCtx.fill();
+      // Riscas suaves de desempenadeira / desgaste direcional por placa
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.032)' : 'rgba(28,30,36,0.042)';
+      const horiz = rng() > 0.5;
+      for (let s = 0; s < 14; s++) {
+        if (horiz) {
+          ctx.fillRect(col * step + rng() * step * 0.25, row * step + rng() * step, step * (0.45 + rng() * 0.45), 2 + rng() * 5);
+        } else {
+          ctx.fillRect(col * step + rng() * step, row * step + rng() * step * 0.25, 2 + rng() * 5, step * (0.45 + rng() * 0.45));
+        }
+      }
     }
   }
-  // Rachaduras finas no piso
-  ctx.strokeStyle = 'rgba(34,29,48,0.42)';
-  ctx.lineWidth = 1.4;
-  for (let i = 0; i < 4; i++) {
-    let cx = rng() * size;
-    let cy = rng() * size;
+
+  // 2. Variacao continua de concreto envelhecido + mapa organico de umidade (zero manchas redondas!)
+  const nLow = makePeriodicNoise(6, rng);
+  const nMid = makePeriodicNoise(14, rng);
+  const nHigh = makePeriodicNoise(32, rng);
+  const nDamp = makePeriodicNoise(8, rng);
+  const nDamp2 = makePeriodicNoise(18, rng);
+
+  const bImg = bCtx.createImageData(mapSize, mapSize);
+  const rImg = rCtx.createImageData(mapSize, mapSize);
+  const bData = bImg.data;
+  const rData = rImg.data;
+
+  // Camada de desgaste tonal aplicada por blocos de 4px no colorCanvas (rapido e sem emenda)
+  const cImg = ctx.getImageData(0, 0, size, size);
+  const cData = cImg.data;
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const fbm = nLow(u, v) * 0.52 + nMid(u, v) * 0.30 + nHigh(u, v) * 0.18;
+      const dampVal = nDamp(u + 0.17, v + 0.31) * 0.65 + nDamp2(u, v) * 0.35;
+      // Escurece bem de leve onde o concreto esta umido, sem formar buraco redondo
+      const dampDark = dampVal > 0.63 ? (dampVal - 0.63) * 42 : 0;
+      const delta = (fbm - 0.5) * 34 - dampDark;
+      const idx = (y * size + x) * 4;
+      cData[idx] = Math.max(42, Math.min(185, Math.round(cData[idx] + delta)));
+      cData[idx + 1] = Math.max(43, Math.min(186, Math.round(cData[idx + 1] + delta)));
+      cData[idx + 2] = Math.max(47, Math.min(194, Math.round(cData[idx + 2] + delta + 1)));
+    }
+  }
+  ctx.putImageData(cImg, 0, 0);
+
+  for (let y = 0; y < mapSize; y++) {
+    const v = y / mapSize;
+    for (let x = 0; x < mapSize; x++) {
+      const u = x / mapSize;
+      const grain = nMid(u, v) * 0.45 + nHigh(u, v) * 0.55;
+      const bv = Math.max(36, Math.min(220, Math.round(128 + (grain - 0.5) * 78)));
+      const dampVal = nDamp(u + 0.17, v + 0.31) * 0.65 + nDamp2(u, v) * 0.35;
+      // Concreto seco ~0.86 (220), trafego polido ~0.62 (158), faixas umidas sutis ~0.28 (72)
+      let rv = 216 - (grain - 0.5) * 38;
+      if (dampVal > 0.62) {
+        const wetT = Math.min(1, (dampVal - 0.62) / 0.24);
+        rv = rv * (1 - wetT) + 70 * wetT;
+      }
+      const rByte = Math.max(58, Math.min(242, Math.round(rv)));
+      const idx = (y * mapSize + x) * 4;
+      bData[idx] = bv; bData[idx + 1] = bv; bData[idx + 2] = bv; bData[idx + 3] = 255;
+      rData[idx] = rByte; rData[idx + 1] = rByte; rData[idx + 2] = rByte; rData[idx + 3] = 255;
+    }
+  }
+  bCtx.putImageData(bImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+
+  // 3. Juntas de dilatacao entre placas (chanfro claro + sulco escuro + lascados de concreto)
+  const auxStep = mapSize / slabs;
+  for (let k = 0; k < slabs; k++) {
+    const pos = k * step;
+    const auxPos = k * auxStep;
+    // Sulco principal
+    ctx.fillStyle = 'rgba(26,28,34,0.68)';
+    ctx.fillRect(pos, 0, 3.2, size);
+    ctx.fillRect(0, pos, size, 3.2);
+    // Borda chanfrada clara ao lado da junta
+    ctx.fillStyle = 'rgba(210,214,224,0.16)';
+    ctx.fillRect(pos + 3.5, 0, 2.2, size);
+    ctx.fillRect(0, pos + 3.5, size, 2.2);
+
+    bCtx.fillStyle = '#242424';
+    bCtx.fillRect(auxPos, 0, 2.4, mapSize);
+    bCtx.fillRect(0, auxPos, mapSize, 2.4);
+    rCtx.fillStyle = '#f0f0f0';
+    rCtx.fillRect(auxPos, 0, 3, mapSize);
+    rCtx.fillRect(0, auxPos, mapSize, 3);
+
+    // Pequenos lascados irregulares ao longo das juntas
+    for (let c = 0; c < 18; c++) {
+      const along = rng() * size;
+      const w = 3 + rng() * 9;
+      const h = 2 + rng() * 6;
+      ctx.fillStyle = 'rgba(38,40,48,0.48)';
+      ctx.fillRect(pos - w * 0.3, along, w, h);
+      ctx.fillRect(along, pos - h * 0.3, h, w);
+    }
+  }
+
+  // 4. Rachaduras finas e ramificadas saindo das juntas de placa (em cor + relevo)
+  ctx.lineCap = 'round';
+  bCtx.lineCap = 'round';
+  const scaleAux = mapSize / size;
+  for (let i = 0; i < 9; i++) {
+    const startOnVert = i % 2 === 0;
+    let cx = startOnVert ? Math.floor(rng() * slabs) * step : rng() * size;
+    let cy = startOnVert ? rng() * size : Math.floor(rng() * slabs) * step;
     let ang = rng() * Math.PI * 2;
+    const segs = 7 + Math.floor(rng() * 8);
+    ctx.strokeStyle = 'rgba(24,26,32,0.58)';
+    ctx.lineWidth = 1.2 + rng() * 1.1;
+    bCtx.strokeStyle = '#323232';
+    bCtx.lineWidth = 1.4;
     ctx.beginPath();
+    bCtx.beginPath();
     ctx.moveTo(cx, cy);
-    for (let s = 0; s < 6; s++) {
-      ang += (rng() - 0.5) * 0.9;
-      cx += Math.cos(ang) * (16 + rng() * 24);
-      cy += Math.sin(ang) * (16 + rng() * 24);
+    bCtx.moveTo(cx * scaleAux, cy * scaleAux);
+    for (let s = 0; s < segs; s++) {
+      ang += (rng() - 0.5) * 0.85;
+      const dist = 16 + rng() * 34;
+      cx += Math.cos(ang) * dist;
+      cy += Math.sin(ang) * dist;
       ctx.lineTo(cx, cy);
+      bCtx.lineTo(cx * scaleAux, cy * scaleAux);
     }
     ctx.stroke();
+    bCtx.stroke();
   }
-  const cols = [ESTETICA_PALETTE.pink, ESTETICA_PALETTE.lime, ESTETICA_PALETTE.cyan, ESTETICA_PALETTE.orange];
-  for (let i = 0; i < 12; i++) {
-    sprayCloud(ctx, rng() * size, rng() * size, 16 + rng() * 32, cols[i % cols.length], 22, rng, 0.16);
-  }
-  for (let i = 0; i < 1600; i++) {
-    ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(26,22,38,0.055)';
-    ctx.fillRect(rng() * size, rng() * size, 2, 2);
+
+  // 5. Grao mineral fino de concreto (agregado claro e escuro, poros e poeira)
+  for (let i = 0; i < 6500; i++) {
+    const px = rng() * size;
+    const py = rng() * size;
+    const sz = 1 + rng() * 2.2;
+    ctx.fillStyle = rng() > 0.48 ? 'rgba(225,228,236,0.08)' : 'rgba(22,24,30,0.11)';
+    ctx.fillRect(px, py, sz, sz);
   }
 
   return { colorCanvas, bumpCanvas, roughnessCanvas };

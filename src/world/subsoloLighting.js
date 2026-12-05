@@ -280,9 +280,9 @@ function applyNightNeonMaterials(scene, isTreino) {
       mat.emissiveIntensity = isTreino ? 0.24 : 0.18;
       mat.envMapIntensity = 1.55;
     } else if (role === 'floor') {
-      mat.color?.setHex(isTreino ? 0xb2b6be : 0xa4a8b2);
-      mat.metalness = isTreino ? 0.25 : 0.28;
-      mat.envMapIntensity = isTreino ? 1.95 : 2.15;
+      mat.color?.setHex(isTreino ? 0xb4b8c0 : 0xa8acb4);
+      mat.metalness = isTreino ? 0.16 : 0.18;
+      mat.envMapIntensity = isTreino ? 1.35 : 1.45;
     } else if (role === 'windowGlass') {
       mat.color?.setHex(0x88bcff);
     } else if (role === 'ledTube' && mat.userData.ledColor === 'purple') {

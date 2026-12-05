@@ -7,6 +7,7 @@ import { BOX_TYPES as T, railSegment } from '../../shared/maps/format.js';
 import { createSubsoloMaterials, planWallResolutions } from './subsoloMaterials.js';
 import { createSubsoloProps } from './subsoloProps.js';
 import { createIllustratedGraffitiLayer } from './illustratedGraffiti.js';
+import { createFloorDetails } from './subsoloFloorDetails.js';
 
 /** Contorno dos blocos de Tinta UV apagados com ?ver-uv=1 (F4-07). */
 const UV_OUTLINE = { color: 0x5b1cff, opacity: 0.45 };
@@ -20,8 +21,8 @@ const STRIPE_HEIGHT = 0.15;
 /** Largura máxima (m) de um único painel contínuo de parede antes de virar seções únicas vizinhas. */
 const MAX_SECTION_W = 20;
 
-/** Repetição de laje de concreto apenas no chão/topos limpos (escala larga para poças não repetirem). */
-const FLOOR_TILE_M = 8.5;
+/** Escala real da malha de 4x4 placas de concreto do piso (3.5 m por placa -> 14 m por ciclo). */
+const FLOOR_TILE_M = 14.0;
 
 /** Deslocamento visual minúsculo (m) para o painel da face ficar limpo sobre a caixa base sem z-fighting. */
 const PANEL_EPS = 0.014;
@@ -426,8 +427,9 @@ export function createMapMeshes(map, { showUv = false, quality = null } = {}) {
     group.add(riserMesh);
   }
 
-  // 4. Modelagem 3D arquitetônica leve e teto real com vigas, canos e LEDs (ETAPA B, só visual)
+  // 5. Modelagem 3D arquitetonica leve, teto com vigas/canos/LEDs e detalhes nao repetitivos do piso
   group.add(createSubsoloProps(map, mats));
+  group.add(createFloorDetails(map));
 
   return group;
 }

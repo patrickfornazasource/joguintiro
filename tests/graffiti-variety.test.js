@@ -11,8 +11,7 @@ import { collectWallPanels, createMapMeshes } from '../src/world/mapRenderer.js'
 import { applySubsoloLighting } from '../src/world/subsoloLighting.js';
 import {
   ILLUSTRATED_PIECES,
-  HERO_MURALS,
-  getCuratedMurals,
+  getFocalLettering,
   planIllustratedPlacements,
 } from '../src/world/illustratedGraffiti.js';
 import * as THREE from 'three';
@@ -127,17 +126,14 @@ test('iluminacao Etapa C: no maximo 6 PointLights reais (2 em baixa), nevoa leve
   setArtQuality(prevQ);
 });
 
-test('24 pecas ilustradas e 2 murais aprovados existem em public/art, sem repetir peca lado a lado', () => {
+test('24 pecas ilustradas existem em public/art (sem murais fotograficos), sem repetir peca lado a lado', () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   assert.equal(ILLUSTRATED_PIECES.length, 24);
   for (const p of ILLUSTRATED_PIECES) {
     const abs = path.join(root, 'public', p.url.replace(/^\//, ''));
     assert.ok(fs.existsSync(abs), `falta arquivo da peca: ${p.url}`);
   }
-  for (const m of Object.values(HERO_MURALS)) {
-    const abs = path.join(root, 'public', m.url.replace(/^\//, ''));
-    assert.ok(fs.existsSync(abs), `falta arquivo do mural: ${m.url}`);
-  }
+  assert.equal(fs.existsSync(path.join(root, 'public', 'art', 'murais')), false, 'murais fotograficos foram removidos');
 
   for (const map of [sandbox, treino]) {
     const panels = collectWallPanels(map.boxes);
@@ -164,7 +160,7 @@ test('24 pecas ilustradas e 2 murais aprovados existem em public/art, sem repeti
       prevByWall.set(panel.wallGroupKey, cur);
     }
 
-    const murals = getCuratedMurals(map.id);
-    assert.ok(murals.length >= 2, `${map.id}: precisa ter os murais aprovados`);
+    const focals = getFocalLettering(map.id);
+    assert.ok(focals.length >= 2, `${map.id}: precisa ter grandes grafites de letras em pontos focais`);
   }
 });

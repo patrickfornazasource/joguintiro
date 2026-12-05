@@ -12,8 +12,14 @@ import {
   generateStairPhraseAtlas,
 } from './graffiti.js';
 import { ILLUSTRATED_ART_BYTES } from './illustratedGraffiti.js';
+import { FLOOR_DETAILS_BYTES } from './subsoloFloorDetails.js';
 
-/** Perfis de qualidade para resolucao das texturas de parede + 24 pecas + 2 murais (sempre abaixo de 80 MB). */
+/** Memoria fixa das texturas de piso (1024 cor + 512 bump + 512 roughness + decalques de piso) e 24 pecas. */
+const SHARED_ART_BYTES = ILLUSTRATED_ART_BYTES
+  + FLOOR_DETAILS_BYTES
+  + Math.round((1024 * 1024 + 2 * 512 * 512) * 4 * 1.34);
+
+/** Perfis de qualidade para resolucao das texturas de parede + piso + 24 pecas (sempre abaixo de 80 MB). */
 export const QUALITY_PRESETS = Object.freeze({
   baixa: Object.freeze({ pxPerMeter: 34, maxSide: 512, minSide: 96, budgetBytes: 58 * 1024 * 1024 }),
   media: Object.freeze({ pxPerMeter: 54, maxSide: 1024, minSide: 160, budgetBytes: 68 * 1024 * 1024 }),
@@ -56,7 +62,7 @@ function roundDim(v, minSide, maxSide) {
 export function planWallResolutions(specs, quality = 'media') {
   const preset = QUALITY_PRESETS[quality] ?? QUALITY_PRESETS.media;
   const budgetBytes = Math.min(preset.budgetBytes, MAX_TEXTURE_BUDGET_BYTES - 4 * 1024 * 1024);
-  const wallBudgetBytes = Math.max(8 * 1024 * 1024, budgetBytes - ILLUSTRATED_ART_BYTES);
+  const wallBudgetBytes = Math.max(8 * 1024 * 1024, budgetBytes - SHARED_ART_BYTES);
 
   const densityWeight = (s) => {
     const area = s.widthM * s.heightM;
@@ -77,7 +83,7 @@ export function planWallResolutions(specs, quality = 'media') {
       wallBytes += bytes;
       return { key: s.key, widthPx, heightPx, bytes };
     });
-    return { items, wallBytes, totalBytes: wallBytes + ILLUSTRATED_ART_BYTES, pxPerMeter: pxPerM };
+    return { items, wallBytes, totalBytes: wallBytes + SHARED_ART_BYTES, pxPerMeter: pxPerM };
   };
 
   let plan = measure(preset.pxPerMeter);
@@ -131,17 +137,17 @@ export function createSubsoloMaterials(mapId = 'sandbox', { quality = null } = {
   const baseSeed = hashKey(String(mapId));
   const hasDom = typeof document !== 'undefined';
 
-  // Chão e topos de concreto de galpão com poças molhadas (roughnessMap reflete os LEDs via envMap)
-  const floorSet = hasDom ? generateFloorConcreteTextures(baseSeed + 307, { size: 512 }) : null;
+  // Piso de concreto industrial (1024x1024 placas/juntas/agregado + bump + roughness umida sutil)
+  const floorSet = hasDom ? generateFloorConcreteTextures(baseSeed + 307, { size: 1024, auxSize: 512 }) : null;
   const floorConcrete = floorSet
     ? new THREE.MeshStandardMaterial({
         map: makeTiledTexture(floorSet.colorCanvas, true),
         bumpMap: makeTiledTexture(floorSet.bumpCanvas, false),
-        bumpScale: 0.035,
+        bumpScale: 0.048,
         roughnessMap: makeTiledTexture(floorSet.roughnessCanvas, false),
         roughness: 1.0,
-        metalness: 0.22,
-        envMapIntensity: 1.45,
+        metalness: 0.16,
+        envMapIntensity: 1.4,
       })
     : new THREE.MeshStandardMaterial({ color: '#767880', roughness: 0.85 });
   floorConcrete.userData.artRole = 'floor';

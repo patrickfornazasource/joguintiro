@@ -128,7 +128,7 @@ Objetivo: correr, pular, deslizar e correr na parede precisa ser gostoso **antes
 Seguir [`ESTETICA.md`](ESTETICA.md).
 
 - [ ] **F5-01 Pós-processamento.** Bloom, aberração cromática leve, granulação. Opção de qualidade.
-- [x] **F5-02 Gerador de pichação procedural.** Texturas de tags, letras, escorridos e respingos em Canvas 2D com semente (evoluído para 16 peças ilustradas limpas em WebP + murais 03a/03b).
+- [x] **F5-02 Gerador de pichação procedural.** Texturas de tags, letras, escorridos e respingos em Canvas 2D com semente (combinado com 24 peças ilustradas limpas em WebP).
 - [x] **F5-03 Frases nos degraus.** Texto pintado em escadas (referência 3).
 - [x] **F5-04 Materiais de subsolo.** Tijolo, concreto, metal escuro, com pichação emissiva por cima.
 - [x] **F5-05 Tubos de LED e lâmpadas pontuais.**
