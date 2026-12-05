@@ -65,13 +65,13 @@ const NEON_BASE = 0x111111; // cor do neon apagado (Carga 0)
  */
 export function createViewmodel(cfg = VIEWMODEL) {
   const scene = new THREE.Scene();
-  // Iluminação suave para respeitar a pintura à mão (a textura pintada carrega a maior parte da luz).
-  scene.add(new THREE.HemisphereLight(0xf6f0ff, 0x2c2440, 1.15));
-  const keyLight = new THREE.DirectionalLight(0xfff4e2, 0.90);
-  keyLight.position.set(1.2, 2.2, 2.0);
+  // Iluminação PBR realista (luz ambiente + refletor quente + contorno roxo UV) para destacar metal e grafite.
+  scene.add(new THREE.HemisphereLight(0xf2efff, 0x262138, 0.95));
+  const keyLight = new THREE.DirectionalLight(0xfff4e4, 1.45);
+  keyLight.position.set(1.4, 2.4, 2.0);
   scene.add(keyLight);
-  const rimLight = new THREE.DirectionalLight(0x8e62ff, 0.55);
-  rimLight.position.set(-2.2, 0.9, 1.4);
+  const rimLight = new THREE.DirectionalLight(0x9a70ff, 0.95);
+  rimLight.position.set(-2.2, 1.0, 1.2);
   scene.add(rimLight);
   const camera = new THREE.PerspectiveCamera(cfg.FOV, 16 / 9, 0.01, 10);
 
@@ -113,24 +113,16 @@ export function createViewmodel(cfg = VIEWMODEL) {
       const matName = o.material?.name ?? '';
       if (matName.includes('Neon') || o.name.includes('Neon')) {
         o.material = neons[id];
-        neonMeshes.push(o);
-      } else {
-        // Material fosco que respeita o visual pintado à mão (sem brilho plástico; a pintura carrega a luz).
-        const map = o.material?.map ?? null;
-        if (map) {
-          map.colorSpace = THREE.SRGBColorSpace;
-          map.anisotropy = 4;
+      } else if (o.material) {
+        // Mantém o material PBR real do .glb (BaseColor + Roughness/Metallic) com filtragem nítida.
+        if (o.material.map) {
+          o.material.map.colorSpace = THREE.SRGBColorSpace;
+          o.material.map.anisotropy = 4;
         }
-        o.material = new THREE.MeshStandardMaterial({
-          color: 0xffffff,
-          map,
-          emissive: new THREE.Color(0xffffff),
-          emissiveMap: map,
-          emissiveIntensity: 0.28,
-          roughness: 0.95,
-          metalness: 0.02,
-        });
-        paintedMeshes.push(o);
+        if (o.material.roughnessMap) o.material.roughnessMap.anisotropy = 4;
+        if (o.material.metalnessMap) o.material.metalnessMap.anisotropy = 4;
+        o.material.envMapIntensity = 1.1;
+        o.material.needsUpdate = true;
       }
     });
     const root = new THREE.Group();
@@ -199,7 +191,7 @@ export function createViewmodel(cfg = VIEWMODEL) {
         const envMap = createWeaponEnvMap(renderer);
         if (envMap) {
           scene.environment = envMap;
-          scene.environmentIntensity = 0.25;
+          scene.environmentIntensity = 0.95;
         }
       }
       const prev = {};
