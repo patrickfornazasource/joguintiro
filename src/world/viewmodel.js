@@ -3,9 +3,20 @@
 // A arma tem cena e câmera próprias, desenhadas por cima do jogo (não entra nas paredes
 // e não estica quando o campo de visão abre com a velocidade).
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VIEWMODEL } from '../config/camera.js';
 import { createWeaponMaterials, buildPunkWeapon } from './weaponModels.js';
 import { createWeaponEnvMap } from './weaponMaterials.js';
+
+// Modelos .glb estilizados pintados à mão (gerados no Blender) e enquadramento amplo em primeira pessoa.
+const GLB_WEAPONS = Object.freeze({
+  rifle: Object.freeze({
+    url: '/models/rifle.glb',
+    pos: [-0.025, 0.045, 0.27],
+    rot: [0.02, 0.14, -0.02],
+    scale: 1.18,
+  }),
+});
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
@@ -54,12 +65,12 @@ const NEON_BASE = 0x111111; // cor do neon apagado (Carga 0)
  */
 export function createViewmodel(cfg = VIEWMODEL) {
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xf6f2ff, 0x3b3552, 1.55));
-  const keyLight = new THREE.DirectionalLight(0xfff5e4, 1.35);
+  // Iluminação suave para respeitar a pintura à mão (a textura pintada carrega a maior parte da luz).
+  scene.add(new THREE.HemisphereLight(0xf6f0ff, 0x2c2440, 1.15));
+  const keyLight = new THREE.DirectionalLight(0xfff4e2, 0.90);
   keyLight.position.set(1.2, 2.2, 2.0);
   scene.add(keyLight);
-  // Luz de contorno roxa UV vinda da esquerda para destacar metal, adesivos, rebites e fita.
-  const rimLight = new THREE.DirectionalLight(0x9a70ff, 1.0);
+  const rimLight = new THREE.DirectionalLight(0x8e62ff, 0.55);
   rimLight.position.set(-2.2, 0.9, 1.4);
   scene.add(rimLight);
   const camera = new THREE.PerspectiveCamera(cfg.FOV, 16 / 9, 0.01, 10);
@@ -81,11 +92,63 @@ export function createViewmodel(cfg = VIEWMODEL) {
   let recoil = null; // { kind, t }
   let phase = 0;
   let amp = 0;
+  let assetsReady = Object.keys(GLB_WEAPONS).length === 0;
+
+  function applyPaintedGlb(id, gltfScene, spec) {
+    const container = models[id];
+    if (!container) return;
+    // Descarta a geometria provisória de fallback antes de encaixar o .glb pintado.
+    while (container.children.length) {
+      const child = container.children[0];
+      container.remove(child);
+      child.traverse((o) => {
+        if (o.isMesh && o.geometry) o.geometry.dispose();
+      });
+    }
+    container.scale.setScalar(1);
+    const paintedMeshes = [];
+    const neonMeshes = [];
+    gltfScene.traverse((o) => {
+      if (!o.isMesh) return;
+      const matName = o.material?.name ?? '';
+      if (matName.includes('Neon') || o.name.includes('Neon')) {
+        o.material = neons[id];
+        neonMeshes.push(o);
+      } else {
+        // Material fosco que respeita o visual pintado à mão (sem brilho plástico; a pintura carrega a luz).
+        const map = o.material?.map ?? null;
+        if (map) {
+          map.colorSpace = THREE.SRGBColorSpace;
+          map.anisotropy = 4;
+        }
+        o.material = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map,
+          emissive: new THREE.Color(0xffffff),
+          emissiveMap: map,
+          emissiveIntensity: 0.28,
+          roughness: 0.95,
+          metalness: 0.02,
+        });
+        paintedMeshes.push(o);
+      }
+    });
+    const root = new THREE.Group();
+    root.name = `${id}_glb`;
+    root.position.set(...spec.pos);
+    root.rotation.set(...spec.rot);
+    root.scale.setScalar(spec.scale);
+    root.add(gltfScene);
+    container.add(root);
+  }
 
   return {
     scene,
     camera,
     models,
+    get loaded() {
+      return assetsReady;
+    },
     get current() {
       return current;
     },
@@ -136,7 +199,7 @@ export function createViewmodel(cfg = VIEWMODEL) {
         const envMap = createWeaponEnvMap(renderer);
         if (envMap) {
           scene.environment = envMap;
-          scene.environmentIntensity = 0.9;
+          scene.environmentIntensity = 0.25;
         }
       }
       const prev = {};
@@ -146,6 +209,25 @@ export function createViewmodel(cfg = VIEWMODEL) {
       }
       renderer.compile(scene, camera);
       for (const [id, m] of Object.entries(models)) m.visible = prev[id];
+    },
+    /** Carrega os modelos .glb pintados à mão uma única vez na abertura e prepara os shaders. */
+    async loadAssets(renderer) {
+      if (typeof fetch !== 'function') {
+        assetsReady = true;
+        return;
+      }
+      const loader = new GLTFLoader();
+      const entries = Object.entries(GLB_WEAPONS);
+      await Promise.all(
+        entries.map(([id, spec]) =>
+          loader
+            .loadAsync(spec.url)
+            .then((gltf) => applyPaintedGlb(id, gltf.scene, spec))
+            .catch((err) => console.warn(`LUZ NEGRA: falha ao carregar ${spec.url}:`, err)),
+        ),
+      );
+      if (renderer) this.warmup(renderer);
+      assetsReady = true;
     },
     /** Desenha a arma por cima do jogo (depois de renderer.render do jogo). */
     render(renderer) {
