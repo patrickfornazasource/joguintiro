@@ -25,6 +25,49 @@ export const CAMERA = Object.freeze({
   LAND_DIP_FULL_HEIGHT: 10,
   /** Duração do afundamento (s). */
   LAND_DIP_TIME: 0.3,
+  // F5-09 (ESTETICA.md, "Sensação de velocidade"): a câmera inclina levemente nas curvas e no pulo
+  // de parede. Provisórios, a confirmar com o dono.
+  /** Inclinação máxima nas curvas (rad): 2 graus, para o lado da curva. */
+  TURN_TILT_MAX: 2 * DEG,
+  /** Giro da visão (rad/s) que dá a inclinação máxima nas curvas. */
+  TURN_TILT_FULL_RATE: 4,
+  /** Velocidade horizontal (m/s) em que a inclinação nas curvas começa e em que fica inteira. */
+  TURN_TILT_MIN_SPEED: 10,
+  TURN_TILT_FULL_SPEED: 20,
+  /** Rapidez com que o giro medido da visão acompanha o mouse (1/s): tira o tremido do mouse. */
+  TURN_RATE_SMOOTH_RATE: 8,
+  /** Pulo de parede: inclinação para o lado do pulo (rad, 4 graus), que vai e volta em WALL_JUMP_TILT_TIME s. */
+  WALL_JUMP_TILT: 4 * DEG,
+  WALL_JUMP_TILT_TIME: 0.35,
+  /** Inclinação total máxima fora da corrida na parede (rad): andar de lado + curva. */
+  TILT_LIMIT: 3 * DEG,
+  /**
+   * Opção "reduzir efeitos de câmera" (acessibilidade, ?reduzir-efeitos=1): quanto sobra de cada
+   * efeito (0 = desligado, 1 = inteiro). Campo de visão que abre com a velocidade, inclinações
+   * (curva, andar de lado, pulo e corrida na parede), afundamento ao pousar e linhas de velocidade.
+   */
+  REDUCED: Object.freeze({ FOV: 0, TILT: 0, LAND_DIP: 0, SPEED_LINES: 0 }),
+});
+
+// Linhas de velocidade (F5-09, ESTETICA.md: "linhas de velocidade e leve borrão nas bordas acima de
+// 15 m/s"). Só imagem. Ficam só nas bordas: o meio da tela (mira e inimigos à frente) fica limpo.
+export const SPEED_LINES = Object.freeze({
+  /** Velocidade horizontal (m/s) em que as linhas começam a aparecer e em que ficam inteiras. */
+  MIN_SPEED: 15,
+  FULL_SPEED: 30,
+  /** Quantas faixas em volta da tela (cada uma pode ter uma linha). */
+  COUNT: 90,
+  /** Onde as linhas começam e onde ficam inteiras (0 = meio da tela, 1 = canto). */
+  INNER: 0.5,
+  OUTER: 0.95,
+  /** Transparência máxima das linhas (0 a 1), na velocidade cheia. */
+  OPACITY: 0.35,
+  /** Sombra leve nas bordas no lugar do borrão (0 a 1), na velocidade cheia. */
+  EDGE_SHADE: 0.22,
+  /** Rapidez com que as linhas correm para fora (vezes por segundo). */
+  RUN_RATE: 1.6,
+  /** Cor das linhas: branco azulado. */
+  COLOR: 0xdfe9ff,
 });
 
 // Arma na tela (F2-10). Só imagem: não muda o tiro. Distâncias em metros na frente do olho.

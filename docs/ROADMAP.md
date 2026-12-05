@@ -132,10 +132,10 @@ Seguir [`ESTETICA.md`](ESTETICA.md).
 - [ ] **F5-03 Frases nos degraus.** Texto pintado em escadas (referência 3).
 - [ ] **F5-04 Materiais de subsolo.** Tijolo, concreto, metal escuro, com pichação emissiva por cima.
 - [ ] **F5-05 Tubos de LED e lâmpadas pontuais.**
-- [ ] **F5-06 Shader da Tinta UV.** Acende a partir do ponto de contato, cintila, pisca antes de apagar.
+- [x] **[F5-06](tarefas/F5-06.md) Shader da Tinta UV.** Acende a partir do ponto de contato, cintila, pisca antes de apagar.
 - [ ] **F5-07 Efeitos de tiro.** Rastro de tinta, faíscas, marcas de impacto como decalque.
 - [ ] **F5-08 Visual dos jogadores.** Silhueta legível com contorno de alto contraste, cor por jogador/time.
-- [ ] **F5-09 Linhas de velocidade e efeitos de câmera.**
+- [x] **[F5-09](tarefas/F5-09.md) Linhas de velocidade e efeitos de câmera.**
 - [ ] **F5-10 Desempenho.** 60 FPS em vídeo integrado na qualidade baixa.
   Pronto quando: script de benchmark com Playwright registra FPS médio em cena cheia.
 

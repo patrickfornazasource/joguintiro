@@ -33,6 +33,12 @@
 // --conferir-rastro: faz o jogador correr rápido de lado na frente de onde nasceu (Sandbox, 6 m à
 // frente), volta para o nascimento olhando para o caminho e falha se o rastro de pichação (F4-05) não
 // aparecer com marcas na hora da foto. Use sem ?mapa= (Sandbox). Usa ?teste=1.
+// --conferir-acender-uv: congela o acender da Tinta UV (F5-06) no meio, põe o jogador correndo na
+// frente da escada de Tinta UV do treino até um bloco acender e falha se nenhum bloco aparecer
+// acendendo a partir do ponto de contato. Use com ?mapa=treino&spawn=11. Usa ?teste=1.
+// --conferir-velocidade: segura o jogador a 28 m/s (F5-09) e falha se as linhas de velocidade não
+// aparecerem ou o campo de visão não abrir. Com ?reduzir-efeitos=1 no endereço, confere o contrário:
+// sem linhas e com o campo de visão parado. Usa ?teste=1.
 // 1. Faz o build. 2. Sobe o vite preview numa porta livre.
 // 3. Abre a página em 1280x720 e espera window.__READY === true (até 10 s).
 // 4. Salva a imagem em artifacts/ e encerra tudo.
@@ -44,6 +50,7 @@ import { fileURLToPath } from 'node:url';
 import { build, preview, createServer } from 'vite';
 import { chromium, firefox } from 'playwright';
 import { HEALTH, UV, CHARGE } from '../shared/constants.js';
+import { UV_LIT_FX } from '../src/config/uvPaint.js';
 import { TREINO_UV } from '../shared/maps/treino.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -56,7 +63,7 @@ const RESPAWN_SETTLE_MS = 700; // depois do tempo de renascer, margem para o jog
 const RESPAWN_SLOW_EXTRA_MS = 5000; // máquina lenta (CI com poucos quadros por segundo): espera a mais até renascer
 
 function parseArgs(argv) {
-  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], hold: [], texts: [], fireAll: false, deaths: 0, noWebgl: false, browser: 'chromium', dev: false, block: '', aura: false, uv: false, uvWarn: false, paintTrail: false };
+  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], hold: [], texts: [], fireAll: false, deaths: 0, noWebgl: false, browser: 'chromium', dev: false, block: '', aura: false, uv: false, uvWarn: false, paintTrail: false, uvReveal: false, speedFx: false };
   for (let i = 0; i < argv.length; i++) {
     const [key, inline] = argv[i].split(/=(.*)/s);
     const value = () => (inline !== undefined ? inline : argv[++i]);
@@ -72,6 +79,8 @@ function parseArgs(argv) {
     else if (key === '--conferir-aviso-uv') opts.uvWarn = true;
     else if (key === '--conferir-bonus-uv') opts.uvBonus = true;
     else if (key === '--conferir-rastro') opts.paintTrail = true;
+    else if (key === '--conferir-acender-uv') opts.uvReveal = true;
+    else if (key === '--conferir-velocidade') opts.speedFx = true;
     else if (key === '--sem-webgl') opts.noWebgl = true;
     else if (key === '--modo-dev') opts.dev = true;
     else if (key === '--bloquear-arquivo') opts.block = value() ?? '';
@@ -86,7 +95,7 @@ function parseArgs(argv) {
     else throw new Error(`Opção desconhecida: ${argv[i]}`);
   }
   if (opts.urlParams && !opts.urlParams.startsWith('?')) opts.urlParams = `?${opts.urlParams}`;
-  if ((opts.deaths || opts.aura || opts.uv || opts.uvWarn || opts.uvBonus || opts.paintTrail) && !/[?&]teste=1/.test(opts.urlParams)) opts.urlParams = opts.urlParams ? `${opts.urlParams}&teste=1` : '?teste=1';
+  if ((opts.deaths || opts.aura || opts.uv || opts.uvWarn || opts.uvBonus || opts.paintTrail || opts.uvReveal || opts.speedFx) && !/[?&]teste=1/.test(opts.urlParams)) opts.urlParams = opts.urlParams ? `${opts.urlParams}&teste=1` : '?teste=1';
   // Só um nome de arquivo vai para artifacts/; um caminho é usado como está.
   opts.out = path.basename(opts.out) === opts.out
     ? path.join(ROOT, 'artifacts', opts.out)
@@ -355,6 +364,52 @@ async function playAndShoot(page, opts, errors) {
     if (r === null) errors.push('window.__teste.trailMarks não existe (o jogo não abriu com ?teste=1)');
     else if (!(r >= 5)) errors.push(`o rastro de pichação não apareceu (${r} marca(s) na tela depois de correr 13 m a 25 m/s)`);
     else console.log(`Marcas do rastro de pichação na tela: ${r}`);
+  }
+  if (opts.uvReveal) {
+    // Acender congelado em 15% do tempo; o jogador corre a 30 m/s a 4 m da escada de Tinta UV até um
+    // bloco acender e então fica parado ali (a aura some, o bloco fica aceso por UV_ACTIVE_TIME).
+    const r = await page.evaluate(async ({ x, z, age }) => {
+      const t = window.__teste;
+      if (!t?.place || !t.uvRevealHold || !t.uvRevealing) return null;
+      t.uvRevealHold(age);
+      const t0 = performance.now();
+      while (t.uvLit() < 1 && performance.now() - t0 < 3000) {
+        t.place({ x, y: 0, z: z + 4 }, { x: 0, y: 0, z: -30 });
+        await new Promise((ok) => setTimeout(ok, 16));
+      }
+      t.place({ x, y: 0, z: z + 4 }, { x: 0, y: 0, z: 0 });
+      await new Promise((ok) => setTimeout(ok, 300));
+      return { lit: t.uvLit(), revealing: t.uvRevealing() };
+    }, { x: TREINO_UV.x, z: TREINO_UV.stairs.z0, age: UV_LIT_FX.REVEAL_TIME * 0.15 });
+    if (r === null) errors.push('window.__teste.uvRevealHold não existe (o jogo não abriu com ?teste=1)');
+    else if (!(r.revealing >= 1)) errors.push(`nenhum bloco de Tinta UV apareceu acendendo (${r.lit} aceso(s), ${r.revealing} acendendo)`);
+    else console.log(`Tinta UV acendendo a partir do ponto de contato: ${r.revealing} bloco(s) de ${r.lit} aceso(s)`);
+  }
+  if (opts.speedFx) {
+    // Segura o jogador no mesmo lugar com velocidade de 28 m/s (sem bater em parede, igual em máquina lenta).
+    const ok = await page.evaluate(() => {
+      const t = window.__teste;
+      if (!t?.place || !t.camera || !t.holdVel) return false;
+      const home = t.where();
+      const vel = { x: 0, y: 0, z: -28 };
+      t.holdVel(vel); // a cada passo da física, antes do atrito
+      window.__speedHold = setInterval(() => t.place(home, vel), 8);
+      return true;
+    });
+    if (!ok) errors.push('window.__teste.camera não existe (o jogo não abriu com ?teste=1)');
+    else {
+      await page.waitForTimeout(1500);
+      const c = await page.evaluate(() => window.__teste.camera());
+      console.log(`Câmera em alta velocidade: ${JSON.stringify(c)}`);
+      if (c.reduced) {
+        if (c.lines !== 0 || c.linesVisible) errors.push(`efeitos reduzidos, mas as linhas de velocidade apareceram (${c.lines})`);
+        if (Math.abs(c.fov - c.fovBase) > 0.01) errors.push(`efeitos reduzidos, mas o campo de visão abriu (${c.fov} com base ${c.fovBase})`);
+        if (c.roll !== 0) errors.push(`efeitos reduzidos, mas a câmera inclinou (${c.roll})`);
+      } else {
+        if (!(c.lines > 0.5) || !c.linesVisible) errors.push(`as linhas de velocidade não apareceram a ${c.speed.toFixed(1)} m/s (força ${c.lines})`);
+        if (!(c.fov > c.fovBase + 10)) errors.push(`o campo de visão não abriu em alta velocidade (${c.fov} com base ${c.fovBase})`);
+      }
+    }
   }
   fs.mkdirSync(path.dirname(opts.out), { recursive: true });
   await page.screenshot({ path: opts.out });

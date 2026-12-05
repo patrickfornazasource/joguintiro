@@ -57,6 +57,12 @@ jobs:
         run: npm run shot -- --url-params "?mapa=treino&spawn=11" --conferir-bonus-uv --out tinta-uv-bonus.png
       - name: Rastro de pichação na cor do jogador depois de correr rápido (F4-05)
         run: npm run shot -- --conferir-rastro --out rastro.png
+      - name: Tinta UV acendendo a partir do ponto de contato da aura, no meio do efeito (F5-06)
+        run: npm run shot -- --url-params "?mapa=treino&spawn=11" --conferir-acender-uv --out tinta-uv-acendendo.png
+      - name: Linhas de velocidade e campo de visão aberto em alta velocidade (F5-09)
+        run: npm run shot -- --conferir-velocidade --out velocidade.png
+      - name: Alta velocidade com a opção de reduzir efeitos de câmera ligada, sem linhas nem campo de visão aberto (F5-09)
+        run: npm run shot -- --url-params "?reduzir-efeitos=1" --conferir-velocidade --out velocidade-reduzida.png
       - name: Sem placa de vídeo aparece o aviso, e não tela preta
         run: npm run shot -- --sem-webgl --out sem-webgl.png
       # O Firefox sem tela do CI não tem WebGL: o aviso de erro ao abrir só aparece se todos os arquivos

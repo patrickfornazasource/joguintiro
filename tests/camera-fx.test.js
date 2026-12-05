@@ -1,0 +1,218 @@
+// F5-09: linhas de velocidade, campo de visão e inclinação da câmera pela velocidade, com a opção de
+// reduzir os efeitos de câmera (acessibilidade).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { PHYSICS } from '../shared/constants.js';
+import { box } from '../shared/maps/format.js';
+import { CAMERA, SPEED_LINES } from '../src/config/camera.js';
+import {
+  createLocalPlayer, speedLinesAmount, turnTiltTarget, wallJumpTilt, resolveReduceFx, fovForSpeed, REDUCE_FX_STORAGE_KEY,
+} from '../src/player/localPlayer.js';
+import { createSpeedLinesLayer } from '../src/world/speedLines.js';
+
+const DT = PHYSICS.FIXED_DT;
+const FRAME = 1 / 60;
+const floor = box(0, -0.5, 0, 400, 1, 400);
+const flat = { id: 't', name: 't', boxes: [floor], spawns: [{ x: 0, y: 0, z: 0, yaw: 0 }] };
+// Poço estreito (2 m) para pulos na parede (o mesmo de camera-wallrun.test.js).
+const shaft = {
+  id: 't2',
+  name: 't2',
+  boxes: [box(0, -0.5, 0, 40, 1, 40), box(-1.25, 10, 0, 0.5, 20, 6), box(1.25, 10, 0, 0.5, 20, 6)],
+  spawns: [{ x: -0.6, y: 0, z: 0, yaw: 0 }],
+};
+const keys = (held = [], pressed = []) => ({ isDown: (a) => held.includes(a), pressed: (a) => pressed.includes(a) });
+
+// ---- Regras puras ----
+
+test('linhas de velocidade: nenhuma até 15 m/s (ESTETICA.md), crescem e ficam inteiras em FULL_SPEED', () => {
+  assert.equal(SPEED_LINES.MIN_SPEED, 15);
+  assert.equal(speedLinesAmount(0), 0);
+  assert.equal(speedLinesAmount(15), 0);
+  assert.ok(speedLinesAmount(16) > 0);
+  assert.ok(speedLinesAmount(22) > speedLinesAmount(18));
+  assert.equal(speedLinesAmount(SPEED_LINES.FULL_SPEED), 1);
+  assert.equal(speedLinesAmount(45), 1);
+  assert.equal(speedLinesAmount(NaN), 0);
+  assert.equal(speedLinesAmount(30, CAMERA.REDUCED.SPEED_LINES), 0, 'reduzido: sem linhas');
+  assert.ok(SPEED_LINES.INNER >= 0.4, 'o meio da tela fica limpo');
+  assert.ok(SPEED_LINES.OPACITY <= 0.5, 'linhas leves');
+});
+
+test('campo de visão: abre com a velocidade; reduzido, fica no base', () => {
+  assert.equal(fovForSpeed(30), CAMERA.FOV_MAX);
+  assert.equal(fovForSpeed(30, 90, CAMERA.REDUCED.FOV), 90);
+  assert.equal(fovForSpeed(15, 100, 0.5), 100 + (CAMERA.FOV_MAX - CAMERA.FOV_BASE) * 0.25);
+});
+
+test('inclinação nas curvas: para o lado da curva, só em velocidade, no máximo TURN_TILT_MAX', () => {
+  const full = CAMERA.TURN_TILT_FULL_RATE;
+  assert.equal(turnTiltTarget(full, 5), 0, 'devagar: não inclina');
+  assert.equal(turnTiltTarget(full, CAMERA.TURN_TILT_MIN_SPEED), 0);
+  assert.ok(Math.abs(turnTiltTarget(full, 25) - CAMERA.TURN_TILT_MAX) < 1e-12, 'curva para a esquerda: cabeça para a esquerda (positivo)');
+  assert.ok(Math.abs(turnTiltTarget(-full, 25) + CAMERA.TURN_TILT_MAX) < 1e-12, 'para a direita: negativo, como ao andar de lado com D');
+  assert.ok(Math.abs(turnTiltTarget(-10 * full, 25) + CAMERA.TURN_TILT_MAX) < 1e-12, 'giro rápido não passa do máximo');
+  const mid = turnTiltTarget(full / 2, 25);
+  assert.ok(mid > 0 && mid < CAMERA.TURN_TILT_MAX);
+  const midSpeed = (CAMERA.TURN_TILT_MIN_SPEED + CAMERA.TURN_TILT_FULL_SPEED) / 2;
+  assert.ok(Math.abs(turnTiltTarget(full, midSpeed) - CAMERA.TURN_TILT_MAX / 2) < 1e-12, 'metade da faixa de velocidade, metade da inclinação');
+  assert.equal(turnTiltTarget(NaN, 25), 0);
+  assert.ok(CAMERA.TURN_TILT_MAX <= (3 * Math.PI) / 180, 'leve');
+});
+
+test('pulo de parede: a inclinação vai até WALL_JUMP_TILT para o lado do pulo e volta a zero', () => {
+  const T = CAMERA.WALL_JUMP_TILT_TIME;
+  assert.equal(wallJumpTilt(0, 1), 0);
+  assert.ok(Math.abs(wallJumpTilt(T, 1)) < 1e-12, 'começa em zero (sem tranco)');
+  assert.ok(Math.abs(wallJumpTilt(T / 2, 1) - CAMERA.WALL_JUMP_TILT) < 1e-12, 'pico no meio');
+  assert.ok(Math.abs(wallJumpTilt(T / 2, -1) + CAMERA.WALL_JUMP_TILT) < 1e-12, 'para a direita: negativo');
+  assert.equal(wallJumpTilt(T / 2, 0), 0);
+  assert.ok(CAMERA.WALL_JUMP_TILT <= (5 * Math.PI) / 180, 'leve');
+});
+
+test('opção de reduzir efeitos: ?reduzir-efeitos=1 liga e fica salva; =0 desliga; padrão desligada', () => {
+  const data = new Map();
+  const storage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) };
+  assert.equal(resolveReduceFx('', storage), false);
+  assert.equal(resolveReduceFx('?reduzir-efeitos=1', storage), true);
+  assert.equal(data.get(REDUCE_FX_STORAGE_KEY), '1');
+  assert.equal(resolveReduceFx('?mapa=treino', storage), true, 'lembra');
+  assert.equal(resolveReduceFx('?reduzir-efeitos=abc', storage), true, 'valor estranho: ignora');
+  assert.equal(resolveReduceFx('?reduzir-efeitos=0', storage), false);
+  assert.equal(resolveReduceFx('', storage), false);
+  assert.equal(resolveReduceFx('?reduzir-efeitos=1', null), true, 'sem localStorage: vale nesta sessão');
+  const broken = { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); } };
+  assert.equal(resolveReduceFx('?reduzir-efeitos=1', broken), true);
+  assert.equal(resolveReduceFx('', broken), false);
+});
+
+// ---- No jogador ----
+
+/** Jogador correndo a `speed` m/s em linha reta por alguns quadros. */
+function running(speed, opts = {}) {
+  const me = createLocalPlayer({ map: flat, ...opts });
+  me.step(keys(), DT);
+  for (let i = 0; i < 120; i++) {
+    me.player.vel.x = 0;
+    me.player.vel.z = -speed;
+    me.eye(1, FRAME);
+  }
+  return me;
+}
+
+test('jogador rápido: linhas de velocidade e campo de visão aberto; parado, nada', () => {
+  const fast = running(28);
+  assert.ok(fast.speedLines > 0.8, `linhas ${fast.speedLines}`);
+  assert.ok(fast.fov > CAMERA.FOV_BASE + 15, `fov ${fast.fov}`);
+  const slow = running(10);
+  assert.equal(slow.speedLines, 0);
+});
+
+test('reduzir efeitos: sem linhas, campo de visão fixo, sem inclinação e sem afundamento ao pousar', () => {
+  const me = running(28, { reduceFx: true });
+  assert.equal(me.reduceFx, true);
+  assert.equal(me.speedLines, 0);
+  assert.equal(me.fov, CAMERA.FOV_BASE);
+  // Andando de lado no chão e girando rápido: nada inclina.
+  for (let i = 0; i < 60; i++) {
+    me.step(keys(['right']), DT);
+    me.player.vel.z = -25;
+    me.look(-40, 0);
+    me.eye(1, FRAME);
+    assert.equal(me.roll, 0);
+  }
+  // Queda alta: sem afundamento.
+  const fall = createLocalPlayer({ map: { ...flat, spawns: [{ x: 0, y: 8, z: 0, yaw: 0 }] }, reduceFx: true });
+  for (let i = 0; i < 3 / DT && !fall.player.onGround; i++) fall.step(keys(), DT);
+  fall.eye(1, CAMERA.LAND_DIP_TIME / 2);
+  assert.equal(fall.landDip, 0);
+  // Dá para trocar no meio do jogo: desligar a opção volta os efeitos.
+  me.reduceFx = false;
+  for (let i = 0; i < 120; i++) me.eye(1, FRAME);
+  assert.ok(me.speedLines > 0 && me.fov > CAMERA.FOV_BASE);
+});
+
+test('curva em velocidade: a câmera inclina para o lado da curva; devagar, não', () => {
+  const turnFor = (speed) => {
+    const me = createLocalPlayer({ map: flat });
+    me.step(keys(), DT);
+    me.player.onGround = false; // no ar (sem a inclinação de andar de lado)
+    let peak = 0;
+    for (let i = 0; i < 40; i++) {
+      me.player.vel.x = 0;
+      me.player.vel.z = -speed;
+      me.look(20, 0); // mouse para a direita: curva para a direita
+      me.eye(1, FRAME);
+      peak = Math.min(peak, me.roll);
+    }
+    return { me, peak };
+  };
+  const fast = turnFor(25);
+  assert.ok(fast.me.yawRate < 0, 'giro para a direita medido');
+  assert.ok(fast.peak < -CAMERA.TURN_TILT_MAX * 0.5, `inclinou para a direita: ${fast.peak}`);
+  assert.ok(fast.peak >= -CAMERA.TILT_LIMIT - 1e-9, 'leve');
+  const slow = turnFor(5);
+  assert.equal(slow.peak, 0, 'devagar: sem inclinação');
+  // Parou de girar: volta ao meio.
+  for (let i = 0; i < 120; i++) {
+    fast.me.player.vel.z = -25;
+    fast.me.eye(1, FRAME);
+  }
+  assert.ok(Math.abs(fast.me.roll) < 1e-3, `voltou: ${fast.me.roll}`);
+});
+
+test('pulo de parede: a câmera inclina para o lado do pulo e volta; reduzido, não inclina', () => {
+  const run = (reduceFx) => {
+    const me = createLocalPlayer({ map: shaft, reduceFx });
+    me.step(keys([], ['jump']), DT);
+    let peak = 0;
+    let jumps = 0;
+    for (let i = 0; i < 240; i++) {
+      const press = i % 24 === 12;
+      me.step(keys(['left'], press ? ['jump'] : []), DT);
+      if (me.player.events.some((e) => e.type === 'wallJump')) jumps++;
+      me.eye(1, DT);
+      if (Math.abs(me.roll) > Math.abs(peak)) peak = me.roll;
+    }
+    return { peak, jumps };
+  };
+  const normal = run(false);
+  assert.ok(normal.jumps >= 1, `pulos na parede: ${normal.jumps}`);
+  assert.ok(Math.abs(normal.peak) > CAMERA.WALL_JUMP_TILT * 0.6, `inclinou: ${normal.peak}`);
+  assert.ok(Math.abs(normal.peak) <= CAMERA.WALL_JUMP_TILT + CAMERA.TILT_LIMIT + 1e-9);
+  const reduced = run(true);
+  assert.ok(reduced.jumps >= 1);
+  assert.equal(reduced.peak, 0);
+});
+
+// ---- Desenho das linhas ----
+
+test('desenho das linhas: um retângulo criado ao abrir; força 0 não desenha; nada novo a cada quadro', () => {
+  const layer = createSpeedLinesLayer();
+  let objects = 0;
+  layer.scene.traverse(() => objects++);
+  layer.update(0, FRAME, 16 / 9);
+  assert.equal(layer.visible, false);
+  let drawn = 0;
+  const fakeRenderer = { autoClear: true, render: () => drawn++, compile: () => drawn++ };
+  layer.render(fakeRenderer);
+  assert.equal(drawn, 0, 'parado: não desenha');
+  const mats = new Set();
+  layer.scene.traverse((o) => o.material && mats.add(o.material));
+  for (let i = 0; i < 100; i++) layer.update(speedLinesAmount(15 + i * 0.2), FRAME, 16 / 9);
+  assert.equal(layer.visible, true);
+  assert.ok(layer.amount > 0 && layer.amount <= 1);
+  layer.render(fakeRenderer);
+  assert.equal(drawn, 1);
+  assert.equal(fakeRenderer.autoClear, true, 'devolve o autoClear');
+  let after = 0;
+  layer.scene.traverse((o) => {
+    after++;
+    if (o.material) assert.ok(mats.has(o.material), 'sem material novo');
+  });
+  assert.equal(after, objects, 'sem objeto novo');
+  layer.update(5, FRAME, 1);
+  assert.equal(layer.amount, 1, 'força limitada a 1');
+  layer.update(NaN, FRAME, 1);
+  assert.equal(layer.visible, false);
+});
