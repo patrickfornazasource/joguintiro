@@ -22,8 +22,8 @@
 // --conferir-aura: falha se nenhuma aura de luz negra (F4-01) estiver aparecendo na hora da foto (ex.: com
 // ?fantasma=1, o jogador falso rápido). Usa ?teste=1.
 // --conferir-uv: põe o jogador correndo rápido na frente da escada de Tinta UV do treino, volta a 6 m
-// dela parado e falha se nenhum bloco de Tinta UV aceso (F4-02) estiver aparecendo na hora da foto (use
-// com ?mapa=treino&spawn=11). Usa ?teste=1.
+// dela parado e falha se nenhum bloco de Tinta UV aceso (F4-02) estiver aparecendo na hora da foto. Sem
+// ?mapa= no endereço, usa ?mapa=treino&spawn=11 sozinho. Usa ?teste=1.
 // --conferir-aviso-uv: acende todos os blocos de Tinta UV presos no último segundo, na parte fraca do
 // piscar (F4-04), e falha se nenhum bloco aparecer fraco na hora da foto (ex.: ?mapa=treino&spawn=11).
 // Usa ?teste=1.
@@ -35,7 +35,11 @@
 // aparecer com marcas na hora da foto. Use sem ?mapa= (Sandbox). Usa ?teste=1.
 // --conferir-acender-uv: congela o acender da Tinta UV (F5-06) no meio, põe o jogador correndo na
 // frente da escada de Tinta UV do treino até um bloco acender e falha se nenhum bloco aparecer
-// acendendo a partir do ponto de contato. Use com ?mapa=treino&spawn=11. Usa ?teste=1.
+// acendendo a partir do ponto de contato. Sem ?mapa= no endereço, usa ?mapa=treino&spawn=11 sozinho.
+// Usa ?teste=1.
+// --conferir-tiro: atira três rajadas do Rifle no chão e na parede à frente do nascimento do Sandbox com
+// os efeitos parados no meio da vida e falha se o rastro de tinta, as faíscas ou as marcas de impacto
+// (F5-07) não aparecerem na hora da foto. Use sem ?mapa= (Sandbox). Usa ?teste=1.
 // --conferir-velocidade: segura o jogador a 28 m/s (F5-09) e falha se as linhas de velocidade não
 // aparecerem ou o campo de visão não abrir. Com ?reduzir-efeitos=1 no endereço, confere o contrário:
 // sem linhas e com o campo de visão parado. Usa ?teste=1.
@@ -52,6 +56,7 @@ import { chromium, firefox } from 'playwright';
 import { HEALTH, UV, CHARGE } from '../shared/constants.js';
 import { UV_LIT_FX } from '../src/config/uvPaint.js';
 import { TREINO_UV } from '../shared/maps/treino.js';
+import { withDefaultParams } from './shotDefaults.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const READY_TIMEOUT_MS = 10_000;
@@ -63,7 +68,7 @@ const RESPAWN_SETTLE_MS = 700; // depois do tempo de renascer, margem para o jog
 const RESPAWN_SLOW_EXTRA_MS = 5000; // máquina lenta (CI com poucos quadros por segundo): espera a mais até renascer
 
 function parseArgs(argv) {
-  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], hold: [], texts: [], fireAll: false, deaths: 0, noWebgl: false, browser: 'chromium', dev: false, block: '', aura: false, uv: false, uvWarn: false, paintTrail: false, uvReveal: false, speedFx: false };
+  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], hold: [], texts: [], fireAll: false, deaths: 0, noWebgl: false, browser: 'chromium', dev: false, block: '', aura: false, uv: false, uvWarn: false, paintTrail: false, uvReveal: false, speedFx: false, shotFx: false };
   for (let i = 0; i < argv.length; i++) {
     const [key, inline] = argv[i].split(/=(.*)/s);
     const value = () => (inline !== undefined ? inline : argv[++i]);
@@ -81,6 +86,7 @@ function parseArgs(argv) {
     else if (key === '--conferir-rastro') opts.paintTrail = true;
     else if (key === '--conferir-acender-uv') opts.uvReveal = true;
     else if (key === '--conferir-velocidade') opts.speedFx = true;
+    else if (key === '--conferir-tiro') opts.shotFx = true;
     else if (key === '--sem-webgl') opts.noWebgl = true;
     else if (key === '--modo-dev') opts.dev = true;
     else if (key === '--bloquear-arquivo') opts.block = value() ?? '';
@@ -95,7 +101,8 @@ function parseArgs(argv) {
     else throw new Error(`Opção desconhecida: ${argv[i]}`);
   }
   if (opts.urlParams && !opts.urlParams.startsWith('?')) opts.urlParams = `?${opts.urlParams}`;
-  if ((opts.deaths || opts.aura || opts.uv || opts.uvWarn || opts.uvBonus || opts.paintTrail || opts.uvReveal || opts.speedFx) && !/[?&]teste=1/.test(opts.urlParams)) opts.urlParams = opts.urlParams ? `${opts.urlParams}&teste=1` : '?teste=1';
+  opts.urlParams = withDefaultParams(opts.urlParams, opts);
+  if ((opts.deaths || opts.aura || opts.uv || opts.uvWarn || opts.uvBonus || opts.paintTrail || opts.uvReveal || opts.speedFx || opts.shotFx) && !/[?&]teste=1/.test(opts.urlParams)) opts.urlParams = opts.urlParams ? `${opts.urlParams}&teste=1` : '?teste=1';
   // Só um nome de arquivo vai para artifacts/; um caminho é usado como está.
   opts.out = path.basename(opts.out) === opts.out
     ? path.join(ROOT, 'artifacts', opts.out)
@@ -236,6 +243,45 @@ async function checkBlockedWarning(page) {
   } catch {
     return [`com um arquivo barrado, o aviso falando do bloqueador não apareceu em ${BLOCKED_WARNING_MS / 1000} s`];
   }
+}
+
+/**
+ * F5-07: efeitos de tiro parados em SHOT_FX_HOLD da vida; três rajadas do Rifle em mira diferentes
+ * (chão perto, chão mais longe e a parede do fundo) e confere rastros, faíscas e marcas na tela.
+ */
+const SHOT_FX_HOLD = 0.3;
+const SHOT_FX_AIMS = [
+  { yaw: 0.25, pitch: -0.45 },
+  { yaw: -0.2, pitch: -0.3 },
+  { yaw: 0.05, pitch: 0.02 },
+];
+async function checkShotFx(page) {
+  const ok = await page.evaluate((hold) => {
+    const t = window.__teste;
+    if (!t?.shotFxHold || !t.aim || !t.shotFx) return false;
+    t.shotFxHold(hold);
+    return true;
+  }, SHOT_FX_HOLD);
+  if (!ok) return ['window.__teste.shotFx não existe (o jogo não abriu com ?teste=1)'];
+  await page.keyboard.press('Digit1'); // Rifle
+  await page.waitForTimeout(CLICK_SETTLE_MS);
+  for (const a of SHOT_FX_AIMS) {
+    await page.evaluate(({ yaw, pitch }) => window.__teste.aim(yaw, pitch), a);
+    await page.waitForTimeout(50);
+    await page.mouse.down();
+    await page.waitForTimeout(60);
+    await page.mouse.up();
+    await page.waitForTimeout(450); // a rajada inteira sai antes da próxima mira
+  }
+  await page.evaluate((a) => window.__teste.aim(a.yaw, a.pitch), { yaw: 0, pitch: -0.25 });
+  await page.waitForTimeout(200);
+  const r = await page.evaluate(() => window.__teste.shotFx());
+  console.log(`Efeitos de tiro na tela: ${JSON.stringify(r)}`);
+  const errors = [];
+  if (!(r.tracers >= 1)) errors.push('nenhum rastro de tinta apareceu depois dos tiros');
+  if (!(r.sparks >= 1)) errors.push('nenhuma faísca apareceu depois dos tiros');
+  if (!(r.decals >= 1)) errors.push('nenhuma marca de impacto apareceu depois dos tiros');
+  return errors;
 }
 
 /** Jogo normal: espera ficar pronto, confere tela preta, clica, teclas, tiros, mortes e a foto. */
@@ -411,6 +457,7 @@ async function playAndShoot(page, opts, errors) {
       }
     }
   }
+  if (opts.shotFx) errors.push(...(await checkShotFx(page)));
   fs.mkdirSync(path.dirname(opts.out), { recursive: true });
   await page.screenshot({ path: opts.out });
   console.log(`Captura salva em ${path.relative(ROOT, opts.out)}`);

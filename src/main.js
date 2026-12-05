@@ -325,7 +325,7 @@ if (new URLSearchParams(window.location.search).get('teste') === '1') {
     uv: () => ({ timers: uvPaint.timers.slice(), server: !!netClient?.inRoom }),
   };
 }
-iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug, storage }); // F5-06 e F5-09 (Executor)
+iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug, storage, tracers, netClient }); // F5-06, F5-07 e F5-09 (Executor)
 let lastFrame = performance.now();
 // Diagnóstico do mouse no F3 (bug relatado: câmera travada na corrida na parede).
 let lastFrameMouse = { x: 0, y: 0 };
@@ -461,7 +461,7 @@ const loop = createLoop({
         continue;
       }
       if (e.type !== 'shot') continue;
-      tracers.add(e.origin, e.dir, e.point, e.weapon);
+      tracers.add(e.origin, e.dir, e.point, e.weapon, e); // rastro, faíscas e marca de impacto (F5-07)
       combatHud.marker.onEvent(e); // marcador de acerto (F2-04)
     }
     // Fim do passo: os apertos (pressed) deste passo já foram vistos.

@@ -8,28 +8,50 @@
 //   arte (getArtQuality, e onArtSettingsChange quando o jogador troca): na baixa, efeitos menores.
 // - Linhas de velocidade (F5-09): desenhadas logo antes da arma na mão, ou seja, depois da cena (e do
 //   pós-processamento, quando houver). O programa de desenho é montado aqui, ao abrir o jogo.
+// - Efeitos de tiro (F5-07): rastro de tinta, faíscas e marcas de impacto (src/world/tracers.js)
+//   respeitam a qualidade e a opção de reduzir efeitos (menos faíscas e menos marcas). Na sala, o tiro
+//   de outro jogador que me acerta ganha rastro a partir da mensagem de dano que já chega do servidor.
 // - Com ?teste=1, ganchos para as capturas automáticas (npm run shot).
 import { resolveReduceFx } from '../player/localPlayer.js';
 import { createSpeedLinesLayer } from './speedLines.js';
 import { getArtQuality, onArtSettingsChange } from '../config/paletaFonte.js';
+import { incomingShots, shooterEye } from '../../shared/combat/impact.js';
+import { PLAYER } from '../../shared/constants.js';
 
 /**
  * @param {{ renderer: object, camera: object, me: object, uvLayer: object, uvAuras: () => Array,
  *   viewmodel: { render(renderer): void }, debug?: { set(k: string, v: unknown): void },
- *   storage?: Storage|null, search?: string, win?: object }} ctx
+ *   storage?: Storage|null, search?: string, win?: object, tracers?: object, netClient?: object|null }} ctx
  * @returns {{ speedLines: ReturnType<typeof createSpeedLinesLayer> }}
  */
-export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug = null, storage = null, search, win }) {
+export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug = null, storage = null, search, win, tracers = null, netClient = null }) {
   const w = win ?? (typeof window !== 'undefined' ? window : {});
   const query = search ?? w.location?.search ?? '';
   me.reduceFx = resolveReduceFx(query, storage);
   me.quality = getArtQuality();
   uvLayer.setQuality?.(me.quality);
   uvLayer.setAuraSource(uvAuras);
+  tracers?.setQuality(me.quality);
+  tracers?.setReduced(me.reduceFx);
   onArtSettingsChange((s) => {
     me.quality = s.quality;
     uvLayer.setQuality?.(s.quality);
+    tracers?.setQuality(s.quality);
   });
+  // F5-07: tiro de outro jogador que me acertou. Lê a fila de combate quando o jogo a lê (o jogo
+  // continua recebendo as mesmas mensagens, na mesma ordem).
+  if (tracers && netClient) {
+    const drain = netClient.drainCombat.bind(netClient);
+    netClient.drainCombat = () => {
+      const msgs = drain();
+      const shots = incomingShots(msgs);
+      if (shots.length) {
+        const others = netClient.others();
+        for (const sh of shots) tracers.incoming(shooterEye(sh.by, others, PLAYER.EYE_HEIGHT), camera.position, sh.dir, sh.weapon);
+      }
+      return msgs;
+    };
+  }
 
   const speedLines = createSpeedLinesLayer();
   speedLines.warmup(renderer);
@@ -53,6 +75,12 @@ export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, 
       /** Quantos blocos de Tinta UV ainda estão acendendo a partir do ponto de contato (F5-06). */
       uvRevealing: () => uvLayer.revealingCount,
       /** Efeitos de câmera agora (F5-09, npm run shot -- --conferir-velocidade). */
+      /** F5-07: efeitos de tiro na tela (rastros, faíscas, marcas) e limites de agora. */
+      shotFx: () => (tracers ? { tracers: tracers.tracerCount, sparks: tracers.sparkCount, decals: tracers.decalCount, limits: tracers.limits } : null),
+      /** F5-07: efeitos de tiro parados nessa parte da vida (0 a 1, npm run shot -- --conferir-tiro). `null` solta. */
+      shotFxHold: (f) => tracers?.holdFx(f),
+      /** Vira o olhar (rad) para a captura mirar num lugar certo (F5-07). */
+      aim: (yaw, pitch) => me.look(-(yaw - me.yaw) / me.sensitivity, -(pitch - me.pitch) / me.sensitivity),
       camera: () => ({ lines: speedLines.amount, linesVisible: speedLines.visible, fov: me.fov, fovBase: me.fovBase, roll: me.roll, reduced: me.reduceFx, quality: me.quality, speed: me.speed }),
     });
   }

@@ -3,6 +3,7 @@
 // do mapa ou o corpo de um alvo (a caixa do corpo, como a colisão do jogador).
 import { isSolid } from '../physics/collide.js';
 import { PLAYER } from '../constants.js';
+import { boxHitNormal } from './impact.js';
 
 /**
  * Distância até onde o raio entra numa caixa (método das fatias), ou null se não acerta.
@@ -45,7 +46,7 @@ export function targetBox(t) {
  * @param {{ map?: { boxes: Array }, targets?: Array, ignore?: object }} world alvos com { pos, ... };
  *   `ignore` é quem atira (não acerta a si mesmo)
  * @returns {{ kind: 'box'|'target'|'none', dist: number, point: {x,y,z}, target?: object, box?: object,
- *   part?: 'head'|'body' }}
+ *   part?: 'head'|'body', normal?: {x,y,z} }} normal: lado da caixa acertada (F5-07, marca de impacto)
  */
 export function castRay(origin, dir, maxDist, world = {}) {
   let best = { kind: 'none', dist: maxDist };
@@ -61,6 +62,7 @@ export function castRay(origin, dir, maxDist, world = {}) {
   }
   best.point = { x: origin.x + dir.x * best.dist, y: origin.y + dir.y * best.dist, z: origin.z + dir.z * best.dist };
   if (best.kind === 'target') best.part = hitPart(best.target, best.point);
+  if (best.kind === 'box') best.normal = boxHitNormal(best.point, dir, best.box);
   return best;
 }
 
