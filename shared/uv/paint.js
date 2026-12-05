@@ -33,6 +33,58 @@ export function sphereTouchesBox(center, radius, b) {
   return d2 <= radius * radius;
 }
 
+/** Ponto da caixa mais perto de `p` (o próprio `p` se estiver dentro). Escreve em `out` se vier. */
+export function closestPointOnBox(p, b, out = { x: 0, y: 0, z: 0 }) {
+  for (const k of ['x', 'y', 'z']) {
+    const v = p[k];
+    out[k] = v < b.min[k] ? b.min[k] : v > b.max[k] ? b.max[k] : v;
+  }
+  return out;
+}
+
+/**
+ * Ponto de contato da aura com um bloco de Tinta UV (F5-06): de onde o bloco começa a acender no
+ * desenho. É o ponto do bloco mais perto do centro da aura que encosta nele; com várias, a mais
+ * perto. Sem aura encostando (ex.: na sala o estado vem do servidor um pouco depois), usa a aura
+ * acesa mais perto; sem nenhuma aura, o centro do bloco. Sai só das auras já calculadas
+ * (shared/uv/aura.js), então funciona igual no jogo sozinho e na sala, sem mensagem nova de rede.
+ * @param {{ min: object, max: object }} b bloco
+ * @param {Array<{ center: {x:number,y:number,z:number}, radius: number }>} auras
+ * @param {{x:number,y:number,z:number}} [out] onde escrever (para não criar objeto)
+ */
+export function uvContactPoint(b, auras, out = { x: 0, y: 0, z: 0 }) {
+  let best = null;
+  let bestD2 = Infinity;
+  let bestTouch = false;
+  const near = { x: 0, y: 0, z: 0 };
+  for (const a of auras ?? []) {
+    if (!a || !(a.radius > 0)) continue;
+    closestPointOnBox(a.center, b, near);
+    const d2 = (a.center.x - near.x) ** 2 + (a.center.y - near.y) ** 2 + (a.center.z - near.z) ** 2;
+    const touch = d2 <= a.radius * a.radius;
+    // Quem encosta ganha de quem não encosta; entre iguais, o mais perto.
+    if ((touch && !bestTouch) || (touch === bestTouch && d2 < bestD2)) {
+      best = a;
+      bestD2 = d2;
+      bestTouch = touch;
+    }
+  }
+  if (!best) {
+    out.x = (b.min.x + b.max.x) / 2;
+    out.y = (b.min.y + b.max.y) / 2;
+    out.z = (b.min.z + b.max.z) / 2;
+    return out;
+  }
+  return closestPointOnBox(best.center, b, out);
+}
+
+/** Distância do ponto `p` ao canto do bloco mais longe dele (até onde o acender precisa chegar). */
+export function farthestCornerDistance(p, b) {
+  let d2 = 0;
+  for (const k of ['x', 'y', 'z']) d2 += Math.max(Math.abs(p[k] - b.min[k]), Math.abs(p[k] - b.max[k])) ** 2;
+  return Math.sqrt(d2);
+}
+
 /** Escreve aceso/apagado de cada bloco no campo `active` (o que a colisão e o desenho leem). */
 function writeActive(state) {
   state.boxes.forEach((b, i) => {

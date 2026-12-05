@@ -20,6 +20,7 @@ import { playerAura } from '../shared/uv/aura.js';
 import { applyUvState, stepUvMirror } from '../shared/uv/sync.js';
 import { addUvChargeBonus } from '../shared/combat/charge.js';
 import { createUvPaintLayer } from './world/uvPaint.js';
+import { iniciarEfeitosVisuais } from './world/visualFx.js';
 import { createMapMeshes } from './world/mapRenderer.js';
 import { createLocalPlayer, resolveSensitivity, resolveFov } from './player/localPlayer.js';
 import { createStartScreen } from './ui/startScreen.js';
@@ -324,6 +325,7 @@ if (new URLSearchParams(window.location.search).get('teste') === '1') {
     uv: () => ({ timers: uvPaint.timers.slice(), server: !!netClient?.inRoom }),
   };
 }
+iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug, storage }); // F5-06 e F5-09 (Executor)
 let lastFrame = performance.now();
 // Diagnóstico do mouse no F3 (bug relatado: câmera travada na corrida na parede).
 let lastFrameMouse = { x: 0, y: 0 };
