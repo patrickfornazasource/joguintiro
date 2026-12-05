@@ -96,20 +96,18 @@ export function drawDrip(ctx, eCtx, x, y, color, rng, emissiveAlpha = 0.4, scale
 }
 
 /**
- * Traço de spray rápido e orgânico (sem criar milhares de gradientes radiais):
- * tremido à mão, espessura variável, névoa de spray, respingos nas bordas e escorridos.
+ * Traco nitido de arte urbana (sem borrao nem nevoa de spray):
+ * contorno preto firme, sombra 3D limpa, preenchimento solido, brilho fino e escorridos nitidos.
  */
 export function sprayPolyline(ctx, eCtx, pts, opts) {
   const {
     color,
-    outlineColor = '#140f20',
+    outlineColor = '#120e1c',
     width = 8,
-    wobble = 2.0,
-    spatter = 0.7,
-    dripChance = 0.05,
+    dripChance = 0.04,
     emissiveAlpha = 0.36,
     emScale = 0.5,
-    alpha = 0.88,
+    alpha = 0.94,
     outlined = true,
     shadow3d = false,
     stencil = false,
@@ -118,107 +116,80 @@ export function sprayPolyline(ctx, eCtx, pts, opts) {
 
   if (pts.length < 2) return;
 
-  const samples = [];
-  const phase = rng() * 10;
-  const stepPx = Math.max(2.8, width * 0.36);
-  for (let i = 0; i < pts.length - 1; i++) {
-    const [x0, y0] = pts[i];
-    const [x1, y1] = pts[i + 1];
-    const dist = Math.hypot(x1 - x0, y1 - y0);
-    const steps = Math.max(2, Math.ceil(dist / stepPx));
-    for (let s = 0; s <= steps; s++) {
-      if (i > 0 && s === 0) continue;
-      const t = s / steps;
-      const u = (i + t) / (pts.length - 1);
-      // Pequenas falhas propositais em modo stencil
-      if (stencil && rng() < 0.09) continue;
-      const jx = (rng() - 0.5) * wobble * 2 + Math.sin(u * 13 + phase) * wobble * 0.45;
-      const jy = (rng() - 0.5) * wobble * 2 + Math.cos(u * 11 + phase) * wobble * 0.45;
-      const taper = 0.72 + 0.36 * Math.sin(u * Math.PI) + (rng() - 0.5) * 0.32;
-      samples.push({
-        x: x0 + (x1 - x0) * t + jx,
-        y: y0 + (y1 - y0) * t + jy,
-        r: Math.max(1.2, width * 0.5 * taper),
-      });
-    }
-  }
-  if (!samples.length) return;
-
   const [cr, cg, cb] = hexToRgb(color);
   const [or, og, ob] = hexToRgb(outlineColor);
 
-  // 1. Névoa de spray leve (círculos translúcidos baratos, 10x mais rápido que gradiente radial)
-  ctx.fillStyle = `rgba(${cr},${cg},${cb},${(0.11 * alpha).toFixed(3)})`;
-  ctx.beginPath();
-  for (let i = 0; i < samples.length; i += 2) {
-    const p = samples[i];
-    const mr = p.r * 1.95;
-    ctx.moveTo(p.x + mr, p.y);
-    ctx.arc(p.x, p.y, mr, 0, Math.PI * 2);
-  }
-  ctx.fill();
+  const traceSmooth = (target, ox = 0, oy = 0, scale = 1) => {
+    target.beginPath();
+    target.moveTo((pts[0][0] + ox) * scale, (pts[0][1] + oy) * scale);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = (pts[i][0] + pts[i + 1][0]) * 0.5;
+      const my = (pts[i][1] + pts[i + 1][1]) * 0.5;
+      target.quadraticCurveTo(
+        (pts[i][0] + ox) * scale,
+        (pts[i][1] + oy) * scale,
+        (mx + ox) * scale,
+        (my + oy) * scale,
+      );
+    }
+    const last = pts[pts.length - 1];
+    target.lineTo((last[0] + ox) * scale, (last[1] + oy) * scale);
+  };
 
-  // 2. Extrusão 3D com sombra deslocada (estilo 3dSombra)
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (stencil) ctx.setLineDash([Math.max(8, width * 1.8), Math.max(2, width * 0.35)]);
+
+  // 1. Sombra 3D solida e nitida (estilo throw-up / wildstyle)
   if (shadow3d) {
-    const off = Math.max(4, width * 0.58);
-    ctx.fillStyle = `rgba(${or},${og},${ob},${Math.min(0.92, alpha * 0.92).toFixed(3)})`;
-    ctx.beginPath();
-    for (const p of samples) {
-      const rr = p.r * 1.32;
-      ctx.moveTo(p.x + off + rr, p.y + off * 1.1);
-      ctx.arc(p.x + off, p.y + off * 1.1, rr, 0, Math.PI * 2);
-    }
-    ctx.fill();
+    const off = Math.max(4, width * 0.55);
+    ctx.strokeStyle = `rgba(${or},${og},${ob},${Math.min(0.95, alpha).toFixed(3)})`;
+    ctx.lineWidth = width * 1.28;
+    traceSmooth(ctx, off, off * 1.15, 1);
+    ctx.stroke();
   }
 
-  // 3. Contorno escuro irregular
+  // 2. Contorno preto firme e limpo (zero tremor borrado)
   if (outlined) {
-    ctx.fillStyle = `rgba(${or},${og},${ob},${Math.min(0.94, alpha + 0.06).toFixed(3)})`;
-    ctx.beginPath();
-    for (const p of samples) {
-      const ox = 1.6 + (rng() - 0.5) * 1.6;
-      const oy = 2.0 + (rng() - 0.5) * 1.6;
-      const rr = p.r * (1.34 + (rng() - 0.5) * 0.22);
-      ctx.moveTo(p.x + ox + rr, p.y + oy);
-      ctx.arc(p.x + ox, p.y + oy, rr, 0, Math.PI * 2);
-    }
-    ctx.fill();
+    ctx.strokeStyle = `rgba(${or},${og},${ob},${Math.min(0.96, alpha + 0.04).toFixed(3)})`;
+    ctx.lineWidth = width + Math.max(3.6, width * 0.52);
+    traceSmooth(ctx, 0.8, 1.0, 1);
+    ctx.stroke();
   }
 
-  // 4. Núcleo de tinta irregular + respingos nas bordas
-  for (const p of samples) {
-    ctx.fillStyle = `rgba(${cr},${cg},${cb},${(alpha * (0.76 + rng() * 0.24)).toFixed(3)})`;
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y, p.r * (0.88 + rng() * 0.24), p.r * (0.80 + rng() * 0.28), rng() * Math.PI, 0, Math.PI * 2);
-    ctx.fill();
+  // 3. Preenchimento principal nitido e solido
+  ctx.strokeStyle = `rgba(${cr},${cg},${cb},${alpha.toFixed(3)})`;
+  ctx.lineWidth = width;
+  traceSmooth(ctx, 0, 0, 1);
+  ctx.stroke();
 
-    const dots = Math.round(spatter * (1 + rng() * 2));
-    for (let d = 0; d < dots; d++) {
-      const ang = rng() * Math.PI * 2;
-      const dist = p.r * (0.85 + rng() * 1.5);
-      const sz = 1 + rng() * 1.8;
-      ctx.fillStyle = `rgba(${cr},${cg},${cb},${(alpha * (0.24 + rng() * 0.42)).toFixed(3)})`;
-      ctx.fillRect(p.x + Math.cos(ang) * dist, p.y + Math.sin(ang) * dist, sz, sz);
-    }
+  // 4. Filete fino de brilho interno para acabamento limpo de marcador/tinta
+  if (width >= 6.5 && !stencil) {
+    ctx.strokeStyle = `rgba(255,255,255,${(0.32 * alpha).toFixed(3)})`;
+    ctx.lineWidth = Math.max(1.2, width * 0.20);
+    traceSmooth(ctx, -width * 0.16, -width * 0.16, 1);
+    ctx.stroke();
   }
+  ctx.restore();
 
-  // 5. Emissivo em meia resolução (brilho suave e barato de VRAM)
+  // 5. Emissivo nitido (quando usado nos degraus ou faixas)
   if (eCtx && emissiveAlpha > 0) {
-    eCtx.fillStyle = `rgba(${cr},${cg},${cb},${emissiveAlpha.toFixed(3)})`;
-    eCtx.beginPath();
-    for (const p of samples) {
-      const rr = Math.max(0.9, p.r * 0.9 * emScale);
-      eCtx.moveTo(p.x * emScale + rr, p.y * emScale);
-      eCtx.arc(p.x * emScale, p.y * emScale, rr, 0, Math.PI * 2);
-    }
-    eCtx.fill();
+    eCtx.save();
+    eCtx.lineCap = 'round';
+    eCtx.lineJoin = 'round';
+    eCtx.strokeStyle = `rgba(${cr},${cg},${cb},${emissiveAlpha.toFixed(3)})`;
+    eCtx.lineWidth = Math.max(1.2, width * emScale);
+    traceSmooth(eCtx, 0, 0, emScale);
+    eCtx.stroke();
+    eCtx.restore();
   }
 
-  // 6. Escorridos irregulares
-  if (dripChance > 0) {
-    for (const p of samples) {
-      if (rng() < dripChance) {
-        drawDrip(ctx, eCtx, p.x + (rng() - 0.5) * p.r, p.y + p.r * 0.5, color, rng, emissiveAlpha * 0.9, Math.max(0.45, width / 12), emScale);
+  // 6. Poucos escorridos nitidos e bem desenhados (apenas no estilo drip)
+  if (dripChance > 0 && rng) {
+    for (let i = 0; i < pts.length; i++) {
+      if (rng() < dripChance * 1.4) {
+        drawDrip(ctx, eCtx, pts[i][0], pts[i][1] + width * 0.35, color, rng, emissiveAlpha * 0.85, Math.max(0.45, width / 12), emScale);
       }
     }
   }

@@ -13,11 +13,11 @@ import {
 } from './graffiti.js';
 import { ILLUSTRATED_ART_BYTES } from './illustratedGraffiti.js';
 
-/** Perfis de qualidade para resolucao das texturas de parede + arte ilustrada (sempre abaixo de 80 MB). */
+/** Perfis de qualidade para resolucao das texturas de parede + 24 pecas + 2 murais (sempre abaixo de 80 MB). */
 export const QUALITY_PRESETS = Object.freeze({
-  baixa: Object.freeze({ pxPerMeter: 36, maxSide: 512, minSide: 96, budgetBytes: 50 * 1024 * 1024 }),
-  media: Object.freeze({ pxPerMeter: 56, maxSide: 1024, minSide: 160, budgetBytes: 64 * 1024 * 1024 }),
-  alta: Object.freeze({ pxPerMeter: 84, maxSide: 1536, minSide: 192, budgetBytes: 76 * 1024 * 1024 }),
+  baixa: Object.freeze({ pxPerMeter: 34, maxSide: 512, minSide: 96, budgetBytes: 58 * 1024 * 1024 }),
+  media: Object.freeze({ pxPerMeter: 54, maxSide: 1024, minSide: 160, budgetBytes: 68 * 1024 * 1024 }),
+  alta: Object.freeze({ pxPerMeter: 80, maxSide: 1536, minSide: 192, budgetBytes: 76 * 1024 * 1024 }),
 });
 
 /** Teto maximo absoluto permitido de memoria de texturas (80 MB). */
@@ -214,7 +214,7 @@ export function createSubsoloMaterials(mapId = 'sandbox', { quality = null } = {
       materialKind,
       seed,
       excludePieceIds,
-      cleanBase: true,
+      cleanBase: false,
     });
 
     let material;

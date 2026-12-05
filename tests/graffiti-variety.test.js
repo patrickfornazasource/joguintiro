@@ -127,9 +127,9 @@ test('iluminacao Etapa C: no maximo 6 PointLights reais (2 em baixa), nevoa leve
   setArtQuality(prevQ);
 });
 
-test('16 pecas ilustradas e 2 murais aprovados existem em public/art, sem repetir peca lado a lado', () => {
+test('24 pecas ilustradas e 2 murais aprovados existem em public/art, sem repetir peca lado a lado', () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  assert.equal(ILLUSTRATED_PIECES.length, 16);
+  assert.equal(ILLUSTRATED_PIECES.length, 24);
   for (const p of ILLUSTRATED_PIECES) {
     const abs = path.join(root, 'public', p.url.replace(/^\//, ''));
     assert.ok(fs.existsSync(abs), `falta arquivo da peca: ${p.url}`);
@@ -142,9 +142,9 @@ test('16 pecas ilustradas e 2 murais aprovados existem em public/art, sem repeti
   for (const map of [sandbox, treino]) {
     const panels = collectWallPanels(map.boxes);
     const placements = planIllustratedPlacements(panels, map.id);
-    assert.ok(placements.length >= 16, `${map.id}: poucas pecas ilustradas (${placements.length})`);
+    assert.ok(placements.length >= 24, `${map.id}: poucas pecas ilustradas (${placements.length})`);
     const uniqueUsed = new Set(placements.map((p) => p.pieceId));
-    assert.ok(uniqueUsed.size >= 12, `${map.id}: baixa variedade de pecas (${uniqueUsed.size}/16)`);
+    assert.ok(uniqueUsed.size >= 20, `${map.id}: baixa variedade de pecas (${uniqueUsed.size}/24)`);
 
     // Confere zero repeticao dentro do mesmo painel e em secoes vizinhas da mesma parede
     const byPanel = new Map();

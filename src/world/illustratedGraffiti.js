@@ -5,24 +5,32 @@
 import * as THREE from 'three';
 import { createSeededRng } from './graffiti.js';
 
-/** Catalogo das 16 pecas ilustradas aprovadas em public/art/pecas/ (512x512 WebP transparente). */
+/** Catalogo das 24 pecas ilustradas aprovadas em public/art/pecas/ (512x512 WebP transparente). */
 export const ILLUSTRATED_PIECES = Object.freeze([
-  { id: '01-luz-negra-wildstyle', url: '/art/pecas/01-luz-negra-wildstyle.webp', kind: 'word', scaleBias: 1.16 },
-  { id: '02-subsolo-throwup', url: '/art/pecas/02-subsolo-throwup.webp', kind: 'word', scaleBias: 1.10 },
-  { id: '03-corre-wildstyle', url: '/art/pecas/03-corre-wildstyle.webp', kind: 'word', scaleBias: 1.12 },
-  { id: '04-rush-subway', url: '/art/pecas/04-rush-subway.webp', kind: 'word', scaleBias: 1.10 },
-  { id: '05-tag-v1b3', url: '/art/pecas/05-tag-v1b3.webp', kind: 'word', scaleBias: 0.96 },
-  { id: '06-frase-nao-para', url: '/art/pecas/06-frase-nao-para.webp', kind: 'word', scaleBias: 1.06 },
-  { id: '07-frase-sem-freio', url: '/art/pecas/07-frase-sem-freio.webp', kind: 'word', scaleBias: 1.08 },
-  { id: '08-tag-zero-99', url: '/art/pecas/08-tag-zero-99.webp', kind: 'word', scaleBias: 0.96 },
-  { id: '09-caveira-coroa', url: '/art/pecas/09-caveira-coroa.webp', kind: 'char', scaleBias: 1.04 },
-  { id: '10-olho-escorrendo', url: '/art/pecas/10-olho-escorrendo.webp', kind: 'symbol', scaleBias: 1.00 },
-  { id: '11-fantasma-neon', url: '/art/pecas/11-fantasma-neon.webp', kind: 'char', scaleBias: 0.98 },
-  { id: '12-lata-spray', url: '/art/pecas/12-lata-spray.webp', kind: 'char', scaleBias: 1.04 },
-  { id: '13-coroa-neon', url: '/art/pecas/13-coroa-neon.webp', kind: 'symbol', scaleBias: 0.94 },
-  { id: '14-boca-presas', url: '/art/pecas/14-boca-presas.webp', kind: 'symbol', scaleBias: 0.96 },
-  { id: '15-setas-raios', url: '/art/pecas/15-setas-raios.webp', kind: 'symbol', scaleBias: 1.00 },
-  { id: '16-mascara-estrela', url: '/art/pecas/16-mascara-estrela.webp', kind: 'symbol', scaleBias: 1.02 },
+  { id: '01-luz-negra-wildstyle', url: '/art/pecas/01-luz-negra-wildstyle.webp', kind: 'word', scaleBias: 1.18 },
+  { id: '02-subsolo-throwup', url: '/art/pecas/02-subsolo-throwup.webp', kind: 'word', scaleBias: 1.12 },
+  { id: '03-corre-wildstyle', url: '/art/pecas/03-corre-wildstyle.webp', kind: 'word', scaleBias: 1.14 },
+  { id: '04-rush-subway', url: '/art/pecas/04-rush-subway.webp', kind: 'word', scaleBias: 1.12 },
+  { id: '05-tag-v1b3', url: '/art/pecas/05-tag-v1b3.webp', kind: 'word', scaleBias: 0.98 },
+  { id: '06-frase-nao-para', url: '/art/pecas/06-frase-nao-para.webp', kind: 'word', scaleBias: 1.08 },
+  { id: '07-frase-sem-freio', url: '/art/pecas/07-frase-sem-freio.webp', kind: 'word', scaleBias: 1.10 },
+  { id: '08-tag-zero-99', url: '/art/pecas/08-tag-zero-99.webp', kind: 'word', scaleBias: 0.98 },
+  { id: '09-caveira-coroa', url: '/art/pecas/09-caveira-coroa.webp', kind: 'char', scaleBias: 1.06 },
+  { id: '10-olho-escorrendo', url: '/art/pecas/10-olho-escorrendo.webp', kind: 'symbol', scaleBias: 1.02 },
+  { id: '11-fantasma-neon', url: '/art/pecas/11-fantasma-neon.webp', kind: 'char', scaleBias: 1.00 },
+  { id: '12-lata-spray', url: '/art/pecas/12-lata-spray.webp', kind: 'char', scaleBias: 1.06 },
+  { id: '13-coroa-neon', url: '/art/pecas/13-coroa-neon.webp', kind: 'symbol', scaleBias: 0.96 },
+  { id: '14-boca-presas', url: '/art/pecas/14-boca-presas.webp', kind: 'symbol', scaleBias: 0.98 },
+  { id: '15-setas-raios', url: '/art/pecas/15-setas-raios.webp', kind: 'symbol', scaleBias: 1.02 },
+  { id: '16-mascara-estrela', url: '/art/pecas/16-mascara-estrela.webp', kind: 'symbol', scaleBias: 1.04 },
+  { id: '17-velocidade-wildstyle', url: '/art/pecas/17-velocidade-wildstyle.webp', kind: 'word', scaleBias: 1.20 },
+  { id: '18-caos-throwup', url: '/art/pecas/18-caos-throwup.webp', kind: 'word', scaleBias: 1.12 },
+  { id: '19-pulso-tag', url: '/art/pecas/19-pulso-tag.webp', kind: 'word', scaleBias: 1.10 },
+  { id: '20-fuga-subway', url: '/art/pecas/20-fuga-subway.webp', kind: 'word', scaleBias: 1.10 },
+  { id: '21-pantera-neon', url: '/art/pecas/21-pantera-neon.webp', kind: 'char', scaleBias: 1.08 },
+  { id: '22-tenis-parkour', url: '/art/pecas/22-tenis-parkour.webp', kind: 'char', scaleBias: 1.06 },
+  { id: '23-boombox-raios', url: '/art/pecas/23-boombox-raios.webp', kind: 'symbol', scaleBias: 1.06 },
+  { id: '24-sorriso-toxico', url: '/art/pecas/24-sorriso-toxico.webp', kind: 'char', scaleBias: 1.00 },
 ]);
 
 /** Os 2 murais grandes aprovados (Etapa D, 1024x1024 WebP). */
@@ -139,14 +147,14 @@ export function planIllustratedPlacements(panels, mapId = 'sandbox') {
 
     let slotCount = 0;
     if (isLargePerimeter) {
-      // Paredes externas grandes: 2 a 3 pecas bem espacadas (parede respira, sem poluir)
-      slotCount = panel.widthM >= 17 ? (rng() > 0.35 ? 3 : 2) : 2;
+      // Paredes externas grandes: 3 a 4 destaques ilustrados por cima da pichacao densa de fundo
+      slotCount = panel.widthM >= 16 ? 4 : 3;
     } else if (isMediumWall) {
-      // Paredes de corrida ou blocos largos: 1 a 2 pecas limpas
-      slotCount = panel.widthM >= 11 ? 2 : 1;
+      // Paredes de corrida ou blocos largos: 2 a 3 pecas limpas
+      slotCount = panel.widthM >= 11 ? 3 : 2;
     } else {
-      // Blocos menores de cobertura: ~55% ganham 1 peca limpa, resto fica concreto limpo
-      slotCount = rng() < 0.55 ? 1 : 0;
+      // Blocos menores de cobertura: ~75% ganham 1 peca limpa
+      slotCount = rng() < 0.75 ? 1 : 0;
     }
 
     if (slotCount === 0) {
@@ -224,22 +232,11 @@ export function planIllustratedPlacements(panels, mapId = 'sandbox') {
   return placements;
 }
 
-// Cache compartilhado de materiais (16 pecas + 2 murais): zero vazamento e contagem fixa de texturas na GPU
+// Cache compartilhado de materiais (24 pecas + 2 murais): zero vazamento e contagem fixa de texturas na GPU
 const pieceMatCache = new Map();
 const muralMatCache = new Map();
-let sharedImageLoader = null;
+let sharedTextureLoader = null;
 let sharedMuralAlphaMap = null;
-let sharedPlaceholderCanvas = null;
-
-/** Canvas 1x1 transparente para reservar o slot da textura na GPU ja no 1o quadro (zero subida tardia em --morrer). */
-function getPlaceholderCanvas() {
-  if (sharedPlaceholderCanvas || typeof document === 'undefined') return sharedPlaceholderCanvas;
-  const c = document.createElement('canvas');
-  c.width = 2;
-  c.height = 2;
-  sharedPlaceholderCanvas = c;
-  return c;
-}
 
 /** Mascara alfa suave nas bordas dos murais para fundir a arte direto na parede sem cara de adesivo quadrado. */
 function getMuralEdgeAlphaMap() {
@@ -272,18 +269,13 @@ function getMuralEdgeAlphaMap() {
   return sharedMuralAlphaMap;
 }
 
-/** Cria textura com slot WebGL imediato e atualiza in-place assim que o WebP termina de carregar. */
+/** Carrega textura WebP em resolucao nativa (evita texStorage2D imutavel de placeholder menor). */
 function loadStableTexture(url) {
-  const tex = new THREE.Texture(getPlaceholderCanvas());
+  if (!sharedTextureLoader) sharedTextureLoader = new THREE.TextureLoader();
+  const tex = sharedTextureLoader.load(url);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   tex.generateMipmaps = true;
-  tex.needsUpdate = true;
-  if (!sharedImageLoader) sharedImageLoader = new THREE.ImageLoader();
-  sharedImageLoader.load(url, (img) => {
-    tex.image = img;
-    tex.needsUpdate = true;
-  });
   return tex;
 }
 

@@ -120,12 +120,12 @@ function createGodRayTexture() {
 function zoneLightsForMap(mapId) {
   if (mapId === 'treino') {
     return [
-      { color: ART_PALETTE.CYAN, pos: [-25, 11, 77], intensity: 108, distance: 58, decay: 1.56 },
-      { color: ART_PALETTE.LIME, pos: [30, 11, 77], intensity: 102, distance: 58, decay: 1.56 },
-      { color: ART_PALETTE.CYAN, pos: [77, 10.5, 38], intensity: 122, distance: 50, decay: 1.62 },
-      { color: ART_PALETTE.PINK, pos: [77, 10.5, 2], intensity: 126, distance: 52, decay: 1.62 },
-      { color: ART_PALETTE.LIME, pos: [8, 10.5, -77], intensity: 120, distance: 66, decay: 1.52 },
-      { color: ART_PALETTE.AMBER, pos: [-77, 9.5, -36], intensity: 118, distance: 58, decay: 1.55 },
+      { color: ART_PALETTE.CYAN, pos: [-25, 11, 77], intensity: 118, distance: 80, decay: 1.42 },
+      { color: ART_PALETTE.LIME, pos: [30, 11, 77], intensity: 112, distance: 80, decay: 1.42 },
+      { color: ART_PALETTE.CYAN, pos: [77, 10.5, 38], intensity: 126, distance: 72, decay: 1.48 },
+      { color: ART_PALETTE.PINK, pos: [77, 10.5, 2], intensity: 132, distance: 76, decay: 1.46 },
+      { color: ART_PALETTE.LIME, pos: [8, 10.5, -77], intensity: 128, distance: 86, decay: 1.40 },
+      { color: ART_PALETTE.AMBER, pos: [-77, 9.5, -36], intensity: 124, distance: 82, decay: 1.42 },
     ];
   }
   // Sandbox: 4 zonas distintas (ambar na frente/escada, ciano na esquerda, rosa na direita, verde UV no salto)
@@ -309,14 +309,14 @@ export function applySubsoloLighting(scene, map, renderer = null) {
   const isTreino = mapId === 'treino';
   const quality = getArtQuality();
 
-  // Mistura A+B: Sandbox com contraste noturno mais forte (A+B), Treino puxado para perto da B (legivel em todos os corredores)
-  const bg = isTreino ? 0x181d2b : 0x141824;
-  const fogDensity = isTreino ? 0.0040 : 0.0056;
-  const hemiSky = isTreino ? 0xa4b8d8 : 0x869cc4;
-  const hemiGround = isTreino ? 0x5c5856 : 0x424044;
-  const hemiBase = isTreino ? 0.88 : 0.74;
-  const dirColor = isTreino ? 0xf2f4ff : 0xebf0ff;
-  const dirBase = isTreino ? 0.72 : 0.60;
+  // Mistura A+B: Sandbox com contraste noturno mais forte (A+B), Treino mais claro longe das zonas de luz (pedido do Revisor)
+  const bg = isTreino ? 0x1d2232 : 0x141824;
+  const fogDensity = isTreino ? 0.0036 : 0.0056;
+  const hemiSky = isTreino ? 0xb4c6e6 : 0x869cc4;
+  const hemiGround = isTreino ? 0x6c6866 : 0x424044;
+  const hemiBase = isTreino ? 1.06 : 0.74;
+  const dirColor = isTreino ? 0xf5f7ff : 0xebf0ff;
+  const dirBase = isTreino ? 0.84 : 0.60;
   const dirPos = isTreino ? [16, 24, 14] : [18, 22, -16];
 
   if (renderer) {

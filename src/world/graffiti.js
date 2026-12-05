@@ -117,15 +117,16 @@ export function planWallComposition({
   const dominantColor = dominantColorOverride ?? WALL_DOMINANT_COLORS[domIdx];
   const accentColor = WALL_DOMINANT_COLORS[(domIdx + 1 + Math.floor(rng() * (WALL_DOMINANT_COLORS.length - 1))) % WALL_DOMINANT_COLORS.length];
 
-  // Escala a contagem de peças pela área visível da parede
+  // Escala a contagem de pecas pela area visivel: galpao tomado por camadas densas e nitidas,
+  // mantendo no maximo 23 pecas por painel (23 + 23 <= 48 pecas: zero repeticao lado a lado!)
   const area = Math.max(4, Math.min(280, widthM * heightM));
-  const areaFactor = Math.max(0.55, Math.min(1.65, Math.sqrt(area / 60)));
+  const areaFactor = Math.max(0.60, Math.min(1.30, Math.sqrt(area / 65)));
 
   const counts =
-    density === 'cheia' ? { old: Math.round(5 * areaFactor), mid: Math.round(7 * areaFactor), fresh: 3 }
-    : density === 'media' ? { old: Math.round(3 * areaFactor), mid: Math.round(4 * areaFactor), fresh: 2 }
-    : density === 'painel' ? { old: Math.round(3 * areaFactor), mid: Math.round(2 * areaFactor), fresh: 2 }
-    : { old: 2, mid: 1, fresh: 1 }; // limpa
+    density === 'cheia' ? { old: Math.round(6 * areaFactor), mid: Math.round(8 * areaFactor), fresh: 5 }
+    : density === 'media' ? { old: Math.round(5 * areaFactor), mid: Math.round(7 * areaFactor), fresh: 4 }
+    : density === 'painel' ? { old: Math.round(5 * areaFactor), mid: Math.round(6 * areaFactor), fresh: 4 }
+    : { old: 3, mid: 4, fresh: 2 }; // limpa (ainda com grafite, nunca parede pelada)
 
   const excluded = new Set(excludePieceIds);
   const usedOnWall = new Set();
@@ -426,7 +427,7 @@ export function generateUniqueWallTextures({
   materialKind = 'concrete', // 'brick' | 'concrete'
   seed = 101,
   excludePieceIds = [],
-  cleanBase = true,
+  cleanBase = false,
   makeCanvas = defaultMakeCanvas,
 }) {
   const plan = planWallComposition({ seed, widthM, heightM, excludePieceIds });
@@ -436,30 +437,23 @@ export function generateUniqueWallTextures({
   const ctx = colorCanvas.getContext('2d');
   const rng = createSeededRng(seed + 997);
 
-  // (i) Base limpa de tijolo/concreto arquitetonico (sem borrao nem rabisco procedural forcado)
+  // (i) Base de tijolo/concreto arquitetonico
   paintWallBase(ctx, widthPx, heightPx, widthM, heightM, materialKind, rng);
 
   if (cleanBase) {
     return { colorCanvas, emissiveCanvas: null, plan };
   }
 
-  const emScale = 0.5;
-  const emW = Math.max(64, Math.round(widthPx * emScale));
-  const emH = Math.max(64, Math.round(heightPx * emScale));
-  const emissiveCanvas = makeCanvas(emW, emH);
-  if (!emissiveCanvas) return { colorCanvas, emissiveCanvas: null, plan };
-  const eCtx = emissiveCanvas.getContext('2d');
-  eCtx.fillStyle = '#000000';
-  eCtx.fillRect(0, 0, emW, emH);
-
+  // Sem emissivo separado na base: a iluminacao A+B acende a pichacao densa naturalmente,
+  // mantendo os jogadores, os murais e as 24 pecas ilustradas sempre acima na hierarquia.
   const refDim = Math.min(widthPx, heightPx);
-  const drawLayerPieces = (layerName, { alpha, mute, emAlpha }) => {
+  const drawLayerPieces = (layerName, { alpha, mute }) => {
     for (const pl of plan.placements) {
       if (pl.layer !== layerName) continue;
       const x = pl.nx * widthPx;
       const y = pl.ny * heightPx;
-      const size = Math.max(36, refDim * (pl.isHero ? 0.52 : 0.25) * pl.scale);
-      pl.piece.draw(ctx, eCtx, {
+      const size = Math.max(48, refDim * (pl.isHero ? 0.66 : 0.36) * pl.scale);
+      pl.piece.draw(ctx, null, {
         x,
         y,
         size,
@@ -468,44 +462,32 @@ export function generateUniqueWallTextures({
         color: muteHex(pl.color, mute),
         accent: muteHex(pl.accent, mute * 0.8),
         alpha,
-        emAlpha,
-        emScale,
+        emAlpha: 0,
+        emScale: 0.5,
         rng,
       });
     }
   };
 
-  // (ii) Pichação ANTIGA e apagada por baixo
-  drawLayerPieces('antiga', { alpha: 0.34, mute: 0.42, emAlpha: 0.08 });
+  // (ii) Camada antiga: tags e throw-ups nitidos em tom mais fechado por baixo (sem borrao)
+  drawLayerPieces('antiga', { alpha: 0.56, mute: 0.42 });
 
-  // (iii) Retângulos de tinta chapada cobrindo parte da pichação antiga
-  paintBuffPatches(ctx, eCtx, widthPx, heightPx, plan.buffPatches, emScale, rng);
+  // (iii) Camada media: parede tomada por letras, assinaturas, frases e simbolos nitidos (um pouco menos saturada que os destaques)
+  drawLayerPieces('media', { alpha: 0.78, mute: 0.28 });
 
-  // (iv) Pichação MÉDIA
-  drawLayerPieces('media', { alpha: 0.78, mute: 0.16, emAlpha: 0.36 });
+  // (iv) Camada nova: destaques limpos e bem contornados (ainda abaixo das 24 pecas ilustradas, dos murais e dos jogadores)
+  drawLayerPieces('nova', { alpha: 0.88, mute: 0.20 });
 
-  // (v) Pichação NOVA e forte por cima em poucos pontos de interesse (cores neon vivas, ainda abaixo dos jogadores)
-  drawLayerPieces('nova', { alpha: 0.94, mute: 0.04, emAlpha: 0.58 });
-
-  // (vi) Escorridos irregulares e respingos finais
-  const dripCount = plan.density === 'cheia' ? 22 : plan.density === 'media' ? 14 : plan.density === 'painel' ? 12 : 5;
-  const domMuted = muteHex(plan.dominantColor, 0.08);
-  const accMuted = muteHex(plan.accentColor, 0.14);
+  // Poucos escorridos nitidos pontuais (zero nuvem borrada de sprayCloud)
+  const dripCount = plan.density === 'cheia' ? 10 : plan.density === 'media' ? 7 : 4;
+  const domMuted = muteHex(plan.dominantColor, 0.14);
+  const accMuted = muteHex(plan.accentColor, 0.18);
   for (let i = 0; i < dripCount; i++) {
     const col = i % 3 === 0 ? accMuted : domMuted;
-    drawDrip(ctx, eCtx, rng() * widthPx, rng() * (heightPx * 0.78), col, rng, 0.42, (0.55 + rng() * 1.1) * (refDim / 512), emScale);
-  }
-  const cloudCount = plan.density === 'limpa' ? 4 : 10;
-  for (let i = 0; i < cloudCount; i++) {
-    const col = i % 3 === 0 ? accMuted : domMuted;
-    sprayCloud(ctx, rng() * widthPx, rng() * heightPx, (26 + rng() * 52) * (refDim / 512), col, 48, rng, 0.24);
+    drawDrip(ctx, null, rng() * widthPx, rng() * (heightPx * 0.72), col, rng, 0, (0.5 + rng() * 0.85) * (refDim / 512), 0.5);
   }
 
-  if (materialKind === 'brick') {
-    reEtchBrickMortar(ctx, eCtx, widthPx, heightPx, widthM, heightM, emScale);
-  }
-
-  return { colorCanvas, emissiveCanvas, plan };
+  return { colorCanvas, emissiveCanvas: null, plan };
 }
 
 /**
