@@ -614,6 +614,18 @@ export const UV = Object.freeze({
   CHARGE_UV_BONUS_MAX: 3,
   /** Espera para o mesmo bloco dar bônus de novo ao mesmo jogador (s, F4-06). Sugestão provisória da ficha. */
   CHARGE_UV_BLOCK_INTERVAL: 10,
+  /**
+   * Rastro de pichação (F4-05, GDD seção 3, Pilar 3): velocidade horizontal a partir da qual o
+   * jogador deixa marcas de tinta por onde passa (m/s). Sugestão provisória da ficha: igual à da aura
+   * (UV_AURA_MIN_SPEED). A regra fica em shared/uv/trail.js.
+   */
+  TRAIL_MIN_SPEED: 15,
+  /** Distância entre duas marcas seguidas do rastro (m, F4-05). Sugestão provisória da ficha. */
+  TRAIL_SPACING: 1,
+  /** Quanto tempo uma marca do rastro leva para sumir (s, F4-05). Sugestão provisória da ficha. */
+  TRAIL_TIME: 8,
+  /** Máximo de marcas de um jogador ao mesmo tempo; passou disso, a mais velha sai (marcas, F4-05). */
+  TRAIL_MAX_MARKS: 200,
 });
 
 /**

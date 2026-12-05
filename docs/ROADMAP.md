@@ -115,7 +115,7 @@ Objetivo: correr, pular, deslizar e correr na parede precisa ser gostoso **antes
 - [x] **F4-02 Superfícies de Tinta UV.** Inativas: invisíveis e sem colisão. Na aura: ficam sólidas por N segundos, para todos.
 - [x] **F4-03 Sincronização da Tinta UV pelo servidor.** O servidor é dono do estado (ativa/inativa) para não haver divergência.
 - [x] **F4-04 Aviso antes de apagar.** Pisca 1 s antes.
-- [ ] **F4-05 Rastro de pichação.** Jogadores rápidos deixam rastro colorido que some com o tempo.
+- [x] **F4-05 Rastro de pichação.** Jogadores rápidos deixam rastro colorido que some com o tempo.
 - [x] **F4-06 Bônus de Carga ao ativar Tinta UV.**
 - [x] **F4-07 Ferramenta de posicionamento.** Formato de dados de mapa que permita marcar quais blocos são Tinta UV.
 

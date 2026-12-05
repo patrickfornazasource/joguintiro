@@ -29,6 +29,9 @@
 // --conferir-bonus-uv: põe o jogador correndo rápido na frente da escada de Tinta UV do treino com a
 // Carga pela metade e falha se a Carga não subir com o aviso "+N Carga" (F4-06). Use com
 // ?mapa=treino&spawn=11. Usa ?teste=1.
+// --conferir-rastro: faz o jogador correr rápido de lado na frente de onde nasceu (Sandbox, 6 m à
+// frente), volta para o nascimento olhando para o caminho e falha se o rastro de pichação (F4-05) não
+// aparecer com marcas na hora da foto. Use sem ?mapa= (Sandbox). Usa ?teste=1.
 // 1. Faz o build. 2. Sobe o vite preview numa porta livre.
 // 3. Abre a página em 1280x720 e espera window.__READY === true (até 10 s).
 // 4. Salva a imagem em artifacts/ e encerra tudo.
@@ -52,7 +55,7 @@ const RESPAWN_SETTLE_MS = 700; // depois do tempo de renascer, margem para o jog
 const RESPAWN_SLOW_EXTRA_MS = 5000; // máquina lenta (CI com poucos quadros por segundo): espera a mais até renascer
 
 function parseArgs(argv) {
-  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], hold: [], texts: [], fireAll: false, deaths: 0, noWebgl: false, browser: 'chromium', dev: false, block: '', aura: false, uv: false, uvWarn: false };
+  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], hold: [], texts: [], fireAll: false, deaths: 0, noWebgl: false, browser: 'chromium', dev: false, block: '', aura: false, uv: false, uvWarn: false, paintTrail: false };
   for (let i = 0; i < argv.length; i++) {
     const [key, inline] = argv[i].split(/=(.*)/s);
     const value = () => (inline !== undefined ? inline : argv[++i]);
@@ -67,6 +70,7 @@ function parseArgs(argv) {
     else if (key === '--conferir-uv') opts.uv = true;
     else if (key === '--conferir-aviso-uv') opts.uvWarn = true;
     else if (key === '--conferir-bonus-uv') opts.uvBonus = true;
+    else if (key === '--conferir-rastro') opts.paintTrail = true;
     else if (key === '--sem-webgl') opts.noWebgl = true;
     else if (key === '--modo-dev') opts.dev = true;
     else if (key === '--bloquear-arquivo') opts.block = value() ?? '';
@@ -81,7 +85,7 @@ function parseArgs(argv) {
     else throw new Error(`Opção desconhecida: ${argv[i]}`);
   }
   if (opts.urlParams && !opts.urlParams.startsWith('?')) opts.urlParams = `?${opts.urlParams}`;
-  if ((opts.deaths || opts.aura || opts.uv || opts.uvWarn || opts.uvBonus) && !/[?&]teste=1/.test(opts.urlParams)) opts.urlParams = opts.urlParams ? `${opts.urlParams}&teste=1` : '?teste=1';
+  if ((opts.deaths || opts.aura || opts.uv || opts.uvWarn || opts.uvBonus || opts.paintTrail) && !/[?&]teste=1/.test(opts.urlParams)) opts.urlParams = opts.urlParams ? `${opts.urlParams}&teste=1` : '?teste=1';
   // Só um nome de arquivo vai para artifacts/; um caminho é usado como está.
   opts.out = path.basename(opts.out) === opts.out
     ? path.join(ROOT, 'artifacts', opts.out)
@@ -314,6 +318,29 @@ async function playAndShoot(page, opts, errors) {
     else if (!(r.after > r.before + UV.CHARGE_UV_BONUS - 1e-6)) errors.push(`a Carga não recebeu o bônus da Tinta UV (${r.before} para ${r.after})`);
     else if (!/^\+\d+ Carga$/.test(r.note)) errors.push(`o aviso "+N Carga" não apareceu (texto: "${r.note}", Carga ${r.before} para ${r.after})`);
     else console.log(`Bônus de Carga da Tinta UV: ${r.before.toFixed(1)} para ${r.after.toFixed(1)}, aviso "${r.note}"`);
+  }
+  if (opts.paintTrail) {
+    // Corre a 25 m/s (acima de UV.TRAIL_MIN_SPEED, com folga para o atrito do chão) de lado, 6 m à frente do nascimento do Sandbox
+    // (x de -3 a 10, z = 14, chão livre), e volta para o nascimento parado, olhando para o caminho.
+    // A velocidade fica presa a cada passo da física (holdVel): numa máquina lenta (CI) o jogo anda
+    // menos passos por segundo, mas o caminho e as marcas saem iguais.
+    const r = await page.evaluate(async ({ speed }) => {
+      const t = window.__teste;
+      if (!t?.place || !t.trailMarks || !t.holdVel) return null;
+      const home = t.where();
+      const vel = { x: speed, y: 0, z: 0 };
+      t.place({ x: -3, y: 0, z: 14 }, vel);
+      t.holdVel(vel);
+      const t0 = performance.now();
+      while (t.where().x < 10 && performance.now() - t0 < 20000) await new Promise((ok) => setTimeout(ok, 16));
+      t.holdVel(null);
+      t.place(home, { x: 0, y: 0, z: 0 });
+      await new Promise((ok) => setTimeout(ok, 300));
+      return t.trailMarks();
+    }, { speed: 25 });
+    if (r === null) errors.push('window.__teste.trailMarks não existe (o jogo não abriu com ?teste=1)');
+    else if (!(r >= 5)) errors.push(`o rastro de pichação não apareceu (${r} marca(s) na tela depois de correr 13 m a 25 m/s)`);
+    else console.log(`Marcas do rastro de pichação na tela: ${r}`);
   }
   fs.mkdirSync(path.dirname(opts.out), { recursive: true });
   await page.screenshot({ path: opts.out });

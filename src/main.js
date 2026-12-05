@@ -8,6 +8,8 @@ import { createTargetMeshes } from './world/targets.js';
 import { createProjectileMeshes } from './world/projectiles.js';
 import { createViewmodel } from './world/viewmodel.js';
 import { createAuraLayer } from './world/aura.js';
+import { createPaintTrailLayer } from './world/paintTrail.js';
+import { trailColorOf } from '../shared/uv/trail.js';
 import { createLoop } from './core/loop.js';
 import { attachInput, ACTIONS } from './core/input.js';
 import { createDebugPanel, createRateCounter } from './ui/debug.js';
@@ -231,6 +233,9 @@ const projectileMeshes = createProjectileMeshes(scene); // Lata (F2-07)
 const viewmodel = createViewmodel(); // arma na tela (F2-10)
 // F4-01: aura de luz negra (a do jogador, com luz roxa, e a de cada outro jogador da sala).
 const auras = createAuraLayer(scene);
+// F4-05: rastro de pichação de cada jogador (o meu e o de cada outro lugar da sala).
+const paintTrails = createPaintTrailLayer(scene);
+paintTrails.prepare(true); // aparece só no preparo, para o desenho do rastro ficar pronto ao abrir
 auras.prepare(true); // aparece só no preparo abaixo, para o desenho dela ficar pronto ao abrir
 uvLayer.prepare(true); // a Tinta UV acesa também (F4-02)
 // Monta agora todos os programas de desenho (paredes, alvos, traço, lata, explosão, armas na tela).
@@ -249,6 +254,7 @@ scene.traverse((o) => {
 renderer.render(scene, camera);
 for (const o of culled) o.frustumCulled = true;
 auras.prepare(false);
+paintTrails.prepare(false);
 uvLayer.prepare(false);
 tracers.warmup(renderer, camera);
 projectileMeshes.warmup(renderer, camera);
@@ -282,6 +288,15 @@ if (new URLSearchParams(window.location.search).get('teste') === '1') {
     auras: () => auras.visibleCount,
     /** Quantos blocos de Tinta UV acesos aparecem (F4-02, npm run shot -- --conferir-uv). */
     uvLit: () => uvLayer.visibleCount,
+    /**
+     * Mantém a velocidade do jogador em `vel` a cada passo da física (F4-05: a captura corre igual em
+     * máquina lenta). `null` solta.
+     */
+    holdVel: (vel) => {
+      heldVel = vel;
+    },
+    /** Quantas marcas do rastro de pichação aparecem (F4-05, npm run shot -- --conferir-rastro). */
+    trailMarks: () => paintTrails.visibleMarks,
     /**
      * Prende todos os blocos de Tinta UV acesos com `time` segundos para apagar (F4-04, npm run
      * shot -- --conferir-aviso-uv): congela o piscar numa fase para a foto. `null` solta.
@@ -341,6 +356,8 @@ let uvRespawns = me.respawns;
 let lastUvBonus = null;
 // F4-04: só para a captura automática (?teste=1, window.__teste.uvHold): tempo fixo para apagar.
 let uvHoldTime = null;
+// F4-05: só para a captura automática (?teste=1, window.__teste.holdVel): velocidade fixa a cada passo.
+let heldVel = null;
 
 /**
  * Auras de luz negra que acendem a Tinta UV neste passo (F4-02): a do jogador, a dos alvos de
@@ -401,7 +418,10 @@ const loop = createLoop({
       });
     }
     if (uvHoldTime !== null) lightAllUv(uvPaint, uvHoldTime);
+    if (heldVel) Object.assign(me.player.vel, heldVel);
     me.step(input, dt);
+    // F4-05: rastro de pichação do jogador, pela posição e velocidade depois da física deste passo.
+    paintTrails.stepSelf(me.player, dt, me.dead);
     if (me.respawns !== uvRespawns) {
       uvRespawns = me.respawns;
       if (!onlineNow) resetUvPaint(uvPaint); // sozinho: renasce com tudo apagado
@@ -461,6 +481,11 @@ const loop = createLoop({
     const myAura = auras.updateSelf(me.player, eye);
     const others = netClient ? netClient.others() : ghosts?.players ?? null;
     if (others) auras.syncOthers(others);
+    // F4-05: rastro dos outros pelo que já chega da rede (sem mensagem nova) e o meu na minha cor da sala.
+    const roster = netClient ? netClient.state.view.players : ghosts?.roster ?? null;
+    if (netClient) paintTrails.setSelfColor(trailColorOf(roster.find((r) => r.id === netClient.selfId)?.color));
+    if (others) paintTrails.syncOthers(others, roster, map, frameDt);
+    paintTrails.draw();
     uvLayer.sync(); // F4-02: Tinta UV acesa aparece, apagada some
     // Campo de visão abre com a velocidade (F1-18).
     if (Math.abs(camera.fov - me.fov) > 1e-3) {
