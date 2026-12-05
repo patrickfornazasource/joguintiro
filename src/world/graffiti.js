@@ -609,8 +609,8 @@ export function generateBrickGraffitiTextures(seed = 101, opts = {}) {
   eCtx.fillStyle = '#000000';
   eCtx.fillRect(0, 0, size, size);
 
-  const rows = 20;
-  const cols = 8;
+  const rows = opts.rows ?? 26;
+  const cols = opts.cols ?? 11;
   const brickH = size / rows;
   const brickW = size / cols;
   const mortar = Math.max(3, size * 0.0048);
