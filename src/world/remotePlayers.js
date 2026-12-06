@@ -5,7 +5,7 @@
 // interpolação, agachar, deslize e mira.
 // - Materiais 100% padrão Three.js (MeshStandardMaterial, compatível com WebGPU).
 // - Materiais por jogador criados uma única vez ao entrar na sala (zero criação por quadro).
-// - Jaqueta/capuz coloridos com textura PBR real do atlas único + áreas neon largas acima do
+// - Jaqueta, capacete e mangas em grafite PBR do atlas único + áreas neon largas acima do
 //   limiar do bloom (0,80) + contorno claro de alto contraste que engrossa com a distância.
 // - Articulação leve por pivôs (Head, Upper, LegL, LegR), sem SkinnedMesh pesado.
 import * as THREE from 'three';
@@ -36,7 +36,8 @@ const templateListeners = new Set();
 
 function configurePbrMaterial(mat) {
   if (!mat) return mat;
-  mat.color.setRGB(1.38, 1.38, 1.45);
+  // O atlas v2 já traz a oclusão (AO) assada na cor: um ganho leve mantém as placas e dobras legíveis.
+  mat.color.setRGB(1.55, 1.55, 1.62);
   mat.envMapIntensity = 1.35;
   for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) {
     const tex = mat[key];
@@ -134,7 +135,8 @@ function createAvatar() {
   const neonMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     emissive: 0xffffff,
-    emissiveIntensity: Math.max(2.1, BLOOM_SCALE.PLAYER_ACCENT * 1.9),
+    // Forte o bastante para passar do limiar do bloom (0,80) sem estourar para branco (cor saturada).
+    emissiveIntensity: BLOOM_SCALE.PLAYER_ACCENT * 1.4,
     roughness: 0.22,
     metalness: 0.06,
   });
@@ -177,7 +179,7 @@ function createAvatar() {
   function applyPlayerColor(colorHex) {
     _tmpColor.set(colorHex);
     // Neon bem saturado (sem lavar para branco) no visor, ombros, peito, costas, pernas e solas.
-    neonMat.color.copy(_tmpColor).lerp(_white, 0.08);
+    neonMat.color.copy(_tmpColor);
     neonMat.emissive.copy(_tmpColor);
 
     // Contorno saturado na cor do jogador apenas nas bordas externas (sem lavar o corpo).
@@ -185,7 +187,7 @@ function createAvatar() {
     outlineMat.emissive.copy(_tmpColor).lerp(_white, 0.10);
 
     if (jacketMat) {
-      // Jaqueta técnica e capuz em grafite escuro PBR com leve reflexo da cor, preservando dobras e tecido.
+      // Jaqueta técnica, capacete e capuz em grafite escuro PBR com leve reflexo da cor, preservando dobras e tecido.
       jacketMat.color.copy(_darkCloth).lerp(_tmpColor, 0.26);
       jacketMat.emissive.copy(_tmpColor);
       jacketMat.emissiveIntensity = 0.08;
