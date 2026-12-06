@@ -142,7 +142,8 @@ function createAvatar() {
   const outlineMat = new THREE.MeshStandardMaterial({
     color: 0x050308,
     emissive: 0xffffff,
-    emissiveIntensity: 1.05,
+    // Contorno discreto: só marca a borda; quem enche o corpo de cor é o neon e o tecido.
+    emissiveIntensity: 0.6,
     roughness: 1.0,
     metalness: 0.0,
     side: THREE.BackSide,
@@ -182,8 +183,8 @@ function createAvatar() {
     neonMat.emissive.copy(_tmpColor);
 
     // Contorno saturado na cor do jogador apenas nas bordas externas (sem lavar o corpo).
-    outlineMat.color.copy(_tmpColor).lerp(_white, 0.14);
-    outlineMat.emissive.copy(_tmpColor).lerp(_white, 0.10);
+    outlineMat.color.copy(_tmpColor);
+    outlineMat.emissive.copy(_tmpColor);
 
     if (jacketMat) {
       // Jaqueta técnica, capacete e capuz em grafite escuro PBR com leve reflexo da cor, preservando dobras e tecido.
@@ -318,7 +319,12 @@ function createAvatar() {
         if (activeCamera) {
           activeCamera.getWorldPosition(_camPos);
           const dist = _camPos.distanceTo(root.position);
-          outlineScale = 1.0 + clamp((dist - 4.0) * 0.014, 0.0, 0.28);
+          outlineScale = 1.0 + clamp((dist - 4.0) * 0.008, 0.0, 0.12);
+          // Corpo cheio à distância: o tecido ganha brilho próprio na cor do jogador conforme se afasta
+          // (de perto o PBR fica legível; de longe o corpo não vira só contorno). Sem alocar.
+          const far = clamp((dist - 4.0) / 10.0, 0.0, 1.0);
+          if (jacketMat) jacketMat.emissiveIntensity = 0.08 + far * 0.46;
+          if (baseMat) baseMat.emissiveIntensity = 0.03 + far * 0.28;
         }
         for (let i = 0; i < outlineMeshes.length; i++) {
           outlineMeshes[i].scale.setScalar(outlineScale);

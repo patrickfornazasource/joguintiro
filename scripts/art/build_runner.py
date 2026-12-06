@@ -670,8 +670,8 @@ def build_runner_parts():
     ])
     head_jacket.append(surface_mesh('HelmetShell', helmet, m_shell, 30, 16, outline=True))
     # Visor: moldura metalica + lamina emissiva larga (olhos em Z~1.61).
-    head_pbr.append(shell('VisorFrame', helmet, m_metal, 12, 168, 1.568, 1.652, 0.001, 0.010, nu=14, nv=2))
-    head_neon.append(shell('VisorGlow', helmet, m_neon, 18, 162, 1.580, 1.640, 0.010, 0.008, nu=14, nv=2, bevel=0.0))
+    head_pbr.append(shell('VisorFrame', helmet, m_metal, 10, 170, 1.560, 1.660, 0.001, 0.010, nu=14, nv=2))
+    head_neon.append(shell('VisorGlow', helmet, m_neon, 16, 164, 1.570, 1.650, 0.010, 0.008, nu=14, nv=2, bevel=0.0))
     # Respirador (filtros laterais com funcao: ar filtrado na fumaca da cidade).
     head_pbr.append(shell('Respirator', helmet, m_leather, 48, 132, 1.488, 1.562, 0.002, 0.018, nu=8, nv=3))
     head_pbr.append(shell('RespiratorGrill', helmet, m_metal, 70, 110, 1.500, 1.548, 0.020, 0.006, nu=4, nv=2))
@@ -738,8 +738,8 @@ def build_runner_parts():
 
     # Peitoral blindado sobre o esterno com chevrons neon (faixa grossa no peito, legivel a 20 m).
     upper_pbr.append(shell('ChestPlate', torso, m_armor, 46, 134, 1.168, 1.372, 0.003, 0.016, nu=10, nv=6, outline=True))
-    upper_neon.append(ribbon('ChestChevron', torso, m_neon, [(54, 1.352), (72, 1.318), (90, 1.282), (108, 1.318), (126, 1.352)], 0.030, 0.019, 0.006, steps=3))
-    upper_neon.append(ribbon('ChestChevronLow', torso, m_neon, [(60, 1.282), (75, 1.250), (90, 1.222), (105, 1.250), (120, 1.282)], 0.018, 0.019, 0.005, steps=3))
+    upper_neon.append(ribbon('ChestChevron', torso, m_neon, [(54, 1.352), (72, 1.318), (90, 1.282), (108, 1.318), (126, 1.352)], 0.048, 0.019, 0.006, steps=3))
+    upper_neon.append(ribbon('ChestChevronLow', torso, m_neon, [(60, 1.282), (75, 1.250), (90, 1.222), (105, 1.250), (120, 1.282)], 0.034, 0.019, 0.005, steps=3))
     upper_neon.append(make_disc('ChestCore', torso.at(*torso.uv(90, 1.190), off=0.020), (0, 1, -0.05), 0.017, 0.008, 12, m_neon))
 
     # Circuitos neon finos no tecido: levam energia do peitoral ao cinto (com funcao, nao enfeite).
@@ -766,7 +766,7 @@ def build_runner_parts():
     upper_pbr.append(shell('BackBatteryCap', torso, m_metal, 236, 304, 1.355, 1.395, 0.056, 0.010, nu=6, nv=1))
     upper_pbr.append(shell('BackBatteryWindow', torso, m_metal, 252, 288, 1.110, 1.330, 0.056, 0.004, nu=4, nv=4))
     for k, zc in enumerate((1.140, 1.188, 1.236, 1.284)):
-        upper_neon.append(ribbon(f'BatteryCell_{k}', torso, m_neon, [(256, zc), (270, zc), (284, zc)], 0.030, 0.060, 0.005, steps=2))
+        upper_neon.append(ribbon(f'BatteryCell_{k}', torso, m_neon, [(256, zc), (270, zc), (284, zc)], 0.040, 0.060, 0.005, steps=2))
     for a in (242, 298):
         upper_neon.append(ribbon(f'BatteryRail_{a}', torso, m_neon, [(a, 1.100), (a, 1.240), (a, 1.360)], 0.014, 0.056, 0.005, steps=3))
     upper_neon.append(ribbon('SpineLED', torso, m_neon, [(270, 1.062), (270, 1.010), (270, 0.985)], 0.020, 0.002, 0.004, steps=2))
@@ -809,11 +809,13 @@ def build_runner_parts():
     # Ombreira articulada (2 laminas) com faixa neon na borda (ombros legiveis a 20 m).
     r_arm_pbr.append(shell('R_Pauldron', arm, m_armor, -70, 120, 0.06, 0.26, 0.006, 0.014, nu=10, nv=3, outline=True))
     r_arm_pbr.append(shell('R_PauldronLow', arm, m_armor, -60, 110, 0.24, 0.34, 0.010, 0.010, nu=8, nv=2))
-    r_arm_neon.append(ribbon('R_PauldronLED', arm, m_neon, [(-55, 0.248), (0, 0.250), (55, 0.248), (100, 0.244)], 0.020, 0.020, 0.005, steps=3))
+    r_arm_neon.append(ribbon('R_PauldronLED', arm, m_neon, [(-55, 0.248), (0, 0.250), (55, 0.248), (100, 0.244)], 0.026, 0.020, 0.005, steps=3))
+    # Tampa neon preenchida no alto da ombreira (ombro cheio de cor a 10-20 m).
+    r_arm_neon.append(shell('R_PauldronGlow', arm, m_neon, -35, 95, 0.10, 0.21, 0.020, 0.004, nu=8, nv=2, bevel=0.0))
     # Bracadeira do antebraco (controle do traje) com 2 trilhos neon, como as armas do Armeiro.
     r_arm_pbr.append(shell('R_Bracer', arm, m_armor, -40, 120, 0.64, 0.93, 0.004, 0.011, nu=8, nv=4))
     for a in (10, 70):
-        r_arm_neon.append(ribbon(f'R_BracerLED_{a}', arm, m_neon, [(a, 0.67), (a, 0.79), (a, 0.90)], 0.012, 0.015, 0.004, steps=3))
+        r_arm_neon.append(ribbon(f'R_BracerLED_{a}', arm, m_neon, [(a, 0.67), (a, 0.79), (a, 0.90)], 0.018, 0.015, 0.004, steps=3))
     r_arm_pbr.append(shell('R_WristCuff', arm, m_metal, 0, 360, 0.95, 1.0, 0.002, 0.008, nu=12, nv=1, bevel=0.0015))
     # Luva em punho fechado.
     w_pos, w_tan, w_r, w_up = arm.frame(1.0)
@@ -863,8 +865,10 @@ def build_runner_parts():
     leg_pbr.append(shell('R_CargoPocket', leg, m_pants, -14, 34, 0.22, 0.37, 0.004, 0.014, nu=4, nv=3))
     leg_pbr.append(shell('R_CargoFlap', leg, m_pants, -16, 36, 0.215, 0.250, 0.018, 0.005, nu=4, nv=1))
     # Faixa neon lateral larga na perna (le de lado e de frente a 20 m).
-    leg_neon.append(ribbon('R_LegSideLED', leg, m_neon, [(8, 0.05), (8, 0.18), (4, 0.40), (0, 0.62), (0, 0.84)], 0.022, 0.003, 0.005, steps=4))
-    leg_neon.append(ribbon('R_ShinLED', leg, m_neon, [(80, 0.64), (80, 0.76), (80, 0.86)], 0.012, 0.003, 0.004, steps=3))
+    leg_neon.append(ribbon('R_LegSideLED', leg, m_neon, [(8, 0.05), (8, 0.18), (4, 0.40), (0, 0.62), (0, 0.84)], 0.034, 0.003, 0.005, steps=4))
+    # Painel neon na frente da coxa (pernas cheias de cor de frente).
+    leg_neon.append(shell('R_ThighGlow', leg, m_neon, 66, 116, 0.13, 0.31, 0.004, 0.004, nu=4, nv=6, bevel=0.0))
+    leg_neon.append(ribbon('R_ShinLED', leg, m_neon, [(84, 0.62), (84, 0.76), (84, 0.88)], 0.026, 0.003, 0.004, steps=3))
 
     # Cano da bota (amortece e prende a calca).
     boot_cy = -0.014
