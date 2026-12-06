@@ -459,44 +459,45 @@ def make_contoured_pad(name, center, size_xyz, rot_xyz, mat, curve_y=0.014, beve
 # CONSTRUCAO DO CORREDOR CYBERPUNK (Z=0..1.80, +Y frente, +X direita)
 # ============================================================================
 def build_runner_parts():
+    # Base neutra clara com textura denim CC0 para a jaqueta/capuz receberem a cor viva do jogador em Three.js
     m_jacket = build_pbr_mat(
         'TechJacketFabric',
-        base_color=(0.12, 0.13, 0.18, 1.0),
-        edge_color=(0.34, 0.37, 0.48, 1.0),
+        base_color=(0.76, 0.78, 0.84, 1.0),
+        edge_color=(0.98, 0.98, 1.00, 1.0),
         metallic=0.06,
-        roughness=0.74,
+        roughness=0.68,
         edge_strength=0.45,
-        bump_strength=0.48,
+        bump_strength=0.52,
         cc0_set='denim_fabric_06',
         cc0_scale=5.5,
     )
     m_pants = build_pbr_mat(
         'UtilityPantsFabric',
-        base_color=(0.075, 0.082, 0.11, 1.0),
-        edge_color=(0.25, 0.28, 0.36, 1.0),
-        metallic=0.05,
-        roughness=0.80,
-        edge_strength=0.38,
+        base_color=(0.14, 0.15, 0.20, 1.0),
+        edge_color=(0.36, 0.40, 0.50, 1.0),
+        metallic=0.06,
+        roughness=0.74,
+        edge_strength=0.42,
         bump_strength=0.48,
         cc0_set='denim_fabric_06',
         cc0_scale=6.2,
     )
     m_leather = build_pbr_mat(
         'CyberLeather',
-        base_color=(0.045, 0.048, 0.062, 1.0),
-        edge_color=(0.24, 0.27, 0.35, 1.0),
-        metallic=0.14,
-        roughness=0.42,
-        edge_strength=0.46,
+        base_color=(0.08, 0.085, 0.11, 1.0),
+        edge_color=(0.32, 0.35, 0.44, 1.0),
+        metallic=0.16,
+        roughness=0.40,
+        edge_strength=0.48,
         bump_strength=0.52,
         cc0_set='fabric_leather_02',
         cc0_scale=8.5,
     )
     m_armor = build_pbr_mat(
         'CyberArmorPlate',
-        base_color=(0.24, 0.26, 0.33, 1.0),
-        edge_color=(0.74, 0.78, 0.88, 1.0),
-        metallic=0.88,
+        base_color=(0.28, 0.31, 0.39, 1.0),
+        edge_color=(0.78, 0.82, 0.92, 1.0),
+        metallic=0.86,
         roughness=0.26,
         edge_strength=0.58,
         bump_strength=0.30,
@@ -505,10 +506,10 @@ def build_runner_parts():
     )
     m_metal_dark = build_pbr_mat(
         'CyberMetalTrim',
-        base_color=(0.11, 0.12, 0.16, 1.0),
-        edge_color=(0.62, 0.66, 0.76, 1.0),
-        metallic=0.92,
-        roughness=0.20,
+        base_color=(0.15, 0.16, 0.22, 1.0),
+        edge_color=(0.66, 0.70, 0.80, 1.0),
+        metallic=0.90,
+        roughness=0.22,
         edge_strength=0.50,
         bump_strength=0.22,
         cc0_set='metal_plate',
@@ -516,19 +517,19 @@ def build_runner_parts():
     )
     m_rubber = build_pbr_mat(
         'BootRubber',
-        base_color=(0.028, 0.030, 0.040, 1.0),
-        edge_color=(0.14, 0.15, 0.20, 1.0),
-        metallic=0.04,
-        roughness=0.72,
-        edge_strength=0.25,
+        base_color=(0.055, 0.058, 0.075, 1.0),
+        edge_color=(0.20, 0.22, 0.28, 1.0),
+        metallic=0.05,
+        roughness=0.70,
+        edge_strength=0.28,
         bump_strength=0.40,
         cc0_set='fabric_leather_02',
         cc0_scale=12.0,
     )
     m_neon = build_neon_placeholder_mat()
 
-    head_pbr, head_neon = [], []
-    upper_pbr, upper_neon = [], []
+    head_pbr, head_jacket, head_neon = [], [], []
+    upper_pbr, upper_jacket, upper_neon = [], [], []
     leg_l_pbr, leg_l_neon = [], []
     leg_r_pbr, leg_r_neon = [], []
 
@@ -546,7 +547,7 @@ def build_runner_parts():
         (1.792, 0.0, -0.028, 0.036, 0.044,  0.00, 0.1),
         (1.800, 0.0, -0.028, 0.008, 0.010,  0.00, 0.0),
     ]
-    head_pbr.append(make_organic_loft_z('HoodShell', hood_sections, m_jacket, radial_segs=16, wrinkle_amp=0.028, wrinkle_freq=4.5))
+    head_jacket.append(make_organic_loft_z('HoodShell', hood_sections, m_jacket, radial_segs=16, wrinkle_amp=0.028, wrinkle_freq=4.5))
 
     # Dobra frontal do capuz (pala projetada sobre o visor, criando visual streetwear agressivo)
     hood_lip_pts = []
@@ -556,7 +557,7 @@ def build_runner_parts():
         z = 1.620 + math.cos(a) * 0.138
         y = 0.068 + math.cos(a) * 0.052
         hood_lip_pts.append((x, y, z))
-    head_pbr.append(make_smooth_tube('HoodFrontLip', hood_lip_pts, 0.016, m_jacket, segs=7, steps_per_seg=1))
+    head_jacket.append(make_smooth_tube('HoodFrontLip', hood_lip_pts, 0.016, m_jacket, segs=7, steps_per_seg=1))
 
     # Mascara respiradora cyberpunk angular (encaixada dentro do capuz, Z = 1.48 .. 1.59)
     mask_sections = [
@@ -572,21 +573,21 @@ def build_runner_parts():
         head_pbr.append(make_ring_collar(f'EarPod_{sx}', (sx * 0.106, 0.002, 1.608), (sx, 0, 0), 0.030, 0.012, 0.020, 10, m_armor))
         head_neon.append(make_ring_collar(f'EarPodLED_{sx}', (sx * 0.115, 0.002, 1.608), (sx, 0, 0), 0.022, 0.016, 0.006, 10, m_neon))
 
-    # VISOR PANORAMICO NEON EMISSIVO (olhos em Z = 1.61) com moldura superior/inferior
+    # VISOR PANORAMICO NEON EMISSIVO AMPLIADO (olhos em Z = 1.615, super legivel a 20m+)
     visor_pts = []
     for i in range(9):
-        a = math.radians(-76 + i * (152 / 8.0))
-        x = math.sin(a) * 0.098
-        y = 0.030 + math.cos(a) * 0.092
-        z = 1.612 - 0.007 * math.cos(a * 1.5)
+        a = math.radians(-82 + i * (164 / 8.0))
+        x = math.sin(a) * 0.102
+        y = 0.032 + math.cos(a) * 0.094
+        z = 1.615 - 0.006 * math.cos(a * 1.5)
         visor_pts.append((x, y, z))
-    head_pbr.append(make_smooth_tube('VisorBrowRim', [(p[0], p[1] - 0.003, p[2] + 0.022) for p in visor_pts], 0.011, m_metal_dark, segs=6, steps_per_seg=1))
-    head_pbr.append(make_smooth_tube('VisorLowerRim', [(p[0], p[1] - 0.003, p[2] - 0.020) for p in visor_pts], 0.009, m_metal_dark, segs=6, steps_per_seg=1))
-    head_neon.append(make_smooth_tube('VisorNeonCore', [(p[0], p[1] + 0.004, p[2]) for p in visor_pts], 0.020, m_neon, segs=8, steps_per_seg=1))
+    head_pbr.append(make_smooth_tube('VisorBrowRim', [(p[0], p[1] - 0.003, p[2] + 0.030) for p in visor_pts], 0.011, m_metal_dark, segs=6, steps_per_seg=1))
+    head_pbr.append(make_smooth_tube('VisorLowerRim', [(p[0], p[1] - 0.003, p[2] - 0.026) for p in visor_pts], 0.009, m_metal_dark, segs=6, steps_per_seg=1))
+    head_neon.append(make_smooth_tube('VisorNeonCore', [(p[0], p[1] + 0.006, p[2]) for p in visor_pts], 0.029, m_neon, segs=8, steps_per_seg=1))
 
-    # Crista neon do capuz (visivel de cima e de tras)
-    crest_pts = [(0.0, 0.068, 1.744), (0.0, 0.012, 1.792), (0.0, -0.058, 1.784), (0.0, -0.115, 1.716), (0.0, -0.125, 1.612)]
-    head_neon.append(make_smooth_tube('HoodCrestNeon', crest_pts, 0.0065, m_neon, segs=6, steps_per_seg=2))
+    # Crista neon grossa do capuz (visivel de cima e de tras a 20m+)
+    crest_pts = [(0.0, 0.068, 1.744), (0.0, 0.012, 1.792), (0.0, -0.058, 1.784), (0.0, -0.115, 1.716), (0.0, -0.125, 1.600)]
+    head_neon.append(make_smooth_tube('HoodCrestNeon', crest_pts, 0.012, m_neon, segs=6, steps_per_seg=2))
 
     # ------------------------------------------------------------------------
     # 2. TORSO, JAQUETA TECNICA ATLETICA (V-TAPER), OMBREIRAS E MOCHILA CINETICA
@@ -603,7 +604,7 @@ def build_runner_parts():
         (1.452, 0.0, -0.005, 0.126, 0.098,  0.00, 0.7),  # trapezio
         (1.502, 0.0, -0.004, 0.108, 0.096,  0.00, 0.5),  # gola alta tecnica
     ]
-    upper_pbr.append(make_organic_loft_z('TechJacketTorso', torso_sections, m_jacket, radial_segs=18, wrinkle_amp=0.034, wrinkle_freq=5.5))
+    upper_jacket.append(make_organic_loft_z('TechJacketTorso', torso_sections, m_jacket, radial_segs=18, wrinkle_amp=0.034, wrinkle_freq=5.5))
     # Quadril interno arredondado (sem borda reta aparecendo entre as coxas)
     pelvis_sections = [
         (0.845, 0.0, -0.006, 0.075, 0.068, 0.0, 0.0),
@@ -615,7 +616,7 @@ def build_runner_parts():
     # Gola alta dobrada + faixa neon no colarinho + cordoes do capuz no peito
     collar_pts = [(math.sin(2 * math.pi * i / 14.0) * 0.114, -0.004 + math.cos(2 * math.pi * i / 14.0) * 0.104, 1.494 + 0.010 * math.cos(2 * math.pi * i / 14.0)) for i in range(14)]
     upper_pbr.append(make_smooth_tube('TechCollarRim', collar_pts, 0.014, m_leather, segs=6, steps_per_seg=1, closed=True))
-    upper_neon.append(make_smooth_tube('TechCollarLED', [(p[0] * 1.05, p[1] * 1.05, p[2] + 0.008) for p in collar_pts], 0.006, m_neon, segs=6, steps_per_seg=1, closed=True))
+    upper_neon.append(make_smooth_tube('TechCollarLED', [(p[0] * 1.06, p[1] * 1.06, p[2] + 0.008) for p in collar_pts], 0.010, m_neon, segs=6, steps_per_seg=1, closed=True))
     for sx in (-1, 1):
         cord_pts = [
             (sx * 0.036, 0.108, 1.472),
@@ -628,14 +629,21 @@ def build_runner_parts():
     upper_pbr.append(make_contoured_pad('ChestRigPlate', (0.0, 0.140, 1.292), (0.228, 0.026, 0.162), (0.06, 0.0, 0.0), m_armor, curve_y=0.024, bevel=0.004))
     upper_pbr.append(make_smooth_tube('JacketZipper', [(0.0, 0.134, 1.215), (0.0, 0.116, 1.060), (0.0, 0.126, 0.915)], 0.009, m_metal_dark, segs=6, steps_per_seg=1))
 
-    # Chevrons neon no peito rentes a placa + alcas taticas do colete
+    # Faixa neon grossa no peito (chevron duplo + nucleo central) para leitura forte a 20m+
+    upper_neon.append(make_contoured_pad('ChestNeonCore', (0.0, 0.152, 1.298), (0.145, 0.018, 0.088), (0.06, 0.0, 0.0), m_neon, curve_y=0.016, bevel=0.003))
     for sx in (-1, 1):
         chest_led = [
-            (sx * 0.022, 0.152, 1.335),
-            (sx * 0.095, 0.142, 1.298),
-            (sx * 0.162, 0.114, 1.258),
+            (sx * 0.018, 0.156, 1.345),
+            (sx * 0.098, 0.146, 1.300),
+            (sx * 0.175, 0.112, 1.250),
         ]
-        upper_neon.append(make_smooth_tube(f'ChestNeonChevron_{sx}', chest_led, 0.008, m_neon, segs=6, steps_per_seg=2))
+        upper_neon.append(make_smooth_tube(f'ChestNeonChevron_{sx}', chest_led, 0.015, m_neon, segs=6, steps_per_seg=2))
+        chest_led_low = [
+            (sx * 0.020, 0.142, 1.190),
+            (sx * 0.095, 0.130, 1.155),
+            (sx * 0.155, 0.098, 1.125),
+        ]
+        upper_neon.append(make_smooth_tube(f'ChestNeonLower_{sx}', chest_led_low, 0.011, m_neon, segs=6, steps_per_seg=2))
         strap_pts = [
             (sx * 0.102, 0.124, 1.355),
             (sx * 0.118, 0.062, 1.436),
@@ -663,23 +671,24 @@ def build_runner_parts():
             bevel=0.004,
         ))
         sh_led = [
-            (sx * 0.192,  0.062, 1.402),
-            (sx * 0.246,  0.008, 1.385),
-            (sx * 0.248, -0.048, 1.362),
-            (sx * 0.198, -0.078, 1.348),
+            (sx * 0.188,  0.070, 1.406),
+            (sx * 0.252,  0.010, 1.388),
+            (sx * 0.254, -0.052, 1.362),
+            (sx * 0.194, -0.086, 1.346),
         ]
-        upper_neon.append(make_smooth_tube(f'ShoulderNeonStrip_{sx}', sh_led, 0.009, m_neon, segs=6, steps_per_seg=2))
+        upper_neon.append(make_smooth_tube(f'ShoulderNeonStrip_{sx}', sh_led, 0.016, m_neon, segs=6, steps_per_seg=2))
 
-    # Mochila cinetica / capacitor dorsal (silhueta e cor neon forte por tras!)
+    # Mochila cinetica / capacitor dorsal com painel neon grande (leitura forte por tras a 20m+!)
     upper_pbr.append(make_contoured_pad('BackKineticPack', (0.0, -0.140, 1.245), (0.190, 0.068, 0.305), (-0.08, 0.0, 0.0), m_armor, curve_y=-0.018, bevel=0.005))
     upper_pbr.append(make_contoured_pad('BackPackCore', (0.0, -0.172, 1.245), (0.105, 0.032, 0.245), (-0.08, 0.0, 0.0), m_metal_dark, curve_y=-0.010, bevel=0.003))
+    upper_neon.append(make_contoured_pad('BackNeonPanel', (0.0, -0.184, 1.250), (0.118, 0.018, 0.220), (-0.08, 0.0, 0.0), m_neon, curve_y=-0.008, bevel=0.003))
     for sx in (-1, 1):
         spine_led = [
-            (sx * 0.056, -0.180, 1.365),
-            (sx * 0.062, -0.185, 1.245),
-            (sx * 0.050, -0.172, 1.125),
+            (sx * 0.064, -0.184, 1.375),
+            (sx * 0.072, -0.190, 1.245),
+            (sx * 0.058, -0.176, 1.115),
         ]
-        upper_neon.append(make_smooth_tube(f'BackSpineNeon_{sx}', spine_led, 0.0095, m_neon, segs=6, steps_per_seg=2))
+        upper_neon.append(make_smooth_tube(f'BackSpineNeon_{sx}', spine_led, 0.015, m_neon, segs=6, steps_per_seg=2))
 
     # ------------------------------------------------------------------------
     # 3. BRACOS, MANGAS COM DOBRAS, PLACAS DE ANTEBRACO E LUVAS (ESTILO ARMEIRO)
@@ -693,9 +702,9 @@ def build_runner_parts():
             Vector((sx * 0.206,  0.165, 1.036)),  # punho
         ]
         arm_radii = [0.062, 0.054, 0.048, 0.043, 0.033]
-        upper_pbr.append(make_curved_limb(f'{side}_TechSleeve', arm_pts, arm_radii, m_jacket, radial_segs=12, steps=10, wrinkle_amp=0.006))
+        upper_jacket.append(make_curved_limb(f'{side}_TechSleeve', arm_pts, arm_radii, m_jacket, radial_segs=12, steps=10, wrinkle_amp=0.006))
 
-        # Placa cibernetica curva no antebraco + 2 tubos neon (estilo build_rifle.py!)
+        # Placa cibernetica curva no antebraco + 2 tubos neon grossos (estilo build_rifle.py!)
         upper_pbr.append(make_curved_shell_on_limb(
             f'{side}_ForearmArmor', arm_pts, arm_radii, 0.56, 0.94, 0.003, 0.009, -52, 52, m_armor, t_steps=4, a_steps=4
         ))
@@ -708,12 +717,12 @@ def build_runner_parts():
                 a_rad = math.radians(ang_off)
                 pt = pos + (right * math.cos(a_rad) + up * math.sin(a_rad)) * r_here
                 t_pts.append((pt.x, pt.y, pt.z))
-            upper_neon.append(make_smooth_tube(f'{side}_ForearmLED_{tname}', t_pts, 0.0052, m_neon, segs=6, steps_per_seg=1))
+            upper_neon.append(make_smooth_tube(f'{side}_ForearmLED_{tname}', t_pts, 0.0085, m_neon, segs=6, steps_per_seg=1))
 
         # Colar metalico do punho + anel neon
         w_pos, w_tan, _, _ = curve_frame(arm_pts, 0.98)
         upper_pbr.append(make_ring_collar(f'{side}_WristCollar', w_pos, w_tan, 0.040, 0.030, 0.026, 12, m_metal_dark))
-        upper_neon.append(make_ring_collar(f'{side}_WristLEDRing', w_pos + w_tan * 0.002, w_tan, 0.043, 0.035, 0.0085, 12, m_neon))
+        upper_neon.append(make_ring_collar(f'{side}_WristLEDRing', w_pos + w_tan * 0.002, w_tan, 0.045, 0.035, 0.012, 12, m_neon))
 
         # Luva de couro fechada em punho atletico / combate (sem mao espalmada)
         palm_a = w_pos + w_tan * 0.016
@@ -771,7 +780,7 @@ def build_runner_parts():
             curve_y=0.018,
             bevel=0.004,
         ))
-        # Faixa neon lateral acompanhando exatamente o contorno externo da calca (sem soltar!)
+        # Faixa neon lateral larga acompanhando o contorno externo da calca (legivel a 20m+)
         leg_led_pts = [
             (sx * 0.194, 0.006, 0.840),
             (sx * 0.200, 0.010, 0.725),
@@ -779,7 +788,14 @@ def build_runner_parts():
             (sx * 0.178, foot_y - 0.012, 0.315),
             (sx * 0.168, foot_y - 0.008, 0.210),
         ]
-        neon_list.append(make_smooth_tube(f'{side}_LegSideNeon', leg_led_pts, 0.0072, m_neon, segs=6, steps_per_seg=2))
+        neon_list.append(make_smooth_tube(f'{side}_LegSideNeon', leg_led_pts, 0.013, m_neon, segs=6, steps_per_seg=2))
+        # Arco neon frontal na joelheira (leitura frontal das pernas a distancia)
+        knee_led_pts = [
+            (sx * 0.076, knee_y + 0.068, 0.548),
+            (sx * 0.116, knee_y + 0.080, 0.554),
+            (sx * 0.156, knee_y + 0.066, 0.548),
+        ]
+        neon_list.append(make_smooth_tube(f'{side}_KneeNeon', knee_led_pts, 0.010, m_neon, segs=6, steps_per_seg=1))
 
         # Bota futurista robusta (Z = 0.00 .. 0.225)
         boot_shaft_sections = [
@@ -813,13 +829,13 @@ def build_runner_parts():
             )
             for i in range(12)
         ]
-        neon_list.append(make_smooth_tube(f'{side}_BootSoleLED', led_sole_pts, 0.010, m_neon, segs=6, steps_per_seg=1, closed=True))
+        neon_list.append(make_smooth_tube(f'{side}_BootSoleLED', led_sole_pts, 0.015, m_neon, segs=6, steps_per_seg=1, closed=True))
 
     return {
-        'Head': (head_pbr, head_neon, Vector((0.0, 0.0, 1.46))),
-        'Upper': (upper_pbr, upper_neon, Vector((0.0, 0.0, 0.96))),
-        'LegL': (leg_l_pbr, leg_l_neon, Vector((-0.105, 0.0, 0.94))),
-        'LegR': (leg_r_pbr, leg_r_neon, Vector((0.105, 0.0, 0.94))),
+        'Head': (head_pbr, head_jacket, head_neon, Vector((0.0, 0.0, 1.46))),
+        'Upper': (upper_pbr, upper_jacket, upper_neon, Vector((0.0, 0.0, 0.96))),
+        'LegL': (leg_l_pbr, [], leg_l_neon, Vector((-0.105, 0.0, 0.94))),
+        'LegR': (leg_r_pbr, [], leg_r_neon, Vector((0.105, 0.0, 0.94))),
     }
 
 
@@ -1127,36 +1143,55 @@ def main():
     parts = build_runner_parts()
     mat_outline = build_outline_placeholder_mat()
 
-    pbr_raw = {k: v[0] for k, v in parts.items()}
-    neon_raw = {k: v[1] for k, v in parts.items()}
-    pivots = {k: v[2] for k, v in parts.items()}
-
-    pbr_baked = bake_shared_atlas(pbr_raw, col_size=2048, map_size=1024)
+    # Assa UM unico atlas PBR compartilhado por todas as partes (Base + Jaqueta)
+    atlas_inputs = {}
+    for k, (pbr_l, jack_l, _, _) in parts.items():
+        atlas_inputs[k] = pbr_l
+        if jack_l:
+            atlas_inputs[f'{k}Jacket'] = jack_l
+    pbr_baked = bake_shared_atlas(atlas_inputs, col_size=2048, map_size=1024)
 
     export_objs = []
     outline_objs = []
     tri_neon = 0
     tri_out = 0
     for pname in ('Head', 'Upper', 'LegL', 'LegR'):
-        pivot = pivots[pname]
+        _, jack_l, neon_l, pivot = parts[pname]
         pbr_obj = pbr_baked[pname]
-        neon_obj = join_list(neon_raw[pname], f'Runner{pname}Neon')
+        jack_obj = pbr_baked.get(f'{pname}Jacket')
+        neon_obj = join_list(neon_l, f'Runner{pname}Neon')
         while len(neon_obj.data.uv_layers) > 0:
             neon_obj.data.uv_layers.remove(neon_obj.data.uv_layers[0])
-        out_obj = make_outline_shell(pbr_obj, f'Runner{pname}Outline', mat_outline, inflate=0.015, decimate_ratio=0.22)
+
+        # Casca de contorno envolve Base + Jaqueta (silhueta inteira!)
+        if jack_obj is not None:
+            tmp_a = pbr_obj.copy()
+            tmp_a.data = pbr_obj.data.copy()
+            tmp_b = jack_obj.copy()
+            tmp_b.data = jack_obj.data.copy()
+            bpy.context.collection.objects.link(tmp_a)
+            bpy.context.collection.objects.link(tmp_b)
+            tmp_union = join_list([tmp_a, tmp_b], f'TmpOut_{pname}')
+            out_obj = make_outline_shell(tmp_union, f'Runner{pname}Outline', mat_outline, inflate=0.017, decimate_ratio=0.22)
+            bpy.data.objects.remove(tmp_union, do_unlink=True)
+        else:
+            out_obj = make_outline_shell(pbr_obj, f'Runner{pname}Outline', mat_outline, inflate=0.017, decimate_ratio=0.22)
 
         recenter_to_pivot(pbr_obj, pivot)
         recenter_to_pivot(neon_obj, pivot)
         recenter_to_pivot(out_obj, pivot)
+        export_objs.extend([pbr_obj, neon_obj, out_obj])
+        if jack_obj is not None:
+            recenter_to_pivot(jack_obj, pivot)
+            export_objs.append(jack_obj)
 
         tri_neon += sum(len(p.vertices) - 2 for p in neon_obj.data.polygons)
         tri_out += sum(len(p.vertices) - 2 for p in out_obj.data.polygons)
-        export_objs.extend([pbr_obj, neon_obj, out_obj])
         outline_objs.append(out_obj)
 
     tri_pbr = sum(len(p.vertices) - 2 for o in pbr_baked.values() for p in o.data.polygons)
     tri_all = tri_pbr + tri_neon + tri_out
-    print(f'Corredor Cyberpunk v2: {tri_all} triangulos totais ({tri_pbr} PBR + {tri_neon} neon + {tri_out} contorno)')
+    print(f'Corredor Cyberpunk v4: {tri_all} triangulos totais ({tri_pbr} PBR + {tri_neon} neon + {tri_out} contorno)')
 
     all_z = [o.location.z + v.co.z for o in pbr_baked.values() for v in o.data.vertices]
     all_x = [o.location.x + v.co.x for o in pbr_baked.values() for v in o.data.vertices]

@@ -5,6 +5,8 @@
 // interpolação, agachar, deslize e mira.
 // - Materiais 100% padrão Three.js (MeshStandardMaterial, compatível com WebGPU).
 // - Materiais por jogador criados uma única vez ao entrar na sala (zero criação por quadro).
+// - Jaqueta/capuz coloridos com textura PBR real do atlas único + áreas neon largas acima do
+//   limiar do bloom (0,80) + contorno claro de alto contraste que engrossa com a distância.
 // - Articulação leve por pivôs (Head, Upper, LegL, LegR), sem SkinnedMesh pesado.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -20,9 +22,11 @@ const PART_NAMES = ['Head', 'Upper', 'LegL', 'LegR'];
 /** Caixa unitária usada apenas enquanto o .glb ainda carrega nos primeiros milissegundos. */
 const FALLBACK_BOX = new THREE.BoxGeometry(1, 1, 1);
 
-/** Cor temporária pré-alocada para evitar alocações por quadro. */
+/** Objetos temporários pré-alocados (zero alocação por quadro). */
 const _tmpColor = new THREE.Color();
+const _brightColor = new THREE.Color();
 const _white = new THREE.Color(0xffffff);
+const _camPos = new THREE.Vector3();
 
 /** Cache único do modelo base (geometrias e atlas PBR compartilhados entre todos os jogadores). */
 let templatePromise = null;
@@ -31,7 +35,7 @@ const templateListeners = new Set();
 
 function configurePbrMaterial(mat) {
   if (!mat) return mat;
-  mat.color.setRGB(1.32, 1.32, 1.38);
+  mat.color.setRGB(1.38, 1.38, 1.45);
   mat.envMapIntensity = 1.35;
   for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) {
     const tex = mat[key];
@@ -61,6 +65,7 @@ function loadRunnerTemplate() {
     const parts = {};
     for (const part of PART_NAMES) {
       const pbrMesh = byName.get(`Runner${part}`);
+      const jacketMesh = byName.get(`Runner${part}Jacket`);
       const neonMesh = byName.get(`Runner${part}Neon`);
       const outlineMesh = byName.get(`Runner${part}Outline`);
       if (!pbrMesh) continue;
@@ -69,6 +74,7 @@ function loadRunnerTemplate() {
       }
       parts[part] = {
         pbrGeom: pbrMesh.geometry,
+        jacketGeom: jacketMesh?.geometry ?? null,
         neonGeom: neonMesh?.geometry ?? null,
         outlineGeom: outlineMesh?.geometry ?? null,
         pivot: pbrMesh.position.clone(),
@@ -116,7 +122,10 @@ function clamp(v, min, max) {
   return v < min ? min : v > max ? max : v;
 }
 
-/** Um corredor cyberpunk remoto: modelo PBR + faixas neon + contorno de alto contraste + nome. */
+/**
+ * Um corredor cyberpunk remoto: jaqueta PBR na cor do jogador + áreas neon emissivas fortes +
+ * contorno claro de alto contraste que engrossa com a distância + nome flutuante.
+ */
 function createAvatar() {
   const root = new THREE.Group();
 
@@ -124,18 +133,24 @@ function createAvatar() {
   const neonMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     emissive: 0xffffff,
-    emissiveIntensity: Math.max(2.4, BLOOM_SCALE.PLAYER_ACCENT * 2.2),
-    roughness: 0.20,
-    metalness: 0.08,
+    emissiveIntensity: Math.max(3.2, BLOOM_SCALE.PLAYER_ACCENT * 2.9),
+    roughness: 0.18,
+    metalness: 0.05,
   });
   const outlineMat = new THREE.MeshStandardMaterial({
-    color: 0x050308,
+    color: 0xffffff,
     emissive: 0xffffff,
-    emissiveIntensity: 1.45,
+    emissiveIntensity: 1.65,
     roughness: 1.0,
     metalness: 0.0,
     side: THREE.BackSide,
   });
+
+  // Clones leves do material PBR base (compartilham as mesmas texturas do atlas único na GPU).
+  let jacketMat = null;
+  let baseMat = null;
+  let activeCamera = null;
+  const outlineMeshes = [];
 
   // Reserva leve exibida apenas nos poucos milissegundos enquanto o .glb carrega.
   const fallback = new THREE.Group();
@@ -153,9 +168,41 @@ function createAvatar() {
   const baseY = { Head: 1.46, Upper: 0.96, LegL: 0.94, LegR: 0.94 };
   let rigAttached = false;
   let disposed = false;
+  let shownName = null;
+  let shownColor = null;
+  let stridePhase = 0;
+  let crouchBlend = 0;
+
+  function applyPlayerColor(colorHex) {
+    _tmpColor.set(colorHex);
+    _brightColor.copy(_tmpColor).lerp(_white, 0.42);
+    neonMat.color.copy(_brightColor);
+    neonMat.emissive.copy(_tmpColor).lerp(_white, 0.22);
+
+    // Contorno claro de alto contraste na cor do jogador (brilha em cor e em escala de cinza).
+    outlineMat.color.copy(_tmpColor).lerp(_white, 0.68);
+    outlineMat.emissive.copy(_tmpColor).lerp(_white, 0.55);
+
+    if (jacketMat) {
+      // Jaqueta técnica e capuz com cor viva do jogador + preenchimento luminoso de leitura.
+      jacketMat.color.copy(_tmpColor).lerp(_white, 0.22);
+      jacketMat.emissive.copy(_tmpColor).lerp(_white, 0.28);
+      jacketMat.emissiveIntensity = 0.54;
+    }
+    if (baseMat) {
+      // Calça, botas, máscara e armadura mantêm contraste escuro PBR com leve luz de contorno na cor.
+      baseMat.color.setRGB(1.42, 1.42, 1.50);
+      baseMat.emissive.copy(_tmpColor).lerp(_white, 0.15);
+      baseMat.emissiveIntensity = 0.20;
+    }
+  }
 
   function attachRig(tpl) {
     if (!tpl || rigAttached || disposed) return;
+    jacketMat = tpl.pbrMat.clone();
+    baseMat = tpl.pbrMat.clone();
+
+    let camHookSet = false;
     for (const part of PART_NAMES) {
       const data = tpl.parts[part];
       if (!data) continue;
@@ -164,11 +211,21 @@ function createAvatar() {
       g.position.copy(data.pivot);
       baseY[part] = data.pivot.y;
 
-      const pbrMesh = new THREE.Mesh(data.pbrGeom, tpl.pbrMat);
+      const pbrMesh = new THREE.Mesh(data.pbrGeom, baseMat);
       pbrMesh.castShadow = false;
       pbrMesh.receiveShadow = false;
+      if (!camHookSet) {
+        pbrMesh.onBeforeRender = (_r, _s, cam) => {
+          activeCamera = cam;
+        };
+        camHookSet = true;
+      }
       g.add(pbrMesh);
 
+      if (data.jacketGeom) {
+        const jackMesh = new THREE.Mesh(data.jacketGeom, jacketMat);
+        g.add(jackMesh);
+      }
       if (data.neonGeom) {
         const neonMesh = new THREE.Mesh(data.neonGeom, neonMat);
         g.add(neonMesh);
@@ -176,10 +233,13 @@ function createAvatar() {
       if (data.outlineGeom) {
         const outMesh = new THREE.Mesh(data.outlineGeom, outlineMat);
         g.add(outMesh);
+        outlineMeshes.push(outMesh);
       }
       rigRoot.add(g);
       pivots[part] = g;
     }
+
+    if (shownColor) applyPlayerColor(shownColor);
     rigAttached = true;
     rigRoot.visible = true;
     fallback.visible = false;
@@ -198,11 +258,6 @@ function createAvatar() {
   tag.visible = false;
   root.add(tag);
 
-  let shownName = null;
-  let shownColor = null;
-  let stridePhase = 0;
-  let crouchBlend = 0;
-
   return {
     root,
     /** Acompanha um estado da rede ({ pos, vel, low, yaw, pitch, onGround, dead }) com nome e cor da sala. */
@@ -212,11 +267,7 @@ function createAvatar() {
 
       const color = colorOf(colorIndex);
       if (color !== shownColor) {
-        _tmpColor.set(color);
-        neonMat.emissive.copy(_tmpColor);
-        // Núcleo levemente clareado garante alta luminância em escala de cinza para todas as 8 cores.
-        neonMat.color.copy(_tmpColor).lerp(_white, 0.34);
-        outlineMat.emissive.copy(_tmpColor);
+        applyPlayerColor(color);
       }
 
       const box = playerBox(p);
@@ -237,7 +288,6 @@ function createAvatar() {
         const vx = p.vel?.x ?? 0;
         const vz = p.vel?.z ?? 0;
         const speed = Math.hypot(vx, vz);
-        // Decompõe velocidade no referencial do jogador (frente = -sin(yaw), -cos(yaw)).
         const fx = -Math.sin(yaw);
         const fz = -Math.cos(yaw);
         const rx = Math.cos(yaw);
@@ -250,11 +300,9 @@ function createAvatar() {
         crouchBlend += (targetCrouch - crouchBlend) * smooth;
         const isSliding = crouchBlend > 0.5 && speed > 5.0;
 
-        // Giro do corpo acompanha a mira horizontal (yaw).
         rigRoot.rotation.y = yaw;
         rigRoot.rotation.z = clamp(-sideSpeed * 0.008, -0.14, 0.14);
 
-        // Passada leve ao correr no chão; em pé parado mantém postura atlética estável.
         const running = speed > 0.6 && (p.onGround !== false) && crouchBlend < 0.4;
         if (running) {
           stridePhase += clamp(dt, 0, 0.1) * clamp(speed * 1.05, 4.5, 13.5);
@@ -263,7 +311,17 @@ function createAvatar() {
         const bobY = running ? Math.abs(Math.sin(stridePhase)) * 0.032 * (strideAmp / 0.52) : 0;
         rigRoot.position.y = bobY * (1 - crouchBlend);
 
-        // Ajusta alturas para encaixar exatamente em PLAYER.HEIGHT (1.80) e PLAYER.CROUCH_HEIGHT (1.10).
+        // Engrossa o contorno proporcionalmente à distância da câmera (espessura constante na tela, sem alocar).
+        let outlineScale = 1.0;
+        if (activeCamera) {
+          activeCamera.getWorldPosition(_camPos);
+          const dist = _camPos.distanceTo(root.position);
+          outlineScale = 1.0 + clamp((dist - 4.0) * 0.014, 0.0, 0.28);
+        }
+        for (let i = 0; i < outlineMeshes.length; i++) {
+          outlineMeshes[i].scale.setScalar(outlineScale);
+        }
+
         const heightScale = box.height / PLAYER.HEIGHT;
         const legScaleY = 1 - crouchBlend * 0.49;
         const legY = baseY.LegL * legScaleY;
@@ -304,7 +362,6 @@ function createAvatar() {
 
         if (pivots.Head) {
           pivots.Head.position.y = headY;
-          // Mantém a cabeça em proporção real mesmo agachado (só acompanha leve deslocamento da inclinação).
           pivots.Head.position.z = -forwardLean * 0.18 * heightScale;
           pivots.Head.rotation.x = pitch;
         }
@@ -334,6 +391,8 @@ function createAvatar() {
       root.removeFromParent();
       neonMat.dispose();
       outlineMat.dispose();
+      jacketMat?.dispose();
+      baseMat?.dispose();
       tagMat.dispose();
       texture.dispose();
     },
