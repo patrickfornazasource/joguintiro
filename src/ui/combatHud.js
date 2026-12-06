@@ -357,7 +357,8 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
         view.health = h.text;
       }
 
-      chargeNote.step(dt);
+      const hudDt = Math.min(dt, 0.1);
+      chargeNote.step(hudDt);
       const note = chargeNote.text;
       if (note !== view.note) {
         noteEl.textContent = note;
@@ -370,7 +371,7 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
         view.noteOpacity = no;
       }
 
-      marker.step(dt);
+      marker.step(hudDt);
       for (const e of events) marker.onEvent(e);
       const kind = marker.kind;
       if (kind !== view.markerKind) {
