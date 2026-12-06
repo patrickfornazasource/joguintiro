@@ -172,14 +172,13 @@ export function createViewmodel(cfg = VIEWMODEL) {
     warmup(renderer) {
       renderer.compile(scene, camera);
     },
-    /** Desenha a arma por cima do jogo (depois de renderer.render do jogo). */
-    render(renderer) {
-      if (!models[current]) return;
-      const auto = renderer.autoClear;
-      renderer.autoClear = false;
-      renderer.clearDepth();
-      renderer.render(scene, camera);
-      renderer.autoClear = auto;
+    /**
+     * Deixa a arma pronta para o quadro. Quem desenha é o pós-processamento (F5-01/F5-10,
+     * src/world/posProcessamento.js): a arma num passe próprio, por cima da cena e das linhas de
+     * velocidade, e com o brilho neon junto com o resto.
+     */
+    render() {
+      scene.visible = !!models[current];
     },
   };
 }

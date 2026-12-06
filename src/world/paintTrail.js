@@ -11,6 +11,8 @@
 // a regra de peças reaproveitadas não deixa. Como o mapa é feito de caixas (superfícies planas), um
 // respingo plano encostado na superfície dá o mesmo resultado.
 import * as THREE from 'three';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+import { attribute, materialOpacity } from 'three/tsl';
 import { NET, UV } from '../../shared/constants.js';
 import { createPaintTrail, clearPaintTrail, stepPaintTrail, markFade, localTrailSample, remoteTrailSample, trailColorOf } from '../../shared/uv/trail.js';
 import { TRAIL_VIEW } from '../config/paintTrail.js';
@@ -59,9 +61,13 @@ export function splatPixels(size = TRAIL_VIEW.TEXTURE_SIZE) {
   return data;
 }
 
-/** Material de uma marca: cor do jogador mais apagada, transparência por marca (fade). */
+/**
+ * Material de uma marca: cor do jogador mais apagada, transparência por marca (fade). F5-10: material
+ * de nós (TSL); cada cópia tem o próprio quanto-aparece (atributo instanceFade), multiplicado na
+ * transparência, como no shader antigo.
+ */
 function createTrailMaterial(map) {
-  const mat = new THREE.MeshBasicMaterial({
+  const mat = new MeshBasicNodeMaterial({
     map,
     transparent: true,
     opacity: TRAIL_VIEW.OPACITY,
@@ -71,15 +77,7 @@ function createTrailMaterial(map) {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
-  // Cada cópia tem o próprio quanto-aparece (instanceFade), multiplicado na transparência.
-  mat.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float instanceFade;\nvarying float vTrailFade;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTrailFade = instanceFade;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vTrailFade;')
-      .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\ndiffuseColor.a *= vTrailFade;');
-  };
+  mat.opacityNode = materialOpacity.mul(attribute('instanceFade', 'float'));
   mat.customProgramCacheKey = () => 'luz-negra-rastro';
   return mat;
 }

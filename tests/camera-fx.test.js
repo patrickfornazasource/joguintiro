@@ -9,9 +9,10 @@ import {
   createLocalPlayer, speedLinesAmount, turnTiltTarget, wallJumpTilt, resolveReduceFx, fovForSpeed, REDUCE_FX_STORAGE_KEY,
 } from '../src/player/localPlayer.js';
 import * as THREE from 'three';
+import { vec3, screenUV } from 'three/tsl';
 import { createSpeedLinesLayer } from '../src/world/speedLines.js';
 import { iniciarEfeitosVisuais } from '../src/world/visualFx.js';
-import { SHOT_COLORS, BLOOM_SCALE, setArtQuality, getArtQuality } from '../src/config/paletaFonte.js';
+import { SHOT_COLORS, BLOOM_SCALE, setArtQuality, getArtQuality } from '../src/config/artPalette.js';
 
 const DT = PHYSICS.FIXED_DT;
 const FRAME = 1 / 60;
@@ -190,32 +191,25 @@ test('pulo de parede: a câmera inclina para o lado do pulo e volta; reduzido, n
 
 // ---- Desenho das linhas ----
 
-test('desenho das linhas: um retângulo criado ao abrir; força 0 não desenha; nada novo a cada quadro', () => {
+test('desenho das linhas: trecho de nós criado ao abrir; força 0 não aparece; nada novo a cada quadro', () => {
   const layer = createSpeedLinesLayer();
-  let objects = 0;
-  layer.scene.traverse(() => objects++);
   layer.update(0, FRAME, 16 / 9);
   assert.equal(layer.visible, false);
-  let drawn = 0;
-  const fakeRenderer = { autoClear: true, render: () => drawn++, compile: () => drawn++ };
-  layer.render(fakeRenderer);
-  assert.equal(drawn, 0, 'parado: não desenha');
-  const mats = new Set();
-  layer.scene.traverse((o) => o.material && mats.add(o.material));
+  assert.equal(layer.amount, 0, 'parado: força 0 (a imagem fica igual)');
+  const u = layer.uniforms;
+  const color = u.uColor.value;
   for (let i = 0; i < 100; i++) layer.update(speedLinesAmount(15 + i * 0.2), FRAME, 16 / 9);
   assert.equal(layer.visible, true);
   assert.ok(layer.amount > 0 && layer.amount <= 1);
-  layer.render(fakeRenderer);
-  assert.equal(drawn, 1);
-  assert.equal(fakeRenderer.autoClear, true, 'devolve o autoClear');
-  let after = 0;
-  layer.scene.traverse((o) => {
-    after++;
-    if (o.material) assert.ok(mats.has(o.material), 'sem material novo');
-  });
-  assert.equal(after, objects, 'sem objeto novo');
+  assert.equal(layer.uniforms, u, 'mesmos números');
+  assert.equal(u.uColor.value, color, 'mesma cor');
+  assert.ok(u.uTime.value > 0, 'o relógio anda com as linhas');
+  // O trecho de nós monta sem erro em cima de qualquer cor (o pós-processamento usa este).
+  const node = layer.apply(vec3(0.2, 0.2, 0.2), screenUV);
+  assert.ok(node && node.isNode);
   layer.update(5, FRAME, 1);
   assert.equal(layer.amount, 1, 'força limitada a 1');
+  assert.equal(u.uAspect.value, 1);
   layer.update(NaN, FRAME, 1);
   assert.equal(layer.visible, false);
 });
@@ -250,27 +244,28 @@ test('cor das linhas vem da paleta e não é cor de jogador', () => {
   assert.equal(SPEED_LINES.BRIGHTNESS, BLOOM_SCALE.MOVEMENT_CUES);
   assert.ok(!PLAYER_COLORS.includes(SHOT_COLORS.SPEED_LINES));
   const layer = createSpeedLinesLayer();
-  let color = null;
-  layer.scene.traverse((o) => {
-    if (o.material) color = o.material.uniforms.uColor.value;
-  });
+  const color = layer.uniforms.uColor.value;
   const want = new THREE.Color(SHOT_COLORS.SPEED_LINES).multiplyScalar(BLOOM_SCALE.MOVEMENT_CUES);
   assert.ok(Math.abs(color.r - want.r) < 1e-9 && Math.abs(color.b - want.b) < 1e-9);
 });
 
-test('ligação ao jogo: uma chamada liga a opção salva, a qualidade, as auras e as linhas antes da arma na mão', () => {
+test('ligação ao jogo: uma chamada liga a opção salva, a qualidade, as auras, o pós-processamento e as linhas antes da arma na mão', () => {
   const calls = [];
-  const renderer = { autoClear: true, render: () => calls.push('linhas'), compile: () => calls.push('compile') };
+  const renderer = {};
   const me = running(28);
   let auraSource = null;
   const uvLayer = { setAuraSource: (f) => (auraSource = f), holdReveal() {}, revealingCount: 0 };
   const viewmodel = { render: () => calls.push('arma') };
+  let lines = null;
+  let reduced = null;
+  const post = { setSpeedLines: (l) => (lines = l), setReduced: (on) => (reduced = on) };
   const win = { __teste: {} };
   const uvAuras = () => [];
   const data = new Map([[REDUCE_FX_STORAGE_KEY, '0']]);
   const storage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) };
-  iniciarEfeitosVisuais({ renderer, camera: { aspect: 16 / 9 }, me, uvLayer, uvAuras, viewmodel, storage, search: '', win });
-  assert.deepEqual(calls, ['compile'], 'programa das linhas montado ao abrir');
+  const fx = iniciarEfeitosVisuais({ renderer, camera: { aspect: 16 / 9 }, me, uvLayer, uvAuras, viewmodel, storage, search: '', win, post });
+  assert.equal(lines, fx.speedLines, 'linhas entregues ao pós-processamento ao abrir');
+  assert.equal(reduced, false, 'efeitos normais: aberração e granulação ligadas');
   assert.equal(auraSource, uvAuras);
   assert.equal(me.reduceFx, false);
   assert.equal(me.quality, getArtQuality());
@@ -284,13 +279,15 @@ test('ligação ao jogo: uma chamada liga a opção salva, a qualidade, as auras
   setArtQuality('alta');
   assert.equal(me.quality, 'alta');
   viewmodel.render(renderer);
-  assert.deepEqual(calls, ['compile', 'linhas', 'arma'], 'linhas logo antes da arma');
+  assert.deepEqual(calls, ['arma'], 'arma pronta depois das linhas');
+  assert.ok(fx.speedLines.amount > 0, 'linhas atualizadas antes da arma');
   const c = win.__teste.camera();
   assert.ok(c.lines > 0 && c.linesVisible && c.fovBase === CAMERA.FOV_BASE);
-  // Com ?reduzir-efeitos=1: liga e salva.
+  // Com ?reduzir-efeitos=1: liga e salva, e o pós-processamento tira aberração e granulação.
   const me2 = running(28);
-  iniciarEfeitosVisuais({ renderer, camera: { aspect: 1 }, me: me2, uvLayer, uvAuras, viewmodel: { render() {} }, storage, search: '?reduzir-efeitos=1', win: {} });
+  iniciarEfeitosVisuais({ renderer, camera: { aspect: 1 }, me: me2, uvLayer, uvAuras, viewmodel: { render() {} }, storage, search: '?reduzir-efeitos=1', win: {}, post });
   assert.equal(me2.reduceFx, true);
+  assert.equal(reduced, true);
   assert.equal(data.get(REDUCE_FX_STORAGE_KEY), '1');
 });
 

@@ -101,6 +101,8 @@ function readInitialQuality() {
 }
 
 function clampNumber(v, min, max, fallback) {
+  // Nada salvo (null) vale o padrão: Number(null) é 0 e virava brilho 0,7 e bloom 0 (F5-01).
+  if (v === null || v === undefined || v === '') return fallback;
   const n = Number(v);
   if (!Number.isFinite(n)) return fallback;
   return Math.max(min, Math.min(max, n));

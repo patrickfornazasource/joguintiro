@@ -8,6 +8,7 @@
 // nome flutuante em cima (sempre virado para a câmera, do mesmo tamanho na tela a qualquer distância,
 // escondido atrás de paredes). O movimento suave entre snapshots é a F3-03; o visual final, a F5-08.
 import * as THREE from 'three';
+import { comoNoWebGL } from './semTonsDeFilme.js';
 import { NET, REMOTE_VIEW } from '../../shared/constants.js';
 import { playerBox } from '../../shared/combat/playerBox.js';
 import { colorOf } from '../../shared/net/colors.js';
@@ -79,7 +80,7 @@ function createAvatar() {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   // Tamanho fixo na tela (não encolhe com a distância) e escondido atrás de paredes (depthTest).
-  const tagMat = new THREE.SpriteMaterial({ map: texture, sizeAttenuation: false, depthTest: true, transparent: true });
+  const tagMat = comoNoWebGL(new THREE.SpriteMaterial({ map: texture, sizeAttenuation: false, depthTest: true, transparent: true }));
   const tag = new THREE.Sprite(tagMat);
   tag.center.set(0.5, 0); // a base do nome fica no ponto de cima
   tag.visible = false;

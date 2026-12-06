@@ -6,6 +6,8 @@
 // o jogo (uma aura para o jogador e uma para cada outro lugar da sala) e só muda de tamanho e de
 // visibilidade depois: nada de objeto, forma ou programa de desenho novo no meio da partida.
 import * as THREE from 'three';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+import { semTonsDeFilme } from './semTonsDeFilme.js';
 import { NET, UV } from '../../shared/constants.js';
 import { playerAura } from '../../shared/uv/aura.js';
 import { AURA_VIEW } from '../config/aura.js';
@@ -86,8 +88,9 @@ export function createAuraLayer(scene, { cfg = UV, others = NET.MAX_PLAYERS_PER_
   // Disco de raio 1 deitado no chão (o raio vem da escala).
   const fillGeo = new THREE.CircleGeometry(1, AURA_VIEW.SEGMENTS).rotateX(-Math.PI / 2);
   const common = { transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false };
-  const fillMat = new THREE.MeshBasicMaterial({ ...common, color: AURA_VIEW.COLOR, opacity: AURA_VIEW.FILL_OPACITY });
-  const ringMat = new THREE.MeshBasicMaterial({ ...common, color: AURA_VIEW.RING_COLOR, opacity: AURA_VIEW.RING_OPACITY });
+  // F5-10: sem a curva de tons de filme do quadro (como toneMapped: false no WebGL), o roxo fica roxo.
+  const fillMat = semTonsDeFilme(new MeshBasicNodeMaterial({ ...common, color: AURA_VIEW.COLOR, opacity: AURA_VIEW.FILL_OPACITY }));
+  const ringMat = semTonsDeFilme(new MeshBasicNodeMaterial({ ...common, color: AURA_VIEW.RING_COLOR, opacity: AURA_VIEW.RING_OPACITY }));
   const self = createAuraMesh(fillGeo, fillMat, ringMat);
   const pool = Array.from({ length: others }, () => createAuraMesh(fillGeo, fillMat, ringMat));
   group.add(self.root, ...pool.map((a) => a.root));

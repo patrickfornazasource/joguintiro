@@ -40,6 +40,8 @@ jobs:
       - name: Instalar Chromium e Firefox do Playwright
         run: npx playwright install --with-deps chromium firefox
       - run: npm run shot
+      - name: Pós-processamento ligado mesmo no desenho por software (?pos=1)
+        run: npm run shot -- --url-params "?pos=1" --out pos-software.png
       - run: npm run shot -- --url-params "?mapa=treino" --atirar-todas --out armas.png
       - name: Morrer várias vezes sem acumular nada (bug do FPS ao morrer)
         run: npm run shot -- --url-params "?mapa=treino" --morrer 5 --out mortes.png

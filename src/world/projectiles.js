@@ -2,6 +2,7 @@
 // some). Só visual e simples: o efeito caprichado é da Fase 5. A regra fica em shared/combat/.
 // Os números daqui são visuais (não são balanceamento).
 import * as THREE from 'three';
+import { comoNoWebGL } from './semTonsDeFilme.js';
 
 /** Tamanho da lata desenhada (m) e cores. */
 const CAN_SIZE = 0.15;
@@ -40,7 +41,7 @@ export function createProjectileMeshes(scene) {
     },
     /** Uma explosão no ponto, crescendo até `radius` m. */
     explode(point, radius) {
-      const material = new THREE.MeshBasicMaterial({ color: BLAST_COLOR, transparent: true, opacity: 0.6, depthWrite: false });
+      const material = comoNoWebGL(new THREE.MeshBasicMaterial({ color: BLAST_COLOR, transparent: true, opacity: 0.6, depthWrite: false }));
       const mesh = new THREE.Mesh(blastGeometry, material);
       mesh.position.set(point.x, point.y, point.z);
       mesh.scale.setScalar(0.01);
@@ -53,7 +54,7 @@ export function createProjectileMeshes(scene) {
      */
     warmup(renderer, camera) {
       const can = new THREE.Mesh(canGeometry, canMaterial);
-      const material = new THREE.MeshBasicMaterial({ color: BLAST_COLOR, transparent: true, opacity: 0.6, depthWrite: false });
+      const material = comoNoWebGL(new THREE.MeshBasicMaterial({ color: BLAST_COLOR, transparent: true, opacity: 0.6, depthWrite: false }));
       const blast = new THREE.Mesh(blastGeometry, material);
       scene.add(can, blast);
       renderer.compile(scene, camera);

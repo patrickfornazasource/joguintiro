@@ -10,7 +10,7 @@ import { playerAura } from '../shared/uv/aura.js';
 import { createUvPaint, stepUvPaint, uvWarnState, uvContactPoint, farthestCornerDistance, closestPointOnBox } from '../shared/uv/paint.js';
 import { applyUvState } from '../shared/uv/sync.js';
 import { createUvPaintLayer, uvRevealRadius, uvFlicker, uvWarnTint } from '../src/world/uvPaint.js';
-import { UV_PAINT_COLORS, BLOOM_LIMIAR, BLOOM_SCALE, HIERARCHY, getArtQuality } from '../src/config/paletaFonte.js';
+import { UV_PAINT_COLORS, BLOOM_LIMIAR, BLOOM_SCALE, HIERARCHY, getArtQuality } from '../src/config/artPalette.js';
 import { UV_LIT_FX, UV_LIT_VIEW } from '../src/config/uvPaint.js';
 
 const DT = PHYSICS.FIXED_DT;
@@ -184,7 +184,7 @@ test('desenho: um programa de desenho para todos os blocos, nada novo ao acender
   const materials = new Set();
   scene.traverse((o) => o.material && materials.add(o.material));
   const keys = new Set([...materials].map((m) => `${m.type}:${m.customProgramCacheKey()}`));
-  assert.deepEqual([...keys].sort(), ['LineBasicMaterial:tinta-uv-f5-06', 'MeshStandardMaterial:tinta-uv-f5-06'], 'só dois programas (bloco e contorno), prontos no preparo');
+  assert.deepEqual([...keys].sort(), ['LineBasicNodeMaterial:tinta-uv-f5-06', 'MeshStandardNodeMaterial:tinta-uv-f5-06'], 'só dois programas (bloco e contorno), prontos no preparo');
   layer.prepare(false);
   let objects = 0;
   scene.traverse(() => objects++);
@@ -199,18 +199,18 @@ test('desenho: um programa de desenho para todos os blocos, nada novo ao acender
   });
   assert.equal(after, objects, 'sem objeto novo');
   for (const m of now) assert.ok(materials.has(m), 'sem material novo');
-  // O efeito entra de verdade nos trechos de shader do Three.js (se um trecho mudar de nome, falha aqui).
-  for (const [mat, lib] of [[layer.group.children[0].children[0].material, THREE.ShaderLib.standard], [layer.group.children[0].children[1].material, THREE.ShaderLib.basic]]) {
-    const shader = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader };
-    mat.onBeforeCompile(shader);
-    assert.match(shader.vertexShader, /vUvWorld = \(modelMatrix/);
-    assert.match(shader.fragmentShader, /if \(uvDist > uUvReveal\) discard;/);
-    assert.match(shader.fragmentShader, /diffuseColor\.rgb = mix\(diffuseColor\.rgb \* uUvTint, uUvCore/);
-    assert.ok(shader.uniforms.uUvContact && shader.uniforms.uUvLevel && shader.uniforms.uUvTime);
+  // F5-10: o efeito é feito de nós (TSL), que rodam no WebGPU e na reserva WebGL2: o que não acendeu
+  // é descartado (maskNode), a cor e o brilho próprio seguem o efeito, com os números do bloco.
+  for (const mat of [layer.group.children[0].children[0].material, layer.group.children[0].children[1].material]) {
+    assert.ok(mat.isNodeMaterial, 'material de nós');
+    assert.ok(mat.maskNode?.isNode, 'descarta o que ainda não acendeu');
+    assert.ok(mat.colorNode?.isNode, 'cor segue o efeito');
+    const u = mat.userData.uv;
+    assert.ok(u.uUvContact.isNode && u.uUvLevel.isNode && u.uUvTime.isNode, 'números do efeito são nós');
+    assert.ok(u.uUvContact.value.isVector3);
   }
-  const std = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
-  layer.group.children[0].children[0].material.onBeforeCompile(std);
-  assert.match(std.fragmentShader, /totalEmissiveRadiance = mix\(totalEmissiveRadiance \* uUvTint/, 'brilho próprio também segue o efeito');
+  assert.ok(layer.group.children[0].children[0].material.emissiveNode?.isNode, 'brilho próprio também segue o efeito');
+  assert.equal(layer.group.children[0].children[0].material.userData.uv.uUvTime, layer.group.children[1].children[0].material.userData.uv.uUvTime, 'um relógio só para todos os blocos');
   const mesh = layer.group.children[0].children[0];
   assert.equal(`#${mesh.material.emissive.getHexString()}`, UV_LIT_VIEW.EMISSIVE);
 });
@@ -256,7 +256,7 @@ test('qualidade baixa: sem a cintilação em pontinhos (a do bloco inteiro conti
   assert.equal(high.sparkle, true);
   assert.equal(low.group.children[0].children[0].material.userData.uv.uUvSparkleDepth.value, 0);
   assert.equal(high.group.children[0].children[0].material.userData.uv.uUvSparkleDepth.value, UV_LIT_FX.SPARKLE_DEPTH);
-  assert.equal(getArtQuality(), 'media', 'espelho provisório de artPalette.js (padrão do Artista: média)');
+  assert.equal(getArtQuality(), 'media', 'padrão do contrato de arte do Artista (artPalette.js): média');
   // Trocar a qualidade no meio do jogo não cria nada: só muda um número.
   high.setQuality('baixa');
   assert.equal(high.sparkle, false);
