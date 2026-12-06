@@ -31,6 +31,29 @@ export function requestedBackend(search = '') {
   return new URLSearchParams(search).get('renderizador') === 'webgl2' ? 'webgl2' : 'auto';
 }
 
+/** Nome da placa de vídeo que é, na verdade, o processador (desenho por software, como no CI). */
+export function isSoftwareGpuName(name = '') {
+  return /swiftshader|llvmpipe|softpipe|lavapipe|software|basic render|microsoft basic/i.test(String(name));
+}
+
+/**
+ * true quando o navegador desenha por software (SwiftShader no CI, llvmpipe no Linux sem placa):
+ * aí o jogo usa a reserva rápida, sem pós (cada quadro leva ~1 s com ele). ?pos=1 força o pós.
+ */
+export function isSoftwareRenderer(renderer) {
+  const backend = renderer?.backend;
+  if (!backend) return false;
+  if (backend.isWebGPUBackend) {
+    const info = backend.adapter?.info;
+    return !!(info?.isFallbackAdapter || isSoftwareGpuName(`${info?.vendor ?? ''} ${info?.architecture ?? ''} ${info?.description ?? ''}`));
+  }
+  const gl = backend.gl;
+  if (!gl) return false;
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+  return isSoftwareGpuName(name);
+}
+
 /** Nome para pessoas do desenhista que o Three.js escolheu. */
 export function backendName(renderer) {
   return renderer?.backend?.isWebGPUBackend ? 'WebGPU' : 'WebGL2';
@@ -61,7 +84,7 @@ export async function createGameRenderer(canvas, win = window) {
  * @param {{ renderer: object, scene: THREE.Scene, camera: THREE.Camera,
  *   viewmodel: { scene: THREE.Scene, camera: THREE.Camera } }} ctx
  */
-export function createPosProcessamento({ renderer, scene, camera, viewmodel, quality = getArtQuality() }) {
+export function createPosProcessamento({ renderer, scene, camera, viewmodel, quality = getArtQuality(), semPos = false }) {
   const scenePass = pass(scene, camera);
   const armPass = pass(viewmodel.scene, viewmodel.camera);
   const sceneColor = scenePass.getTextureNode('output');
@@ -75,6 +98,8 @@ export function createPosProcessamento({ renderer, scene, camera, viewmodel, qua
 
   let speedLines = null;
   let reduced = false;
+  // Desenho por software: sempre a reserva rápida (sem pós), sem mudar a qualidade salva do jogador.
+  const effective = (q) => (semPos ? 'baixa' : q);
   let current = quality;
 
   /** Cena + linhas de velocidade + arma na mão, num ponto da tela (luz linear). */
@@ -92,8 +117,11 @@ export function createPosProcessamento({ renderer, scene, camera, viewmodel, qua
     const fromCenter = screenUV.sub(0.5);
     const shift = fromCenter.mul(dot(fromCenter, fromCenter).mul(2).mul(aberration));
     const lensed = vec3(layersAt(screenUV.add(shift)).r, base.g, layersAt(screenUV.sub(shift)).b);
+    // Dois halos do mesmo neon: um curto e forte (o tubo brilha) e um largo e fraco (a cor do tubo
+    // sangra nas paredes, no chão e no teto em volta). Os dois só pegam o que passa do limiar.
     const glow = bloom(vec4(base, 1), strength, POS.BLOOM_RAIO, BLOOM_LIMIAR);
-    const color = renderOutput(vec4(lensed.add(glow.rgb), 1)).rgb; // tons de filme e cor da tela
+    const spill = bloom(vec4(base, 1), strength.mul(POS.SANGRIA_FORCA), POS.SANGRIA_RAIO, BLOOM_LIMIAR);
+    const color = renderOutput(vec4(lensed.add(glow.rgb).add(spill.rgb), 1)).rgb; // tons de filme e cor da tela
     // Vinheta leve (com a proporção da tela, para ser redonda).
     const r = length(vec2(fromCenter.x.mul(aspect), fromCenter.y)).div(length(vec2(aspect.mul(0.5), 0.5)));
     const vig = float(1).sub(vignette.mul(smoothstep(POS.VINHETA_INICIO, 1, r)));
@@ -107,7 +135,7 @@ export function createPosProcessamento({ renderer, scene, camera, viewmodel, qua
   const pipeline = new RenderPipeline(renderer);
   pipeline.outputColorTransform = false; // renderOutput acima, antes da vinheta e da granulação
   function rebuild() {
-    pipeline.outputNode = buildOutput(current);
+    pipeline.outputNode = buildOutput(effective(current));
     pipeline.needsUpdate = true;
   }
   function applyReduced() {
@@ -176,7 +204,11 @@ export function createPosProcessamento({ renderer, scene, camera, viewmodel, qua
       return reduced;
     },
     get quality() {
-      return current;
+      return effective(current);
+    },
+    /** true quando o desenho é por software e o pós ficou desligado. */
+    get semPos() {
+      return semPos;
     },
     /** Força do brilho neon agora. */
     get bloomStrength() {

@@ -22,7 +22,7 @@ import { addUvChargeBonus } from '../shared/combat/charge.js';
 import { createUvPaintLayer } from './world/uvPaint.js';
 import { iniciarEfeitosVisuais } from './world/visualFx.js';
 import { createMapMeshes } from './world/mapRenderer.js';
-import { createGameRenderer, createPosProcessamento } from './world/posProcessamento.js';
+import { createGameRenderer, createPosProcessamento, isSoftwareRenderer } from './world/posProcessamento.js';
 import { comoNoWebGLEmTudo } from './world/semTonsDeFilme.js';
 import { applySubsoloLighting } from './world/subsoloLighting.js';
 import { createLocalPlayer, resolveSensitivity, resolveFov } from './player/localPlayer.js';
@@ -233,7 +233,11 @@ const targetMeshes = createTargetMeshes(scene, targets);
 const projectileMeshes = createProjectileMeshes(scene); // Lata (F2-07)
 const viewmodel = createViewmodel(); // arma na tela (F2-10)
 // F5-01: o quadro inteiro (cena, linhas de velocidade e arma) sai do pós-processamento.
-const post = createPosProcessamento({ renderer, scene, camera, viewmodel });
+// Desenho por software (CI, máquina sem placa): reserva rápida sem pós; ?pos=1 liga o pós mesmo assim.
+const softwareGpu = isSoftwareRenderer(renderer);
+const semPos = softwareGpu && new URLSearchParams(window.location.search).get('pos') !== '1';
+window.__SOFTWARE = softwareGpu;
+const post = createPosProcessamento({ renderer, scene, camera, viewmodel, semPos });
 // F4-01: aura de luz negra (a do jogador, com luz roxa, e a de cada outro jogador da sala).
 const auras = createAuraLayer(scene);
 // F4-05: rastro de pichação de cada jogador (o meu e o de cada outro lugar da sala).
@@ -593,7 +597,7 @@ const loop = createLoop({
     // Se algum destes crescer a cada morte (ou tiro), algo está sobrando e o FPS vai caindo.
     debug.set('programas de desenho', renderer.info.memory.programs);
     debug.set('geometrias / texturas', `${renderer.info.memory.geometries} / ${renderer.info.memory.textures}`);
-    debug.set('desenho (F5-10)', `${rendererKind}, qualidade ${post.quality}, brilho neon ${post.bloomStrength.toFixed(2)}`);
+    debug.set('desenho (F5-10)', `${rendererKind}${softwareGpu ? ' (software)' : ''}, qualidade ${post.quality}, brilho neon ${post.bloomStrength.toFixed(2)}`);
     debug.set('efeitos na tela (traços, latas)', tracers.count + projectileMeshes.count);
     debug.set('teclas', ACTIONS.filter((a) => input.isDown(a)).map((a) => ACTION_LABELS[a] ?? a));
     // Diagnóstico: a última tecla que o navegador entregou (código físico / caractere).

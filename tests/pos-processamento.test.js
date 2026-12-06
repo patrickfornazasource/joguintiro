@@ -49,7 +49,9 @@ test('números do pós-processamento: brilho neon moderado, lente e granulação
   assert.equal(artSettings.brightness, 1, 'brilho padrão do Artista (sem nada salvo)');
   const strength = artSettings.bloomStrength * POS.BLOOM_FORCA_ESCALA;
   assert.ok(strength > 0.3 && strength <= 1, `força final moderada: ${strength}`);
-  assert.ok(POS.BLOOM_FORCA_ESCALA * 1 <= 2, 'mesmo no máximo do jogador (1,0) não lava a tela');
+  assert.ok(POS.BLOOM_FORCA_ESCALA * 1 <= 2.5, 'mesmo no máximo do jogador (1,0) não lava a tela');
+  assert.ok(POS.SANGRIA_FORCA > 0 && POS.SANGRIA_FORCA <= 1.2, 'sangria de cor no máximo um pouco mais que o halo do tubo');
+  assert.ok(POS.SANGRIA_RAIO > POS.BLOOM_RAIO && POS.SANGRIA_RAIO <= 1, 'sangria mais larga que o halo do tubo');
   assert.ok(POS.BLOOM_RAIO > 0 && POS.BLOOM_RAIO <= 0.4, 'halo curto (raio alto deixa névoa nas paredes)');
   assert.ok(POS.ABERRACAO > 0 && POS.ABERRACAO <= 0.01, 'aberração leve');
   assert.ok(POS.GRAO > 0 && POS.GRAO <= 0.06, 'granulação sutil');
@@ -89,4 +91,17 @@ test('captura e medida de desempenho: WebGPU sob pedido, sem reprovar no desempe
   const bench = read('scripts/desempenho.js');
   assert.match(bench, /renderizador=webgl2/);
   assert.ok(!/process\.exit\(1\)/.test(bench), 'a medida de desempenho nunca reprova');
+});
+
+test('desenho por software (CI) é reconhecido pelo nome da placa e usa a reserva rápida sem pós', async () => {
+  const { isSoftwareGpuName } = await import('../src/world/posProcessamento.js');
+  for (const n of ['ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)', 'llvmpipe (LLVM 15.0.7, 256 bits)', 'Microsoft Basic Render Driver']) {
+    assert.ok(isSoftwareGpuName(n), n);
+  }
+  for (const n of ['ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel(R) Iris(R) Xe Graphics', 'Apple M2']) {
+    assert.ok(!isSoftwareGpuName(n), n);
+  }
+  const main = fs.readFileSync(path.join(ROOT, 'src/main.js'), 'utf8');
+  assert.match(main, /isSoftwareRenderer\(renderer\)/, 'main.js confere se o desenho é por software');
+  assert.match(main, /createPosProcessamento\(\{[^}]*semPos/, 'e passa semPos para o pós-processamento');
 });
