@@ -267,7 +267,8 @@ paintTrails.prepare(false);
 uvLayer.prepare(false);
 tracers.warmup(post.compiler, camera);
 projectileMeshes.warmup(post.compiler, camera);
-viewmodel.warmup(post.compiler);
+viewmodel.warmup(renderer, scene, post.compiler);
+viewmodel.loadAssets(renderer, scene, post.compiler);
 // Conferência automática (npm run shot -- --morrer N): ?teste=1 no endereço deixa o script matar o
 // jogador e ler quantos objetos e programas de desenho existem, para pegar acúmulo a cada morte.
 if (new URLSearchParams(window.location.search).get('teste') === '1') {
@@ -528,6 +529,8 @@ const loop = createLoop({
       landDip: me.landDip,
       dt: frameDt,
       aspect: camera.aspect,
+      worldScene: scene,
+      worldCamera: camera,
     });
     viewmodel.render(renderer); // arma pronta (e linhas de velocidade, F5-09)
     post.render(); // F5-01/F5-10: cena, linhas e arma num quadro só, com o brilho neon
@@ -604,8 +607,8 @@ const loop = createLoop({
     debug.set('última tecla', keyText(input.lastKey));
     debug.set('mouse travado', input.isLocked() ? 'sim' : 'não');
     debug.frame(performance.now());
-    // Avisa o script de captura (npm run shot) que o primeiro quadro já foi desenhado.
-    if (!window.__READY) window.__READY = true;
+    // Avisa o script de captura (npm run shot) que o primeiro quadro já foi desenhado e os modelos .glb carregaram.
+    if (!window.__READY && viewmodel.loaded) window.__READY = true;
     window.__FRAMES = (window.__FRAMES ?? 0) + 1; // quadros completos (npm run shot confere que o jogo segue)
   },
 });

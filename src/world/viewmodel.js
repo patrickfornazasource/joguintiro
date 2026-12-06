@@ -3,7 +3,42 @@
 // A arma tem cena e câmera próprias, desenhadas por cima do jogo (não entra nas paredes
 // e não estica quando o campo de visão abre com a velocidade).
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { VIEWMODEL } from '../config/camera.js';
+import { createWeaponMaterials, buildPunkWeapon } from './weaponModels.js';
+import { createWeaponEnvMap, captureMapEnvMap } from './weaponMaterials.js';
+
+const MAX_WORLD_POINT_LIGHTS = 6;
+
+// Modelos .glb com PBR 2K (Poly Haven CC0), decalques 2K nítidos e mãos cyberpunk em primeira pessoa.
+// O holder já tem VIEWMODEL.YAW (+0.05 rad), então rot.y = -0.035 deixa o cano quase reto para frente.
+const GLB_WEAPONS = Object.freeze({
+  rifle: Object.freeze({
+    url: '/models/rifle.glb',
+    pos: [-0.015, 0.035, 0.14],
+    rot: [0.0, -0.035, 0.0],
+    scale: 0.94,
+  }),
+  spray: Object.freeze({
+    url: '/models/spray.glb',
+    pos: [-0.015, 0.038, 0.16],
+    rot: [0.0, -0.035, 0.0],
+    scale: 0.96,
+  }),
+  can: Object.freeze({
+    url: '/models/can.glb',
+    pos: [-0.012, 0.024, 0.15],
+    rot: [0.0, -0.035, 0.0],
+    scale: 0.92,
+  }),
+  sniper: Object.freeze({
+    url: '/models/sniper.glb',
+    pos: [-0.015, 0.030, 0.12],
+    rot: [0.0, -0.035, 0.0],
+    scale: 0.90,
+  }),
+});
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
@@ -42,53 +77,9 @@ export function bobOffset(phase, amp, cfg = VIEWMODEL) {
   };
 }
 
-// --- Modelos (formas simples, a arte final é da Fase 5) ---
+// --- Modelos estilizados punk (src/world/weaponModels.js) ---
 
-const BODY_COLOR = 0x26262e;
 const NEON_BASE = 0x111111; // cor do neon apagado (Carga 0)
-
-function box(w, h, d, mat, x = 0, y = 0, z = 0) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-  m.position.set(x, y, z);
-  return m;
-}
-
-// Cilindro deitado ao longo do cano (eixo z).
-function tube(r, len, mat, x = 0, y = 0, z = 0) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 16), mat);
-  m.rotation.x = Math.PI / 2;
-  m.position.set(x, y, z);
-  return m;
-}
-
-function buildModel(id, body, neon) {
-  const g = new THREE.Group();
-  g.name = id;
-  if (id === 'rifle') {
-    g.add(box(0.07, 0.09, 0.36, body));
-    g.add(tube(0.016, 0.2, body, 0, 0.01, -0.27));
-    g.add(box(0.05, 0.12, 0.06, body, 0, -0.09, 0.08)); // cabo
-    g.add(box(0.074, 0.015, 0.3, neon, 0, 0.03, -0.01)); // faixa neon
-  } else if (id === 'spray') {
-    g.add(box(0.11, 0.1, 0.26, body));
-    g.add(tube(0.032, 0.1, body, 0, 0, -0.18));
-    g.add(box(0.06, 0.12, 0.06, body, 0, -0.1, 0.06));
-    g.add(tube(0.036, 0.02, neon, 0, 0, -0.22)); // anel neon na boca
-    g.add(box(0.114, 0.02, 0.2, neon, 0, 0.035, 0));
-  } else if (id === 'can') {
-    g.add(tube(0.05, 0.4, body, 0, 0, -0.05));
-    g.add(box(0.05, 0.12, 0.06, body, 0, -0.1, 0.06));
-    g.add(tube(0.054, 0.025, neon, 0, 0, -0.2)); // anéis neon
-    g.add(tube(0.054, 0.025, neon, 0, 0, 0.05));
-  } else if (id === 'sniper') {
-    g.add(box(0.06, 0.08, 0.46, body));
-    g.add(tube(0.013, 0.24, body, 0, 0.01, -0.35));
-    g.add(tube(0.025, 0.16, body, 0, 0.075, -0.02)); // luneta
-    g.add(box(0.05, 0.12, 0.06, body, 0, -0.09, 0.1));
-    g.add(box(0.064, 0.012, 0.4, neon, 0, 0.025, -0.02));
-  }
-  return g;
-}
 
 /**
  * Cria a arma na tela. Uso: onEvent(e) para cada evento do jogo (coice),
@@ -96,21 +87,199 @@ function buildModel(id, body, neon) {
  */
 export function createViewmodel(cfg = VIEWMODEL) {
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x333344, 1.2));
-  const light = new THREE.DirectionalLight(0xffffff, 1.2);
-  light.position.set(1, 2, 1);
-  scene.add(light);
+  // Conjunto fixo de luzes pré-alocadas (zero criação por quadro) que espelha as luzes reais da cena
+  // (HemisphereLight, DirectionalLight e até 6 PointLights) + contorno/rebote da cor da zona neon atual.
+  const hemiLight = new THREE.HemisphereLight(0xf2efff, 0x262138, 0.95);
+  scene.add(hemiLight);
+  const dirLight = new THREE.DirectionalLight(0xfff4e4, 1.35);
+  dirLight.position.set(1.4, 2.4, 2.0);
+  scene.add(dirLight);
+  const zoneRimLight = new THREE.DirectionalLight(0x9a70ff, 0.85);
+  zoneRimLight.position.set(-1.6, 1.1, 1.0);
+  scene.add(zoneRimLight);
+  // Rebote próximo da zona neon (dá resposta visível no metal e nas placas cromadas ao trocar de zona).
+  const zoneBounceLight = new THREE.PointLight(0xffffff, 0, 8, 1.2);
+  zoneBounceLight.position.set(0.08, 0.42, -0.32);
+  scene.add(zoneBounceLight);
+
+  const worldPoints = [];
+  for (let i = 0; i < MAX_WORLD_POINT_LIGHTS; i++) {
+    const pt = new THREE.PointLight(0xffffff, 0, 40, 1.65);
+    scene.add(pt);
+    worldPoints.push(pt);
+  }
+
+  // Objetos temporários pré-alocados para transformar posições/cores das luzes da cena sem alocar por quadro.
+  let cachedWorldScene = null;
+  let cachedHemi = null;
+  let cachedDir = null;
+  const cachedPoints = [];
+  const _camPos = new THREE.Vector3();
+  const _camQuat = new THREE.Quaternion();
+  const _invQuat = new THREE.Quaternion();
+  const _lightPos = new THREE.Vector3();
+  const _dirVec = new THREE.Vector3();
+  const _zoneColor = new THREE.Color();
+  const _smoothZone = new THREE.Color(0x9a70ff);
+  const _vividNeon = new THREE.Color(0x00eeff);
+  const _hsl = { h: 0, s: 0, l: 0 };
+  let zoneInitialized = false;
+
+  // Materiais únicos pré-alocados para o neon colorido dos braços/luvas (emissivo acima do limiar do bloom + halo aditivo vivo).
+  const armLedMat = new THREE.MeshStandardMaterial({
+    color: 0x008fb3,
+    emissive: 0x00f0ff,
+    emissiveIntensity: 1.45,
+    roughness: 0.14,
+    metalness: 0.05,
+    toneMapped: false,
+  });
+  const armGlowMat = new THREE.MeshBasicMaterial({
+    color: 0x00f0ff,
+    transparent: true,
+    opacity: 0.46,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const opticGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x1a5c88,
+    roughness: 0.06,
+    metalness: 0.2,
+    transparent: true,
+    opacity: 0.24,
+    depthWrite: false,
+    envMapIntensity: 1.75,
+  });
+
+  function cacheWorldLights(worldScene) {
+    if (!worldScene || worldScene === cachedWorldScene) return;
+    cachedWorldScene = worldScene;
+    cachedHemi = null;
+    cachedDir = null;
+    cachedPoints.length = 0;
+    worldScene.traverse((o) => {
+      if (!o.isLight) return;
+      if (o.isHemisphereLight && !cachedHemi) cachedHemi = o;
+      else if (o.isDirectionalLight && !cachedDir) cachedDir = o;
+      else if (o.isPointLight && cachedPoints.length < MAX_WORLD_POINT_LIGHTS) cachedPoints.push(o);
+    });
+  }
+
+  function syncWorldLights(worldScene, worldCamera, dt) {
+    if (!worldScene || !worldCamera) return;
+    cacheWorldLights(worldScene);
+    worldCamera.getWorldPosition(_camPos);
+    worldCamera.getWorldQuaternion(_camQuat);
+    _invQuat.copy(_camQuat).invert();
+
+    // 1. Espelha luz ambiente hemisférica da cena
+    if (cachedHemi) {
+      hemiLight.color.copy(cachedHemi.color);
+      hemiLight.groundColor.copy(cachedHemi.groundColor);
+      hemiLight.intensity = cachedHemi.intensity * 0.92;
+    }
+
+    // 2. Espelha luz direcional da cena girada para o referencial da câmera
+    if (cachedDir) {
+      dirLight.color.copy(cachedDir.color);
+      dirLight.intensity = cachedDir.intensity * 1.15;
+      _dirVec.copy(cachedDir.position).applyQuaternion(_invQuat);
+      dirLight.position.copy(_dirVec);
+    }
+
+    // 3. Espelha até 6 PointLights reais da cena na posição relativa à câmera e calcula cor dominante da zona
+    let totalWeight = 0;
+    let accumR = 0;
+    let accumG = 0;
+    let accumB = 0;
+    let strongestWeight = 0;
+
+    for (let i = 0; i < MAX_WORLD_POINT_LIGHTS; i++) {
+      const dst = worldPoints[i];
+      const src = cachedPoints[i];
+      if (!src || !src.visible || !(src.intensity > 0)) {
+        dst.intensity = 0;
+        continue;
+      }
+      src.getWorldPosition(_lightPos);
+      _lightPos.sub(_camPos);
+      const distSq = Math.max(1.0, _lightPos.lengthSq());
+      const dist = Math.sqrt(distSq);
+      _lightPos.applyQuaternion(_invQuat);
+      dst.position.copy(_lightPos);
+      dst.color.copy(src.color);
+      // Amplifica moderadamente a luz pontual para o metal do viewmodel reagir bem ao neon do teto
+      dst.intensity = src.intensity * 1.55;
+      dst.distance = src.distance;
+      dst.decay = src.decay;
+
+      // Pondera a cor da zona pela proximidade (inverso do cubo da distância) e saturação da luz
+      src.color.getHSL(_hsl);
+      const satBoost = 0.25 + _hsl.s * 1.75;
+      const falloff = src.distance > 0 ? Math.max(0, 1 - dist / (src.distance * 1.15)) : 1;
+      const w = (src.intensity * satBoost * falloff) / (distSq * 0.15 + 1.0);
+      if (w > 1e-4) {
+        totalWeight += w;
+        accumR += src.color.r * w;
+        accumG += src.color.g * w;
+        accumB += src.color.b * w;
+        if (w > strongestWeight) strongestWeight = w;
+      }
+    }
+
+    if (totalWeight > 1e-3) {
+      _zoneColor.setRGB(accumR / totalWeight, accumG / totalWeight, accumB / totalWeight);
+      if (!zoneInitialized || !(dt > 0)) {
+        _smoothZone.copy(_zoneColor);
+        zoneInitialized = true;
+      } else {
+        const blend = 1 - Math.exp(-8 * dt);
+        _smoothZone.lerp(_zoneColor, blend);
+      }
+      const zonePower = clamp01(strongestWeight / 18);
+      // Contorno e rebote local da zona neon + leve tingimento na luz hemisférica
+      zoneRimLight.color.copy(_smoothZone);
+      zoneRimLight.intensity = 1.1 + 1.9 * zonePower;
+      zoneBounceLight.color.copy(_smoothZone);
+      zoneBounceLight.intensity = 0.8 + 1.9 * zonePower;
+      hemiLight.color.lerp(_smoothZone, 0.38 * zonePower);
+
+      // Neon colorido dos braços/luvas acompanha a zona com saturação cheia (acima do limiar do bloom, sem lavar para branco)
+      _smoothZone.getHSL(_hsl);
+      if (_hsl.s > 0.20) {
+        _vividNeon.setHSL(_hsl.h, 1.0, 0.50);
+      } else {
+        _vividNeon.setHex(0x00f0ff);
+      }
+      armLedMat.emissive.copy(_vividNeon);
+      armLedMat.color.copy(_vividNeon).multiplyScalar(0.42);
+      armLedMat.emissiveIntensity = 1.35 + 0.35 * zonePower;
+      armGlowMat.color.copy(_vividNeon);
+      armGlowMat.opacity = 0.42 + 0.14 * zonePower;
+    } else {
+      zoneRimLight.color.setHex(0x9a70ff);
+      zoneRimLight.intensity = 0.75;
+      zoneBounceLight.intensity = 0;
+      armLedMat.emissive.setHex(0x00f0ff);
+      armLedMat.color.setHex(0x006680);
+      armLedMat.emissiveIntensity = 1.45;
+      armGlowMat.color.setHex(0x00f0ff);
+      armGlowMat.opacity = 0.44;
+    }
+  }
+
   const camera = new THREE.PerspectiveCamera(cfg.FOV, 16 / 9, 0.01, 10);
 
   const holder = new THREE.Group(); // posição na tela + balanço + coice
   scene.add(holder);
-  const body = new THREE.MeshStandardMaterial({ color: BODY_COLOR, metalness: 0.3, roughness: 0.6 });
+  const materials = createWeaponMaterials();
   const models = {};
   const neons = {};
   for (const id of Object.keys(cfg.COLORS)) {
     const neon = new THREE.MeshStandardMaterial({ color: NEON_BASE, emissive: cfg.COLORS[id], emissiveIntensity: cfg.GLOW_MIN });
     neons[id] = neon;
-    models[id] = buildModel(id, body, neon);
+    models[id] = buildPunkWeapon(id, materials, neon);
     models[id].visible = false;
     holder.add(models[id]);
   }
@@ -119,11 +288,84 @@ export function createViewmodel(cfg = VIEWMODEL) {
   let recoil = null; // { kind, t }
   let phase = 0;
   let amp = 0;
+  let assetsReady = Object.keys(GLB_WEAPONS).length === 0;
+
+  function applyPaintedGlb(id, gltfScene, spec, renderer = null) {
+    const container = models[id];
+    if (!container) return;
+    const maxAniso = Math.max(4, renderer?.capabilities?.getMaxAnisotropy?.() ?? 16);
+    const tuneTex = (tex, srgb = false) => {
+      if (!tex) return;
+      if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+      tex.generateMipmaps = true;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.anisotropy = maxAniso;
+      tex.needsUpdate = true;
+    };
+    // Descarta a geometria provisória de fallback antes de encaixar o .glb pintado.
+    while (container.children.length) {
+      const child = container.children[0];
+      container.remove(child);
+      child.traverse((o) => {
+        if (o.isMesh && o.geometry) o.geometry.dispose();
+      });
+    }
+    container.scale.setScalar(1);
+    gltfScene.traverse((o) => {
+      if (!o.isMesh) return;
+      const matName = o.material?.name ?? '';
+      if (matName.includes('Neon') || o.name.includes('Neon')) {
+        o.material = neons[id];
+      } else if (matName.includes('CyberArmGlow') || o.name.includes('CyberArmGlow')) {
+        o.material = armGlowMat;
+      } else if (matName.includes('CyberArmLED') || o.name.includes('CyberArmLED')) {
+        o.material = armLedMat;
+      } else if (matName.includes('Glass') || o.name.includes('Glass')) {
+        o.material = opticGlassMat;
+      } else if (matName.includes('Decal') || o.name.includes('Decal')) {
+        // Grafites e adesivos em malha própria de alta nitidez (tinta acetinada sobre o metal).
+        if (o.material) {
+          tuneTex(o.material.map, true);
+          o.material.transparent = true;
+          o.material.alphaTest = 0.08;
+          o.material.depthWrite = false;
+          o.material.polygonOffset = true;
+          o.material.polygonOffsetFactor = -2;
+          o.material.polygonOffsetUnits = -2;
+          o.material.metalness = 0.08;
+          o.material.roughness = 0.34;
+          o.material.envMapIntensity = 0.90;
+          o.material.needsUpdate = true;
+        }
+      } else if (o.material) {
+        // Mantém o material PBR metálico completo do .glb (BaseColor + Normal + ORM [AO/Roughness/Metallic]).
+        tuneTex(o.material.map, true);
+        tuneTex(o.material.normalMap, false);
+        tuneTex(o.material.roughnessMap, false);
+        tuneTex(o.material.metalnessMap, false);
+        tuneTex(o.material.aoMap, false);
+        if (o.material.aoMap) o.material.aoMapIntensity = 0.85;
+        o.material.envMapIntensity = 1.85;
+        o.material.needsUpdate = true;
+      }
+    });
+    const root = new THREE.Group();
+    root.name = `${id}_glb`;
+    root.position.set(...spec.pos);
+    root.rotation.set(...spec.rot);
+    root.scale.setScalar(spec.scale);
+    root.add(gltfScene);
+    container.add(root);
+  }
 
   return {
     scene,
     camera,
     models,
+    get loaded() {
+      return assetsReady;
+    },
     get current() {
       return current;
     },
@@ -135,8 +377,8 @@ export function createViewmodel(cfg = VIEWMODEL) {
       const kind = recoilKind(e);
       if (kind && cfg.RECOIL[kind]) recoil = { kind, t: 0 };
     },
-    /** Estado do quadro: arma, Carga, velocidade, se anda no chão, afundamento ao pousar e tela. */
-    update({ weaponId, charge = 0, chargeMax = 100, speed = 0, walking = false, landDip = 0, dt = 0, aspect }) {
+    /** Estado do quadro: arma, Carga, velocidade, se anda no chão, afundamento ao pousar, tela e cena/câmera. */
+    update({ weaponId, charge = 0, chargeMax = 100, speed = 0, walking = false, landDip = 0, dt = 0, aspect, worldScene = null, worldCamera = null }) {
       if (weaponId !== current) {
         if (models[current]) models[current].visible = false;
         if (models[weaponId]) models[weaponId].visible = true;
@@ -145,6 +387,7 @@ export function createViewmodel(cfg = VIEWMODEL) {
       const neon = neons[weaponId];
       if (neon) neon.emissiveIntensity = glowForCharge(charge, chargeMax, cfg);
       const step = Math.max(0, dt);
+      if (worldScene && worldCamera) syncWorldLights(worldScene, worldCamera, step);
       if (aspect && Math.abs(camera.aspect - aspect) > 1e-6) {
         camera.aspect = aspect;
         camera.updateProjectionMatrix();
@@ -168,9 +411,54 @@ export function createViewmodel(cfg = VIEWMODEL) {
       holder.position.set(cfg.POS_X + bob.x, cfg.POS_Y + bob.y - landDip * cfg.LAND_FACTOR, cfg.POS_Z + back);
       holder.rotation.set(lift, cfg.YAW, 0);
     },
-    /** Prepara o desenho de todas as armas antes do jogo começar (sem travada na primeira troca). */
-    warmup(renderer) {
-      renderer.compile(scene, camera);
+    /** Prepara o desenho de todas as armas antes do jogo começar (e captura uma vez o cubemap do mapa). */
+    warmup(renderer, worldScene = null, compiler = null) {
+      if (worldScene) cacheWorldLights(worldScene);
+      if (!scene.environment) {
+        const envMap = worldScene ? captureMapEnvMap(renderer, worldScene) : createWeaponEnvMap(renderer);
+        if (envMap) {
+          scene.environment = envMap;
+          scene.environmentIntensity = 1.65;
+        }
+      }
+      const prev = {};
+      for (const [id, m] of Object.entries(models)) {
+        prev[id] = m.visible;
+        m.visible = true;
+      }
+      // Pré-envia geometrias e texturas das 4 armas à GPU na abertura (zero upload ou travadinha na troca 1..4).
+      // Com o pós-processamento (F5-01/F5-10), monta no mesmo alvo do passe da arma.
+      if (compiler) {
+        compiler.compile(scene, camera);
+      } else if (typeof renderer.render === 'function') {
+        renderer.compile(scene, camera);
+        const auto = renderer.autoClear;
+        renderer.autoClear = false;
+        renderer.clearDepth?.();
+        renderer.render(scene, camera);
+        renderer.autoClear = auto;
+      }
+      for (const [id, m] of Object.entries(models)) m.visible = prev[id];
+    },
+    /** Carrega os modelos .glb uma única vez na abertura e prepara os shaders. */
+    async loadAssets(renderer, worldScene = null, compiler = null) {
+      if (typeof fetch !== 'function') {
+        assetsReady = true;
+        return;
+      }
+      const loader = new GLTFLoader();
+      loader.setMeshoptDecoder(MeshoptDecoder);
+      const entries = Object.entries(GLB_WEAPONS);
+      await Promise.all(
+        entries.map(([id, spec]) =>
+          loader
+            .loadAsync(spec.url)
+            .then((gltf) => applyPaintedGlb(id, gltf.scene, spec, renderer))
+            .catch((err) => console.warn(`LUZ NEGRA: falha ao carregar ${spec.url}:`, err)),
+        ),
+      );
+      if (renderer) this.warmup(renderer, worldScene, compiler);
+      assetsReady = true;
     },
     /**
      * Deixa a arma pronta para o quadro. Quem desenha é o pós-processamento (F5-01/F5-10,
