@@ -8,7 +8,8 @@
 // jogador, todos passam. O main antes da arte neon (cenário claro e cinza) não passa: o boneco some no
 // cinza. No cenário final do Artista (art/neon-1 em 6b0db79) os mínimos ficaram iguais: 12 pontos passam,
 // e treino 1 e treino 10 falham com 41,1% e 39,4% do cenário mais claro que o jogador (chão claro da faixa
-// de largada). Não afrouxar além de contraste 25 ou 35% mais claro: aí o problema é do cenário.
+// de largada). No main com o PR #92 mesclado (de70a4a) os 14 pontos passam (pior contraste 47,5, pior
+// brilho 14,0, pior mais claro 7,9%). Não afrouxar além de contraste 25 ou 35% mais claro: aí o problema é do cenário.
 // Os números de cada ponto e a margem de cada mínimo estão em docs/tarefas/F5-11.md.
 
 export const VISIBILIDADE = Object.freeze({
