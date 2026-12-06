@@ -24,7 +24,7 @@ const FALLBACK_BOX = new THREE.BoxGeometry(1, 1, 1);
 
 /** Objetos temporários pré-alocados (zero alocação por quadro). */
 const _tmpColor = new THREE.Color();
-const _brightColor = new THREE.Color();
+const _darkCloth = new THREE.Color(0x282b38);
 const _white = new THREE.Color(0xffffff);
 const _camPos = new THREE.Vector3();
 
@@ -133,14 +133,14 @@ function createAvatar() {
   const neonMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     emissive: 0xffffff,
-    emissiveIntensity: Math.max(3.2, BLOOM_SCALE.PLAYER_ACCENT * 2.9),
-    roughness: 0.18,
-    metalness: 0.05,
+    emissiveIntensity: Math.max(2.1, BLOOM_SCALE.PLAYER_ACCENT * 1.9),
+    roughness: 0.22,
+    metalness: 0.06,
   });
   const outlineMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+    color: 0x050308,
     emissive: 0xffffff,
-    emissiveIntensity: 1.65,
+    emissiveIntensity: 1.05,
     roughness: 1.0,
     metalness: 0.0,
     side: THREE.BackSide,
@@ -175,25 +175,25 @@ function createAvatar() {
 
   function applyPlayerColor(colorHex) {
     _tmpColor.set(colorHex);
-    _brightColor.copy(_tmpColor).lerp(_white, 0.42);
-    neonMat.color.copy(_brightColor);
-    neonMat.emissive.copy(_tmpColor).lerp(_white, 0.22);
+    // Neon bem saturado (sem lavar para branco) no visor, ombros, peito, costas, pernas e solas.
+    neonMat.color.copy(_tmpColor).lerp(_white, 0.08);
+    neonMat.emissive.copy(_tmpColor);
 
-    // Contorno claro de alto contraste na cor do jogador (brilha em cor e em escala de cinza).
-    outlineMat.color.copy(_tmpColor).lerp(_white, 0.68);
-    outlineMat.emissive.copy(_tmpColor).lerp(_white, 0.55);
+    // Contorno saturado na cor do jogador apenas nas bordas externas (sem lavar o corpo).
+    outlineMat.color.copy(_tmpColor).lerp(_white, 0.14);
+    outlineMat.emissive.copy(_tmpColor).lerp(_white, 0.10);
 
     if (jacketMat) {
-      // Jaqueta técnica e capuz com cor viva do jogador + preenchimento luminoso de leitura.
-      jacketMat.color.copy(_tmpColor).lerp(_white, 0.22);
-      jacketMat.emissive.copy(_tmpColor).lerp(_white, 0.28);
-      jacketMat.emissiveIntensity = 0.54;
+      // Jaqueta técnica e capuz em grafite escuro PBR com leve reflexo da cor, preservando dobras e tecido.
+      jacketMat.color.copy(_darkCloth).lerp(_tmpColor, 0.26);
+      jacketMat.emissive.copy(_tmpColor);
+      jacketMat.emissiveIntensity = 0.08;
     }
     if (baseMat) {
-      // Calça, botas, máscara e armadura mantêm contraste escuro PBR com leve luz de contorno na cor.
-      baseMat.color.setRGB(1.42, 1.42, 1.50);
-      baseMat.emissive.copy(_tmpColor).lerp(_white, 0.15);
-      baseMat.emissiveIntensity = 0.20;
+      // Calça utilitária, luvas de couro, máscara e placas metálicas em grafite escuro realista.
+      baseMat.color.setRGB(0.95, 0.96, 1.04);
+      baseMat.emissive.copy(_tmpColor);
+      baseMat.emissiveIntensity = 0.03;
     }
   }
 
