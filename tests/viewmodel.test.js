@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { VIEWMODEL } from '../src/config/camera.js';
 import { WEAPON_SLOTS } from '../shared/combat/weapons.js';
-import { recoilAmount, glowForCharge, recoilKind, bobOffset, createViewmodel } from '../src/world/viewmodel.js';
+import { resolveReduceFx } from '../src/player/localPlayer.js';
+import { recoilAmount, handPulseAmount, switchPose, glowForCharge, recoilKind, bobOffset, createViewmodel } from '../src/world/viewmodel.js';
 
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} != ${b}`);
 
@@ -58,7 +59,7 @@ test('balanço: parado não mexe; andando fica pequeno', () => {
   assert.ok(VIEWMODEL.BOB_Y <= 0.03 && VIEWMODEL.BOB_X <= 0.03, 'balanço leve, sem enjoar');
 });
 
-test('modelo: um por arma e só o da arma equipada aparece', () => {
+test('modelo: um por arma e só o da arma equipada aparece após a troca', () => {
   const vm = createViewmodel();
   for (const id of WEAPON_SLOTS) {
     assert.ok(vm.models[id], `falta o modelo de ${id}`);
@@ -66,6 +67,9 @@ test('modelo: um por arma e só o da arma equipada aparece', () => {
   for (const id of ['rifle', 'spray', 'can', 'sniper', 'rifle']) {
     vm.update({ weaponId: id, dt: 1 / 60 });
     assert.equal(vm.current, id);
+    if (vm.switching) vm.update({ weaponId: id, dt: VIEWMODEL.SWITCH.TIME });
+    assert.equal(vm.switching, false);
+    assert.equal(vm.shown, id);
     for (const [other, m] of Object.entries(vm.models)) assert.equal(m.visible, other === id, `${other} com ${id} na mão`);
   }
 });
@@ -99,4 +103,101 @@ test('posição: a arma fica no canto inferior direito, longe da mira', () => {
   assert.ok(VIEWMODEL.POS_X > 0.15, 'à direita');
   assert.ok(VIEWMODEL.POS_Y < -0.15, 'abaixo');
   assert.ok(VIEWMODEL.POS_Z < 0, 'na frente do olho');
+});
+
+test('troca de arma: tira a antiga, troca no ponto baixo e põe a nova em ~0,25 s', () => {
+  near(VIEWMODEL.SWITCH.TIME, 0.25, 0.02);
+  const idle = switchPose(0);
+  near(idle.y, 0);
+  const stow = switchPose(VIEWMODEL.SWITCH.STOW_RATIO * 0.5);
+  assert.equal(stow.phase, 'stow');
+  assert.ok(stow.y < 0, 'desce ao tirar');
+  const draw = switchPose(VIEWMODEL.SWITCH.STOW_RATIO + 0.1);
+  assert.equal(draw.phase, 'draw');
+  assert.ok(draw.y < 0, 'sobe vindo de baixo ao pôr');
+  near(switchPose(1).y, 0);
+
+  const vm = createViewmodel();
+  const holder = vm.scene.children.find((c) => c.type === 'Group');
+  vm.update({ weaponId: 'rifle', dt: 1 / 60 });
+  assert.equal(vm.switching, false);
+  const restY = holder.position.y;
+
+  // Começa troca para o Spray: na primeira parte ainda mostra o Rifle descendo
+  vm.update({ weaponId: 'spray', dt: VIEWMODEL.SWITCH.TIME * 0.2 });
+  assert.equal(vm.switching, true);
+  assert.equal(vm.current, 'spray');
+  assert.equal(vm.shown, 'rifle');
+  assert.ok(holder.position.y < restY - 0.02, 'arma antiga abaixando');
+
+  // Passou do ponto baixo: troca o modelo para o Spray subindo
+  vm.update({ weaponId: 'spray', dt: VIEWMODEL.SWITCH.TIME * 0.35 });
+  assert.equal(vm.shown, 'spray');
+  assert.equal(vm.models.spray.visible, true);
+  assert.equal(vm.models.rifle.visible, false);
+  assert.ok(holder.position.y < restY - 0.01, 'arma nova ainda subindo');
+
+  // Termina os 0,25 s: volta ao repouso
+  vm.update({ weaponId: 'spray', dt: VIEWMODEL.SWITCH.TIME * 0.5 });
+  assert.equal(vm.switching, false);
+  near(holder.position.y, restY, 1e-6);
+});
+
+test('deslize, pulo e inércia ao mirar movem a arma de leve e ?reduzir=1 zera tudo', () => {
+  assert.equal(resolveReduceFx('?reduzir=1', null), true);
+  assert.equal(resolveReduceFx('?reduzir=0', null), false);
+
+  const vm = createViewmodel();
+  const holder = vm.scene.children.find((c) => c.type === 'Group');
+  vm.update({ weaponId: 'rifle', dt: 1 / 60 });
+  const restX = holder.position.x;
+  const restY = holder.position.y;
+
+  // Deslize: inclina e abaixa de leve
+  for (let i = 0; i < 20; i++) vm.update({ weaponId: 'rifle', state: 'slide', speed: 14, dt: 1 / 60 });
+  assert.ok(holder.rotation.z > 0.08, 'inclinação leve no deslize');
+  assert.ok(holder.position.y < restY - 0.01, 'abaixa de leve no deslize');
+
+  // Inércia ao mirar para a direita: arma atrasa um pouco para a esquerda e volta
+  vm.update({ weaponId: 'rifle', state: 'ground', walking: false, dt: 0.5 });
+  vm.update({ weaponId: 'rifle', state: 'ground', walking: false, lookDx: 0.25, dt: 1 / 60 });
+  assert.ok(holder.position.x < restX - 0.004, 'inércia horizontal ao virar à direita');
+  assert.ok(holder.position.x >= restX - VIEWMODEL.SWAY.MAX_X - 1e-6, 'respeita limite sem enjoar');
+
+  // Pulo no ar: atraso vertical sutil
+  for (let i = 0; i < 15; i++) vm.update({ weaponId: 'rifle', state: 'air', walking: false, velY: 8, dt: 1 / 60 });
+  assert.ok(holder.position.y < restY - 0.005, 'atraso leve ao subir no pulo');
+
+  // Modo reduzido (?reduzir=1 / ?reduzir-efeitos=1): zera balanço, deslize, ar e inércia
+  vm.setReduced(true);
+  vm.update({ weaponId: 'rifle', state: 'slide', walking: true, speed: 18, velY: 8, lookDx: 0.3, lookDy: -0.2, landDip: 0.15, dt: 1 / 60 });
+  near(holder.position.x, VIEWMODEL.POS_X, 1e-6);
+  near(holder.position.y, VIEWMODEL.POS_Y, 1e-6);
+  near(holder.rotation.z, 0, 1e-6);
+});
+
+test('mão neon: pulsa brilho ao atirar e volta ao normal sem criar luzes novas', () => {
+  const vm = createViewmodel();
+  const lightsBefore = vm.scene.children.filter((c) => c.isLight).length;
+  vm.update({ weaponId: 'sniper', dt: 1 / 60 });
+  const baseLed = vm.armLedIntensity;
+  const baseGlow = vm.armGlowOpacity;
+  assert.equal(vm.handPulse, 0);
+
+  vm.onEvent({ type: 'shot', weapon: 'sniper' });
+  const peakTime = VIEWMODEL.HAND_PULSE.BY_KIND.sniper.TIME * VIEWMODEL.HAND_PULSE.PEAK;
+  vm.update({ weaponId: 'sniper', dt: peakTime });
+  vm.update({ weaponId: 'sniper', dt: 0 });
+  assert.ok(vm.handPulse > 1.0, 'pulso forte na Sniper');
+  assert.ok(vm.armLedIntensity > baseLed + 1.5, 'LED da mão acende mais no tiro');
+  assert.ok(vm.armGlowOpacity > baseGlow + 0.2, 'halo da mão pulsa no tiro');
+  assert.ok(handPulseAmount(peakTime, VIEWMODEL.HAND_PULSE.BY_KIND.sniper.TIME) > 0.99);
+
+  // Depois da duração do pulso, volta ao valor base
+  vm.update({ weaponId: 'sniper', dt: VIEWMODEL.HAND_PULSE.BY_KIND.sniper.TIME });
+  vm.update({ weaponId: 'sniper', dt: 0 });
+  assert.equal(vm.handPulse, 0);
+  near(vm.armLedIntensity, baseLed, 1e-6);
+  near(vm.armGlowOpacity, baseGlow, 1e-6);
+  assert.equal(vm.scene.children.filter((c) => c.isLight).length, lightsBefore, 'nenhuma luz real nova criada');
 });

@@ -37,6 +37,7 @@ export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, 
   uvLayer.setAuraSource(uvAuras);
   tracers?.setQuality(me.quality);
   tracers?.setReduced(me.reduceFx);
+  viewmodel?.setReduced?.(me.reduceFx);
   onArtSettingsChange((s) => {
     me.quality = s.quality;
     uvLayer.setQuality?.(s.quality);

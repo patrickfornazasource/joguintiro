@@ -87,13 +87,13 @@ export const VIEWMODEL = Object.freeze({
   POS_Z: -0.8,
   /** Giro leve para a arma apontar um pouco para o centro (rad). */
   YAW: 0.05,
-  /** Coice por arma: quanto recua para trás (m), quanto a ponta sobe (rad) e duração (s). */
+  /** Coice por arma: recuo (m), subida da ponta (rad), leve giro lateral (rad), queda (m) e duração (s). */
   RECOIL: Object.freeze({
-    rifle: Object.freeze({ BACK: 0.035, LIFT: 0.05, TIME: 0.12 }),
-    spray: Object.freeze({ BACK: 0.06, LIFT: 0.09, TIME: 0.14 }),
-    can: Object.freeze({ BACK: 0.08, LIFT: 0.14, TIME: 0.25 }),
-    sniper: Object.freeze({ BACK: 0.07, LIFT: 0.12, TIME: 0.3 }),
-    discharge: Object.freeze({ BACK: 0.05, LIFT: 0.08, TIME: 0.2 }),
+    rifle: Object.freeze({ BACK: 0.04, LIFT: 0.055, ROLL: -0.022, DROP: 0.004, TIME: 0.13 }),
+    spray: Object.freeze({ BACK: 0.075, LIFT: 0.125, ROLL: -0.055, DROP: 0.012, TIME: 0.22 }),
+    can: Object.freeze({ BACK: 0.09, LIFT: 0.16, ROLL: -0.045, DROP: 0.016, TIME: 0.28 }),
+    sniper: Object.freeze({ BACK: 0.082, LIFT: 0.135, ROLL: -0.035, DROP: 0.01, TIME: 0.3 }),
+    discharge: Object.freeze({ BACK: 0.065, LIFT: 0.1, ROLL: -0.04, DROP: 0.014, TIME: 0.22 }),
   }),
   /** Parte do coice gasta subindo (0 a 1); o resto é a volta suave. */
   RECOIL_PEAK: 0.2,
@@ -103,12 +103,67 @@ export const VIEWMODEL = Object.freeze({
   /** Balanço ao andar no chão: altura e largura (m), passos por metro andado, velocidade do balanço cheio (m/s). */
   BOB_Y: 0.012,
   BOB_X: 0.008,
+  BOB_ROLL: 0.014,
   BOB_FREQ: 0.35,
   BOB_FULL_SPEED: 12,
+  /** Limite de velocidade efetiva na cadência do balanço (m/s), para não ficar frenético em alta velocidade. */
+  BOB_MAX_FREQ_SPEED: 20,
   /** Rapidez com que o balanço começa e some (1/s). */
   BOB_SMOOTH_RATE: 8,
   /** Quanto do afundamento ao pousar (F1-18) também desce a arma (0 a 1). */
   LAND_FACTOR: 0.6,
+  /** Movimento da arma ao deslizar, pular e cair (só visual; zerado em ?reduzir=1 / ?reduzir-efeitos=1). */
+  MOVE_ANIM: Object.freeze({
+    SLIDE_X: -0.022,
+    SLIDE_Y: -0.028,
+    SLIDE_ROLL: 0.15,
+    AIR_Y_SCALE: 0.0016,
+    AIR_Y_MAX: 0.022,
+    AIR_PITCH_SCALE: 0.0024,
+    AIR_PITCH_MAX: 0.034,
+    SMOOTH_RATE: 11,
+  }),
+  /** Inércia leve ao mirar com o mouse (atraso suave e limitado, sem enjoar). */
+  SWAY: Object.freeze({
+    POS_X: 0.045,
+    POS_Y: 0.035,
+    YAW: 0.065,
+    PITCH: 0.05,
+    ROLL: 0.055,
+    MAX_X: 0.024,
+    MAX_Y: 0.018,
+    MAX_YAW: 0.035,
+    MAX_PITCH: 0.025,
+    MAX_ROLL: 0.03,
+    SMOOTH_RATE: 13,
+  }),
+  /** Troca de arma (tirar a antiga e pôr a nova) em ~0,25 s. Só visual: não muda WEAPON_SWITCH_TIME. */
+  SWITCH: Object.freeze({
+    TIME: 0.25,
+    STOW_RATIO: 0.4,
+    DROP_Y: 0.24,
+    BACK_Z: 0.04,
+    STOW_PITCH: -0.35,
+    STOW_ROLL: -0.18,
+    DRAW_PITCH: -0.28,
+    DRAW_ROLL: 0.14,
+  }),
+  /** Pulso de brilho da mão neon ao atirar (sem criar luzes reais: só emissivo + halo aditivo). */
+  HAND_PULSE: Object.freeze({
+    PEAK: 0.14,
+    LED_BOOST: 2.4,
+    GLOW_BOOST: 0.42,
+    GLOW_MAX_OPACITY: 0.94,
+    WEAPON_TINT: 0.35,
+    HOT_WHITE: 0.2,
+    BY_KIND: Object.freeze({
+      rifle: Object.freeze({ STRENGTH: 0.78, TIME: 0.18 }),
+      spray: Object.freeze({ STRENGTH: 1.05, TIME: 0.26 }),
+      can: Object.freeze({ STRENGTH: 0.98, TIME: 0.28 }),
+      sniper: Object.freeze({ STRENGTH: 1.25, TIME: 0.34 }),
+      discharge: Object.freeze({ STRENGTH: 1.35, TIME: 0.36 }),
+    }),
+  }),
   /** Cor neon de cada arma. */
   COLORS: Object.freeze({ rifle: 0x00e5ff, spray: 0xff2bd6, can: 0xb6ff00, sniper: 0xa06bff }),
 });
