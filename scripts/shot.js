@@ -102,7 +102,8 @@ function parseArgs(argv) {
   }
   if (opts.urlParams && !opts.urlParams.startsWith('?')) opts.urlParams = `?${opts.urlParams}`;
   opts.urlParams = withDefaultParams(opts.urlParams, opts);
-  if (process.env.CI && opts.deaths && !/[?&]qualidade=/.test(opts.urlParams)) {
+  const isCiMechanicalCheck = opts.deaths || opts.uvBonus || opts.uv || opts.uvWarn || opts.uvReveal;
+  if (process.env.CI && isCiMechanicalCheck && !/[?&]qualidade=/.test(opts.urlParams)) {
     opts.urlParams = opts.urlParams ? `${opts.urlParams}&qualidade=baixa` : '?qualidade=baixa';
   }
   if ((opts.deaths || opts.aura || opts.uv || opts.uvWarn || opts.uvBonus || opts.paintTrail || opts.uvReveal || opts.speedFx || opts.shotFx) && !/[?&]teste=1/.test(opts.urlParams)) opts.urlParams = opts.urlParams ? `${opts.urlParams}&teste=1` : '?teste=1';
