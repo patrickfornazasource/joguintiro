@@ -1,10 +1,10 @@
 // Desenho da Tinta UV acesa (F4-02, F5-06). Só imagem: o tempo aceso e o aviso antes de apagar
 // (regra) ficam no grupo UV de shared/constants.js. Estes números não mudam o jogo: o bloco já fica
 // sólido no primeiro instante, enquanto o desenho ainda está acendendo.
-import { UV_PAINT_COLORS, BLOOM_SCALE } from './paletaFonte.js';
+import { UV_PAINT_COLORS, BLOOM_SCALE } from './artPalette.js';
 /**
- * Cores e brilho da Tinta UV acesa (só visual), do contrato de arte do Artista (artPalette.js, lido
- * por src/config/paletaFonte.js): aceso acima do limiar do bloom, a parte fraca do piscar abaixo.
+ * Cores e brilho da Tinta UV acesa (só visual), do contrato de arte do Artista (src/config/artPalette.js):
+ * aceso acima do limiar do bloom, a parte fraca do piscar abaixo.
  */
 export const UV_LIT_VIEW = Object.freeze({
   /** Cor do bloco e do brilho próprio. */

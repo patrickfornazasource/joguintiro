@@ -7,8 +7,10 @@
 // desenho novo, e nada de objeto novo a cada quadro.
 //
 // Regras puras (lado da parede, onde fica a marca, voo das faíscas, anel) em shared/combat/impact.js;
-// números só de imagem em src/config/shotFx.js; cores e brilho do contrato de arte (paletaFonte.js).
+// números só de imagem em src/config/shotFx.js; cores e brilho do contrato de arte (artPalette.js).
 import * as THREE from 'three';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+import { semTonsDeFilme } from './semTonsDeFilme.js';
 import { SHOT_FX } from '../config/shotFx.js';
 import { impactMark, sparkVelocities, sparkPosition, fadeAt, createRing, ringTake, ringSetLimit, sparkCountFor, boxHitNormal } from '../../shared/combat/impact.js';
 
@@ -51,7 +53,8 @@ function instanced(geometry, material, count) {
   for (let i = 0; i < count; i++) mesh.setMatrixAt(i, zero);
   return mesh;
 }
-const glowMaterial = () => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+// F5-10: sem a curva de tons de filme do quadro (como toneMapped: false no WebGL antigo).
+const glowMaterial = () => semTonsDeFilme(new MeshBasicNodeMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
 
 export function createTracers(scene) {
   const group = new THREE.Group();
@@ -73,8 +76,8 @@ export function createTracers(scene) {
   const coreTex = markTexture(64, coreAlpha);
   const ringTex = markTexture(64, ringAlpha);
   const decalBase = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, toneMapped: false };
-  const coreMesh = instanced(quad, new THREE.MeshBasicMaterial({ ...decalBase, color: 0xffffff, map: coreTex }), DECAL.MAX);
-  const ringMesh = instanced(quad, new THREE.MeshBasicMaterial({ ...decalBase, color: 0xffffff, map: ringTex, blending: THREE.AdditiveBlending }), DECAL.MAX);
+  const coreMesh = instanced(quad, semTonsDeFilme(new MeshBasicNodeMaterial({ ...decalBase, color: 0xffffff, map: coreTex })), DECAL.MAX);
+  const ringMesh = instanced(quad, semTonsDeFilme(new MeshBasicNodeMaterial({ ...decalBase, color: 0xffffff, map: ringTex, blending: THREE.AdditiveBlending })), DECAL.MAX);
   tracerMesh.name = 'rastros de tinta';
   sparkMesh.name = 'faíscas';
   coreMesh.name = 'marcas de impacto';

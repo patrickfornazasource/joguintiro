@@ -1,8 +1,8 @@
 // Efeitos de tiro (F5-07): rastro de tinta, faíscas e marcas de impacto. Só imagem: não mudam o
 // tiro, o dano nem o alcance (esses ficam em shared/constants.js). Provisórios, a confirmar com o dono.
-// Cores e brilho vêm do contrato de arte do Artista (artPalette.js, lido por src/config/paletaFonte.js):
+// Cores e brilho vêm do contrato de arte do Artista (src/config/artPalette.js):
 // tiros ficam acima do limiar do bloom (BLOOM_LIMIAR) e nenhuma cor é igual à de um jogador.
-import { SHOT_COLORS, BLOOM_SCALE } from './paletaFonte.js';
+import { SHOT_COLORS, BLOOM_SCALE } from './artPalette.js';
 
 export const SHOT_FX = Object.freeze({
   /** Rastro de tinta: do cano até onde o tiro bateu, some rápido. */

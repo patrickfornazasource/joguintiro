@@ -22,6 +22,8 @@ import { addUvChargeBonus } from '../shared/combat/charge.js';
 import { createUvPaintLayer } from './world/uvPaint.js';
 import { iniciarEfeitosVisuais } from './world/visualFx.js';
 import { createMapMeshes } from './world/mapRenderer.js';
+import { createGameRenderer, createPosProcessamento } from './world/posProcessamento.js';
+import { comoNoWebGLEmTudo } from './world/semTonsDeFilme.js';
 import { applySubsoloLighting } from './world/subsoloLighting.js';
 import { createLocalPlayer, resolveSensitivity, resolveFov } from './player/localPlayer.js';
 import { createStartScreen } from './ui/startScreen.js';
@@ -47,9 +49,9 @@ watchStartupErrors();
 
 const canvas = document.getElementById('game');
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(window.devicePixelRatio);
-renderer.setSize(window.innerWidth, window.innerHeight);
+// F5-10: WebGPU, com reserva automática em WebGL2 quando o navegador não tem WebGPU.
+const { renderer, kind: rendererKind } = await createGameRenderer(canvas);
+window.__RENDERIZADOR = rendererKind; // npm run shot e npm run desempenho mostram qual foi usado
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x101014);
@@ -230,6 +232,8 @@ const tracers = createTracers(scene);
 const targetMeshes = createTargetMeshes(scene, targets);
 const projectileMeshes = createProjectileMeshes(scene); // Lata (F2-07)
 const viewmodel = createViewmodel(); // arma na tela (F2-10)
+// F5-01: o quadro inteiro (cena, linhas de velocidade e arma) sai do pós-processamento.
+const post = createPosProcessamento({ renderer, scene, camera, viewmodel });
 // F4-01: aura de luz negra (a do jogador, com luz roxa, e a de cada outro jogador da sala).
 const auras = createAuraLayer(scene);
 // F4-05: rastro de pichação de cada jogador (o meu e o de cada outro lugar da sala).
@@ -237,12 +241,14 @@ const paintTrails = createPaintTrailLayer(scene);
 paintTrails.prepare(true); // aparece só no preparo, para o desenho do rastro ficar pronto ao abrir
 auras.prepare(true); // aparece só no preparo abaixo, para o desenho dela ficar pronto ao abrir
 uvLayer.prepare(true); // a Tinta UV acesa também (F4-02)
-// Monta agora todos os programas de desenho (paredes, alvos, traço, lata, explosão, armas na tela).
-// Sem isso, o navegador montava um programa novo no meio do jogo (no primeiro tiro, na primeira
-// explosão ou ao renascer num canto do mapa ainda não visto) e o quadro travava.
-renderer.compile(scene, camera);
+// Monta agora todos os programas de desenho (paredes, alvos, traço, lata, explosão, armas na tela,
+// pós-processamento). Sem isso, o navegador montava um programa novo no meio do jogo (no primeiro
+// tiro, na primeira explosão ou ao renascer num canto do mapa ainda não visto) e o quadro travava.
 // Um desenho de preparo com o mapa inteiro (sem cortar o que está fora da tela): as formas e as
 // imagens das placas vão para a placa de vídeo já ao abrir, e não ao renascer num canto novo.
+// F5-10: os véus transparentes misturam como no WebGL antigo (src/world/semTonsDeFilme.js).
+comoNoWebGLEmTudo(scene);
+comoNoWebGLEmTudo(viewmodel.scene);
 const culled = [];
 scene.traverse((o) => {
   if (o.frustumCulled) {
@@ -250,14 +256,14 @@ scene.traverse((o) => {
     o.frustumCulled = false;
   }
 });
-renderer.render(scene, camera);
+post.render();
 for (const o of culled) o.frustumCulled = true;
 auras.prepare(false);
 paintTrails.prepare(false);
 uvLayer.prepare(false);
-tracers.warmup(renderer, camera);
-projectileMeshes.warmup(renderer, camera);
-viewmodel.warmup(renderer);
+tracers.warmup(post.compiler, camera);
+projectileMeshes.warmup(post.compiler, camera);
+viewmodel.warmup(post.compiler);
 // Conferência automática (npm run shot -- --morrer N): ?teste=1 no endereço deixa o script matar o
 // jogador e ler quantos objetos e programas de desenho existem, para pegar acúmulo a cada morte.
 if (new URLSearchParams(window.location.search).get('teste') === '1') {
@@ -273,7 +279,7 @@ if (new URLSearchParams(window.location.search).get('teste') === '1') {
       return {
         objects,
         viewmodelObjects: vm.objects,
-        programs: renderer.info.programs?.length ?? 0,
+        programs: renderer.info.memory.programs,
         geometries: renderer.info.memory.geometries,
         textures: renderer.info.memory.textures,
         effects: tracers.count + projectileMeshes.count,
@@ -323,7 +329,7 @@ if (new URLSearchParams(window.location.search).get('teste') === '1') {
     uv: () => ({ timers: uvPaint.timers.slice(), server: !!netClient?.inRoom }),
   };
 }
-iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug, storage, tracers, netClient }); // F5-06, F5-07 e F5-09 (Executor)
+iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug, storage, tracers, netClient, post }); // F5-06, F5-07, F5-09 e F5-01 (Executor)
 let lastFrame = performance.now();
 // Diagnóstico do mouse no F3 (bug relatado: câmera travada na corrida na parede).
 let lastFrameMouse = { x: 0, y: 0 };
@@ -509,10 +515,6 @@ const loop = createLoop({
       circuit.update(me.player.pos, now / 1000);
       timerDisplay.show(circuit);
     }
-    renderer.render(scene, camera);
-    // Números do desenho do jogo (lidos antes da arma na tela, que zera a contagem ao desenhar).
-    const drawCalls = renderer.info.render.calls;
-    const drawTriangles = renderer.info.render.triangles;
     viewmodel.update({
       weaponId: me.weapon?.id,
       charge: me.charge.value,
@@ -523,7 +525,11 @@ const loop = createLoop({
       dt: frameDt,
       aspect: camera.aspect,
     });
-    viewmodel.render(renderer);
+    viewmodel.render(renderer); // arma pronta (e linhas de velocidade, F5-09)
+    post.render(); // F5-01/F5-10: cena, linhas e arma num quadro só, com o brilho neon
+    // Números do desenho do quadro inteiro (todos os passes).
+    const drawCalls = renderer.info.render.drawCalls;
+    const drawTriangles = renderer.info.render.triangles;
     const p = me.player;
     startScreen.setRoom(netClient ? { code: netClient.room, ...roomStatus(netClient.state) } : null);
     if (netClient) {
@@ -585,8 +591,9 @@ const loop = createLoop({
     debug.set('chamadas de desenho', drawCalls);
     debug.set('triângulos', drawTriangles);
     // Se algum destes crescer a cada morte (ou tiro), algo está sobrando e o FPS vai caindo.
-    debug.set('programas de desenho', renderer.info.programs?.length ?? 0);
+    debug.set('programas de desenho', renderer.info.memory.programs);
     debug.set('geometrias / texturas', `${renderer.info.memory.geometries} / ${renderer.info.memory.textures}`);
+    debug.set('desenho (F5-10)', `${rendererKind}, qualidade ${post.quality}, brilho neon ${post.bloomStrength.toFixed(2)}`);
     debug.set('efeitos na tela (traços, latas)', tracers.count + projectileMeshes.count);
     debug.set('teclas', ACTIONS.filter((a) => input.isDown(a)).map((a) => ACTION_LABELS[a] ?? a));
     // Diagnóstico: a última tecla que o navegador entregou (código físico / caractere).
