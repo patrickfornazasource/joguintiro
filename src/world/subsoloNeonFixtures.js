@@ -236,6 +236,7 @@ export function createNeonFixtureBuilder({ steelMat, cableMat, ledMats, haloMats
   const tubeOuterHaloByColor = Object.fromEntries(colorKeys.map((k) => [k, []]));
   const diffuserByColor = Object.fromEntries(colorKeys.map((k) => [k, []]));
   const diffuserHaloByColor = Object.fromEntries(colorKeys.map((k) => [k, []]));
+  const flickerTubes = [];
 
   const axX = new THREE.Vector3();
   const axY = new THREE.Vector3();
@@ -246,7 +247,7 @@ export function createNeonFixtureBuilder({ steelMat, cableMat, ledMats, haloMats
    * calha metalica chanfrada + refletor + tampas laterais + tubo 14 lados + tampas/soquetes +
    * presilhas + 2 hastes/correntes com anel e flange presas em ceilY + cabo eletrico saindo.
    */
-  function addCeilingLamp({ x, y, z, length = 10.0, rotY = 0, color = 'cyan', ceilY = 19.15 }) {
+  function addCeilingLamp({ x, y, z, length = 10.0, rotY = 0, color = 'cyan', ceilY = 19.15, flicker = false, flickerSeed = 0 }) {
     const colKey = ledMats[color] ? color : 'cyan';
     const cos = Math.cos(rotY);
     const sin = Math.sin(rotY);
@@ -270,9 +271,22 @@ export function createNeonFixtureBuilder({ steelMat, cableMat, ledMats, haloMats
     const tubeR = 0.056;
     // CylinderGeometry tem eixo em Y -> trocamos basis (axY, axX, -axZ) para alinhar eixo Y do cilindro em axX
     const negZ = axZ.clone().negate();
-    tubeByColor[colKey].push(matBasis(x, y, z, axY, axX, negZ, tubeR, tubeLen, tubeR));
-    tubeInnerHaloByColor[colKey].push(matBasis(x, y, z, axY, axX, negZ, tubeR * 2.35, tubeLen + 0.04, tubeR * 2.35));
-    tubeOuterHaloByColor[colKey].push(matBasis(x, y, z, axY, axX, negZ, tubeR * 4.4, tubeLen + 0.08, tubeR * 4.4));
+    const tubeMat4 = matBasis(x, y, z, axY, axX, negZ, tubeR, tubeLen, tubeR);
+    const innerMat4 = matBasis(x, y, z, axY, axX, negZ, tubeR * 2.35, tubeLen + 0.04, tubeR * 2.35);
+    const outerMat4 = matBasis(x, y, z, axY, axX, negZ, tubeR * 4.4, tubeLen + 0.08, tubeR * 4.4);
+    if (flicker) {
+      flickerTubes.push({
+        colKey,
+        seed: flickerSeed || (flickerTubes.length * 37 + 11),
+        tubeMat4,
+        innerMat4,
+        outerMat4,
+      });
+    } else {
+      tubeByColor[colKey].push(tubeMat4);
+      tubeInnerHaloByColor[colKey].push(innerMat4);
+      tubeOuterHaloByColor[colKey].push(outerMat4);
+    }
 
     // 4. Tampas/soquetes cilindricos nas pontas do tubo de vidro
     const capOff = tubeLen * 0.5 + 0.04;
@@ -321,7 +335,7 @@ export function createNeonFixtureBuilder({ steelMat, cableMat, ledMats, haloMats
    * perfil de aluminio em U + tampas + 3 suportes de parede + tubo 14 lados + duplo halo + chicote de cabo.
    * `normalX, normalZ` aponta da parede para dentro da arena.
    */
-  function addVerticalWallBar({ x, y, z, height = 4.6, normalX = 0, normalZ = 1, color = 'cyan' }) {
+  function addVerticalWallBar({ x, y, z, height = 4.6, normalX = 0, normalZ = 1, color = 'cyan', flicker = false, flickerSeed = 0 }) {
     const colKey = ledMats[color] ? color : 'cyan';
     // Base local: axX = ao longo da barra (+Y), axY = saindo da parede (normal), axZ = tangente horizontal
     axX.set(0, 1, 0);
@@ -348,9 +362,22 @@ export function createNeonFixtureBuilder({ steelMat, cableMat, ledMats, haloMats
     const tubeR = 0.046;
     const tubeX = x + axY.x * 0.015;
     const tubeZ = z + axY.z * 0.015;
-    tubeByColor[colKey].push(matTRS(tubeX, y, tubeZ, 0, 0, 0, tubeR, tubeLen, tubeR));
-    tubeInnerHaloByColor[colKey].push(matTRS(tubeX, y, tubeZ, 0, 0, 0, tubeR * 2.3, tubeLen + 0.03, tubeR * 2.3));
-    tubeOuterHaloByColor[colKey].push(matTRS(tubeX, y, tubeZ, 0, 0, 0, tubeR * 4.2, tubeLen + 0.06, tubeR * 4.2));
+    const tubeMat4 = matTRS(tubeX, y, tubeZ, 0, 0, 0, tubeR, tubeLen, tubeR);
+    const innerMat4 = matTRS(tubeX, y, tubeZ, 0, 0, 0, tubeR * 2.3, tubeLen + 0.03, tubeR * 2.3);
+    const outerMat4 = matTRS(tubeX, y, tubeZ, 0, 0, 0, tubeR * 4.2, tubeLen + 0.06, tubeR * 4.2);
+    if (flicker) {
+      flickerTubes.push({
+        colKey,
+        seed: flickerSeed || (flickerTubes.length * 41 + 19),
+        tubeMat4,
+        innerMat4,
+        outerMat4,
+      });
+    } else {
+      tubeByColor[colKey].push(tubeMat4);
+      tubeInnerHaloByColor[colKey].push(innerMat4);
+      tubeOuterHaloByColor[colKey].push(outerMat4);
+    }
 
     const capY = tubeLen * 0.5 + 0.035;
     socketCapMats.push(matTRS(tubeX, y + capY, tubeZ, 0, 0, 0, tubeR * 1.28, 0.075, tubeR * 1.28));
@@ -429,6 +456,42 @@ export function createNeonFixtureBuilder({ steelMat, cableMat, ledMats, haloMats
     for (const m of parts) {
       if (m) group.add(m);
     }
+
+    // Tubos individuais com falha sutil/rara (1-2 por zona, reusando a mesma geometria compartilhada)
+    const flickerTargets = [];
+    for (const ft of flickerTubes) {
+      const coreMat = ledMats[ft.colKey].clone();
+      coreMat.userData = { ...ledMats[ft.colKey].userData };
+      const innerMat = haloMats[ft.colKey].clone();
+      innerMat.userData = { ...haloMats[ft.colKey].userData };
+      const outerMat = isLow ? null : outerHaloMats[ft.colKey].clone();
+      if (outerMat) outerMat.userData = { ...outerHaloMats[ft.colKey].userData };
+
+      const addMatrixMesh = (geom, mat, mat4) => {
+        const mesh = new THREE.Mesh(geom, mat);
+        mesh.matrixAutoUpdate = false;
+        mesh.matrix.copy(mat4);
+        mesh.matrixWorldNeedsUpdate = true;
+        group.add(mesh);
+      };
+      addMatrixMesh(tube14Geom, coreMat, ft.tubeMat4);
+      addMatrixMesh(haloTube14Geom, innerMat, ft.innerMat4);
+      if (outerMat) addMatrixMesh(haloTube14Geom, outerMat, ft.outerMat4);
+
+      flickerTargets.push({
+        kind: 'tube',
+        seed: ft.seed,
+        coreMat,
+        innerMat,
+        outerMat,
+        glowMat: null,
+        baseCoreHex: null, // preenchido apos applyNightNeonMaterials (que pode recolorir 'purple')
+        baseInnerOp: innerMat.opacity,
+        baseOuterOp: outerMat ? outerMat.opacity : 0,
+        baseGlowOp: 0,
+      });
+    }
+    if (flickerTargets.length) group.userData.flickerTargets = flickerTargets;
     return group;
   }
 
@@ -722,6 +785,7 @@ export function buildModeledNeonSignsGroup(signs, {
   const darkAll = [];
   const innerFaceAll = [];
   const byColor = new Map();
+  const flickerSignEntries = [];
 
   const ensureColor = (hex) => {
     let bucket = byColor.get(hex);
@@ -767,15 +831,37 @@ export function buildModeledNeonSignsGroup(signs, {
     grab(kids[1], metalAll);
     grab(kids[2], screwAll);
     grab(kids[3], darkAll);
-    grab(kids[4], colBucket.core);
-    grab(kids[5], colBucket.inner);
-    if (!isLow) grab(kids[6], colBucket.outer);
+    if (s.flicker) {
+      const entry = {
+        text: s.text,
+        color: s.color,
+        seed: s.flickerSeed || (flickerSignEntries.length * 67 + 203),
+        core: [],
+        inner: [],
+        outer: [],
+        glow: [],
+      };
+      grab(kids[4], entry.core);
+      grab(kids[5], entry.inner);
+      if (!isLow) grab(kids[6], entry.outer);
+      if (signGlowTex && !isLow) {
+        const gg = new THREE.PlaneGeometry(width * 1.9, height * 2.6);
+        gg.translate(0, 0, 0.135);
+        gg.applyMatrix4(mSign);
+        entry.glow.push(gg);
+      }
+      flickerSignEntries.push(entry);
+    } else {
+      grab(kids[4], colBucket.core);
+      grab(kids[5], colBucket.inner);
+      if (!isLow) grab(kids[6], colBucket.outer);
 
-    if (signGlowTex && !isLow) {
-      const gg = new THREE.PlaneGeometry(width * 1.9, height * 2.6);
-      gg.translate(0, 0, 0.135);
-      gg.applyMatrix4(mSign);
-      colBucket.glow.push(gg);
+      if (signGlowTex && !isLow) {
+        const gg = new THREE.PlaneGeometry(width * 1.9, height * 2.6);
+        gg.translate(0, 0, 0.135);
+        gg.applyMatrix4(mSign);
+        colBucket.glow.push(gg);
+      }
     }
     // Libera geometrias e materiais temporarios do letreiro unitario
     for (const k of kids) {
@@ -826,6 +912,60 @@ export function buildModeledNeonSignsGroup(signs, {
         depthWrite: false,
       }));
     }
+  }
+
+  if (flickerSignEntries.length) {
+    const flickerTargets = [];
+    for (const fe of flickerSignEntries) {
+      const coreCol = new THREE.Color(fe.color).lerp(new THREE.Color(0xffffff), 0.36);
+      const coreMat = new THREE.MeshBasicMaterial({ color: coreCol });
+      const innerMat = new THREE.MeshBasicMaterial({
+        color: fe.color,
+        transparent: true,
+        opacity: 0.42,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const outerMat = fe.outer.length
+        ? new THREE.MeshBasicMaterial({
+          color: fe.color,
+          transparent: true,
+          opacity: 0.16,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+        : null;
+      const glowMat = (fe.glow.length && signGlowTex)
+        ? new THREE.MeshBasicMaterial({
+          map: signGlowTex,
+          color: fe.color,
+          transparent: true,
+          opacity: 0.36,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+        : null;
+
+      addBatch(fe.core, coreMat);
+      addBatch(fe.inner, innerMat);
+      if (outerMat) addBatch(fe.outer, outerMat);
+      if (glowMat) addBatch(fe.glow, glowMat);
+
+      flickerTargets.push({
+        kind: 'sign',
+        label: fe.text,
+        seed: fe.seed,
+        coreMat,
+        innerMat,
+        outerMat,
+        glowMat,
+        baseCoreHex: null,
+        baseInnerOp: innerMat.opacity,
+        baseOuterOp: outerMat ? outerMat.opacity : 0,
+        baseGlowOp: glowMat ? glowMat.opacity : 0,
+      });
+    }
+    group.userData.flickerTargets = flickerTargets;
   }
 
   return group;
