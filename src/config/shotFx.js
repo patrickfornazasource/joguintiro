@@ -5,19 +5,21 @@
 import { SHOT_COLORS, BLOOM_SCALE } from './artPalette.js';
 
 export const SHOT_FX = Object.freeze({
-  /** Rastro de tinta: do cano até onde o tiro bateu, some rápido. */
+  /** Rastro de tinta: fino e elegante, do cano até onde o tiro bateu, some rápido. */
   TRACER: Object.freeze({
     COLOR: SHOT_COLORS.TRACER,
     /** Brilho do rastro novo (BLOOM_SCALE.SHOT_TRACER, acima do limiar do bloom). */
     BRIGHTNESS: BLOOM_SCALE.SHOT_TRACER,
     /** Tempo na tela (s). */
-    LIFE: 0.14,
-    /** Grossura do rastro por arma (m); afina enquanto some. */
-    WIDTH: Object.freeze({ rifle: 0.022, spray: 0.012, sniper: 0.045 }),
+    LIFE: 0.11,
+    /** Grossura do rastro por arma (m); fino e elegante, afina enquanto some. */
+    WIDTH: Object.freeze({ rifle: 0.009, spray: 0.006, sniper: 0.018 }),
     /** Grossura da ponta de trás (perto do cano) em relação à da frente (0 a 1). Vale também para a cauda da faísca. */
-    TAIL_WIDTH: 0.2,
+    TAIL_WIDTH: 0.15,
+    /** Fração do caminho que a cauda percorre em direção ao impacto enquanto o rastro some (sensação de velocidade). */
+    ZIP_FRACTION: 0.45,
     /** O rastro começa esta distância à frente do cano (m), para não cobrir a tela perto do olho. */
-    START_GAP: 1.2,
+    START_GAP: 0.75,
     /** Máximo de rastros ao mesmo tempo (o mais velho dá lugar ao novo). */
     MAX: 48,
     /** Início do rastro em relação ao olho (m): um pouco abaixo e à direita, como um cano. */
@@ -34,18 +36,18 @@ export const SHOT_FX = Object.freeze({
     /** Brilho da faísca nova (BLOOM_SCALE.SHOT_SPARK, acima do limiar do bloom). */
     BRIGHTNESS: BLOOM_SCALE.SHOT_SPARK,
     /** Tempo de vida (s). */
-    LIFE: 0.28,
+    LIFE: 0.25,
     /** Faíscas por acerto, por arma (o Spray solta poucas por bago, porque são 8 bagos). */
     PER_HIT: Object.freeze({ rifle: 6, spray: 2, sniper: 12 }),
     /** Velocidade (m/s), quanto ela varia entre as faíscas (0 a 1) e quanto é aleatório e não ricochete (0 a 1). */
-    SPEED: 7,
-    SPEED_JITTER: 0.6,
-    SPREAD: 0.65,
+    SPEED: 8.5,
+    SPEED_JITTER: 0.58,
+    SPREAD: 0.62,
     /** Queda (m/s²). */
-    GRAVITY: 14,
+    GRAVITY: 15,
     /** Comprimento do risco de cada faísca: tempo de caminho que ele mostra (s) e grossura (m). */
-    STREAK_TIME: 0.018,
-    WIDTH: 0.012,
+    STREAK_TIME: 0.016,
+    WIDTH: 0.007,
     /** Máximo de faíscas ao mesmo tempo. */
     MAX: 192,
   }),

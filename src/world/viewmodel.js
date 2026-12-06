@@ -3,9 +3,12 @@
 // A arma tem cena e câmera próprias, desenhadas por cima do jogo (não entra nas paredes
 // e não estica quando o campo de visão abre com a velocidade).
 import * as THREE from 'three';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { VIEWMODEL } from '../config/camera.js';
+import { COMBAT_FX } from '../config/combatFx.js';
+import { semTonsDeFilme } from './semTonsDeFilme.js';
 import { createWeaponMaterials, buildPunkWeapon } from './weaponModels.js';
 import { createWeaponEnvMap, captureMapEnvMap } from './weaponMaterials.js';
 
@@ -80,6 +83,47 @@ export function bobOffset(phase, amp, cfg = VIEWMODEL) {
 // --- Modelos estilizados punk (src/world/weaponModels.js) ---
 
 const NEON_BASE = 0x111111; // cor do neon apagado (Carga 0)
+const { MUZZLE_FLASH } = COMBAT_FX;
+
+/** Textura procedural do clarão do cano (sem arquivo e sem Canvas 2D). */
+function flashTexture(size, alphaAt) {
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = ((x + 0.5) / size) * 2 - 1;
+      const v = ((y + 0.5) / size) * 2 - 1;
+      const i = (y * size + x) * 4;
+      data[i] = data[i + 1] = data[i + 2] = 255;
+      data[i + 3] = Math.round(255 * Math.max(0, Math.min(1, alphaAt(u, v))));
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Pétala longitudinal do clarão: pico quente bem na boca do cano (u = -1) afinando para frente (u = +1). */
+const flashFinAlpha = (u, v) => {
+  const z = (u + 1) * 0.5; // 0 na boca, 1 na ponta
+  if (z <= 0 || z >= 1) return 0;
+  const halfW = Math.pow(1 - z, 0.75) * Math.min(1, z * 9 + 0.18);
+  const d = Math.abs(v) / Math.max(0.02, halfW);
+  if (d >= 1) return 0;
+  const radial = (1 - d) * (1 - d);
+  const along = Math.pow(1 - z, 1.35) * Math.min(1, z * 10);
+  return radial * along;
+};
+
+/** Núcleo estrelado do clarão na boca do cano. */
+const flashCoreAlpha = (u, v) => {
+  const r = Math.hypot(u, v);
+  if (r >= 1) return 0;
+  const a = Math.atan2(v, u);
+  const star = 0.65 + 0.35 * Math.pow(Math.abs(Math.cos(a * 2)), 4);
+  const core = Math.pow(1 - r, 2.2) * star;
+  const hot = Math.max(0, 1 - r / 0.35) * 0.55;
+  return Math.min(1, core + hot);
+};
 
 /**
  * Cria a arma na tela. Uso: onEvent(e) para cada evento do jogo (coice),
@@ -284,6 +328,54 @@ export function createViewmodel(cfg = VIEWMODEL) {
     holder.add(models[id]);
   }
 
+  // Clarão do cano pré-alocado (zero alocação por tiro, sem luz real: só emissivo + bloom existente).
+  const muzzleTips = {};
+  for (const [id, tip] of Object.entries(MUZZLE_FLASH.TIP_OFFSET)) muzzleTips[id] = tip.slice();
+  const flashFinTex = flashTexture(64, flashFinAlpha);
+  const flashCoreTex = flashTexture(64, flashCoreAlpha);
+  const flashFinMat = semTonsDeFilme(
+    new MeshBasicNodeMaterial({
+      color: 0xffffff,
+      map: flashFinTex,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const flashCoreMat = semTonsDeFilme(
+    new MeshBasicNodeMaterial({
+      color: 0xffffff,
+      map: flashCoreTex,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  // Duas aletas cruzadas ao longo do eixo -Z (frente da arma) + disco estrelado na boca do cano.
+  const finGeo = new THREE.PlaneGeometry(1, 1);
+  finGeo.translate(0.5, 0, 0); // u = -1 (base) em x = 0
+  finGeo.rotateY(Math.PI / 2); // estende ao longo de -Z
+  const finA = new THREE.Mesh(finGeo, flashFinMat);
+  const finB = new THREE.Mesh(finGeo, flashFinMat);
+  finB.rotation.z = Math.PI / 2;
+  const coreGeo = new THREE.PlaneGeometry(1, 1);
+  const coreMesh = new THREE.Mesh(coreGeo, flashCoreMat);
+  coreMesh.position.z = 0;
+  const muzzleFlashGroup = new THREE.Group();
+  muzzleFlashGroup.name = 'clarao do cano';
+  muzzleFlashGroup.add(finA, finB, coreMesh);
+  muzzleFlashGroup.visible = false;
+  holder.add(muzzleFlashGroup);
+
+  const _flashBaseColor = new THREE.Color(0xffffff);
+  const _flashWhite = new THREE.Color(0xfff8f2);
+  let flashState = null; // { kind, t, roll }
+  let flashRollSeq = 0;
+  let flashReduced = false;
+  let flashHold = null;
+
   let current = null;
   let recoil = null; // { kind, t }
   let phase = 0;
@@ -356,6 +448,12 @@ export function createViewmodel(cfg = VIEWMODEL) {
     root.rotation.set(...spec.rot);
     root.scale.setScalar(spec.scale);
     root.add(gltfScene);
+    // Calibra a ponta do cano no espaço local do holder (antes de anexar ao container).
+    root.updateMatrixWorld(true);
+    const glbBox = new THREE.Box3().setFromObject(root);
+    if (Number.isFinite(glbBox.min.z) && muzzleTips[id]) {
+      muzzleTips[id][2] = Math.max(-0.55, Math.min(-0.14, glbBox.min.z - 0.005));
+    }
     container.add(root);
   }
 
@@ -373,9 +471,23 @@ export function createViewmodel(cfg = VIEWMODEL) {
     get recoil() {
       return recoil ? recoilAmount(recoil.t, cfg.RECOIL[recoil.kind].TIME, cfg.RECOIL_PEAK) : 0;
     },
+    /** Se o clarão do cano está visível neste quadro. */
+    get muzzleFlashActive() {
+      return muzzleFlashGroup.visible;
+    },
+    setReduced(on) {
+      flashReduced = !!on;
+    },
+    holdFlash(f) {
+      flashHold = f === null ? null : Math.max(0, Math.min(1, f));
+    },
     onEvent(e) {
       const kind = recoilKind(e);
       if (kind && cfg.RECOIL[kind]) recoil = { kind, t: 0 };
+      if (kind && MUZZLE_FLASH.WEAPON[kind]) {
+        flashRollSeq = (flashRollSeq + 1) | 0;
+        flashState = { kind, t: 0, roll: (flashRollSeq * 2.399963) % (Math.PI * 2) };
+      }
     },
     /** Estado do quadro: arma, Carga, velocidade, se anda no chão, afundamento ao pousar, tela e cena/câmera. */
     update({ weaponId, charge = 0, chargeMax = 100, speed = 0, walking = false, landDip = 0, dt = 0, aspect, worldScene = null, worldCamera = null }) {
@@ -410,6 +522,43 @@ export function createViewmodel(cfg = VIEWMODEL) {
       }
       holder.position.set(cfg.POS_X + bob.x, cfg.POS_Y + bob.y - landDip * cfg.LAND_FACTOR, cfg.POS_Z + back);
       holder.rotation.set(lift, cfg.YAW, 0);
+
+      // Clarão do cano: curto, na cor da arma, sem luz real e suavizado em ?reduzir=1.
+      if (flashState) {
+        const spec = MUZZLE_FLASH.WEAPON[flashState.kind] ?? MUZZLE_FLASH.WEAPON.rifle;
+        const life = flashReduced ? spec.life * 0.7 : spec.life;
+        flashState.t += step;
+        const rawProg = life > 0 ? Math.min(1, flashState.t / life) : 1;
+        const prog = flashHold === null ? rawProg : Math.min(rawProg, flashHold);
+        const f = 1 - prog;
+        if (f <= 0 && flashHold === null) {
+          flashState = null;
+          muzzleFlashGroup.visible = false;
+        } else {
+          const tip = muzzleTips[current] ?? muzzleTips[flashState.kind] ?? MUZZLE_FLASH.TIP_OFFSET.rifle;
+          const sizeScale = flashReduced ? MUZZLE_FLASH.REDUCED_SIZE_SCALE : 1;
+          const lumScale = flashReduced ? MUZZLE_FLASH.REDUCED_BRIGHTNESS_SCALE : 1;
+          const pop = 0.55 + 0.45 * Math.sin(Math.min(1, prog * 2.2) * Math.PI * 0.5);
+          const hex = flashState.kind === 'discharge'
+            ? MUZZLE_FLASH.DISCHARGE_COLOR
+            : (cfg.COLORS[flashState.kind] ?? cfg.COLORS[current] ?? cfg.COLORS.rifle);
+          _flashBaseColor.setHex(hex);
+          const lum = spec.brightness * lumScale * f;
+          flashFinMat.color.copy(_flashBaseColor).multiplyScalar(lum);
+          flashCoreMat.color.copy(_flashBaseColor).lerp(_flashWhite, 0.55 * f).multiplyScalar(lum * 1.12);
+          muzzleFlashGroup.position.set(tip[0], tip[1], tip[2]);
+          muzzleFlashGroup.rotation.z = flashState.roll;
+          const finR = spec.radius * sizeScale * pop * (0.4 + 0.6 * f);
+          const finL = spec.length * sizeScale * pop * (0.5 + 0.5 * f);
+          finA.scale.set(finR, finR, finL);
+          finB.scale.set(finR, finR, finL);
+          const cRad = spec.core * sizeScale * (0.45 + 0.55 * f);
+          coreMesh.scale.set(cRad, cRad, 1);
+          muzzleFlashGroup.visible = true;
+        }
+      } else {
+        muzzleFlashGroup.visible = false;
+      }
     },
     /** Prepara o desenho de todas as armas antes do jogo começar (e captura uma vez o cubemap do mapa). */
     warmup(renderer, worldScene = null, compiler = null) {
@@ -426,6 +575,9 @@ export function createViewmodel(cfg = VIEWMODEL) {
         prev[id] = m.visible;
         m.visible = true;
       }
+      const prevFlash = muzzleFlashGroup.visible;
+      muzzleFlashGroup.visible = true;
+      muzzleFlashGroup.scale.setScalar(1e-4);
       // Pré-envia geometrias e texturas das 4 armas à GPU na abertura (zero upload ou travadinha na troca 1..4).
       // Com o pós-processamento (F5-01/F5-10), monta no mesmo alvo do passe da arma.
       if (compiler) {
@@ -438,6 +590,10 @@ export function createViewmodel(cfg = VIEWMODEL) {
         renderer.render(scene, camera);
         renderer.autoClear = auto;
       }
+      renderer?.initTexture?.(flashFinTex);
+      renderer?.initTexture?.(flashCoreTex);
+      muzzleFlashGroup.scale.setScalar(1);
+      muzzleFlashGroup.visible = prevFlash;
       for (const [id, m] of Object.entries(models)) m.visible = prev[id];
     },
     /** Carrega os modelos .glb uma única vez na abertura e prepara os shaders. */
