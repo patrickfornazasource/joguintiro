@@ -138,7 +138,7 @@ export function createKillFeed({ doc = document, cfg = SCOREBOARD } = {}) {
     },
     /** A cada quadro: o tempo das linhas anda e as velhas somem. */
     update(dt) {
-      list.step(dt);
+      list.step(Math.min(dt, 0.1));
       draw();
     },
     clear() {

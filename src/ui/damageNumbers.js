@@ -135,7 +135,7 @@ export function createDamageNumberLayer({ doc = document, cfg = DAMAGE_NUMBERS }
      * @param {(p: {x,y,z}) => ({ x: number, y: number } | null)} project ponto do mundo para pixels da tela (null atrás da câmera)
      */
     update(dt, project) {
-      numbers.step(dt);
+      numbers.step(Math.min(dt, 0.1));
       const items = numbers.items;
       for (let i = 0; i < slots.length; i++) {
         const s = slots[i];
