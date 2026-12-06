@@ -204,8 +204,11 @@ async function main() {
   if (rows.length) {
     const { MIN, MAX_CENARIO_MAIS_CLARO_PCT } = VISIBILIDADE;
     console.log(`\nVisibilidade (cinza de 0 a 255). Mínimos: brilho ${MIN.BRILHO_MEDIO}, contraste ${MIN.CONTRASTE_JOGADOR}, área ${MIN.AREA_JOGADOR} px; cenário mais claro que o jogador no máximo ${MAX_CENARIO_MAIS_CLARO_PCT}%.`);
-    console.log(formatTable(rows));
-    console.log(`Fotos em ${path.relative(ROOT, OUT_DIR)}`);
+    const table = formatTable(rows);
+    console.log(table);
+    // A mesma tabela num arquivo, para comparar cenários (outro branch, outra arte) depois.
+    fs.writeFileSync(path.join(OUT_DIR, 'resultado.txt'), `${table}\n${errors.map((e) => `- ${e}`).join('\n')}\n`);
+    console.log(`Fotos e tabela (resultado.txt) em ${path.relative(ROOT, OUT_DIR)}`);
   }
   if (errors.length) {
     console.error(`\nFALHOU: ${errors.length} erro(s):`);

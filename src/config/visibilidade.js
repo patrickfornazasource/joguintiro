@@ -6,7 +6,10 @@
 // Calibração (dezembro de 2026, Chromium sem tela, 1280x720) no cenário neon escuro do Artista
 // (commit 8b787c2): pior ponto com brilho 14,7 a 15,7, contraste 38,0 e 17,4% do cenário mais claro que o
 // jogador, todos passam. O main antes da arte neon (cenário claro e cinza) não passa: o boneco some no
-// cinza. Os números de cada ponto e a margem de cada mínimo estão em docs/tarefas/F5-11.md.
+// cinza. No cenário final do Artista (art/neon-1 em 6b0db79) os mínimos ficaram iguais: 12 pontos passam,
+// e treino 1 e treino 10 falham com 41,1% e 39,4% do cenário mais claro que o jogador (chão claro da faixa
+// de largada). Não afrouxar além de contraste 25 ou 35% mais claro: aí o problema é do cenário.
+// Os números de cada ponto e a margem de cada mínimo estão em docs/tarefas/F5-11.md.
 
 export const VISIBILIDADE = Object.freeze({
   /** Mínimos: abaixo disto o ponto falha. */
