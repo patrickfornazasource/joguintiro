@@ -4,11 +4,12 @@
 // extintores e bancos. Tudo em InstancedMesh / materiais compartilhados (60 FPS, zero objeto
 // criado por quadro) e 100% VISUAL (sem colisão e sempre fora dos trajetos de movimento).
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BOX_TYPES as T } from '../../shared/maps/format.js';
 import { ESTETICA_PALETTE, createSeededRng } from './graffiti.js';
 import { drawHandSprayedWord } from './graffitiPieces.js';
 import { applyWorldMacroVertexColors } from './subsoloPbr.js';
-import { createNeonFixtureBuilder, createModeledNeonSign } from './subsoloNeonFixtures.js';
+import { createNeonFixtureBuilder, buildModeledNeonSignsGroup } from './subsoloNeonFixtures.js';
 
 const DUMMY = new THREE.Object3D();
 
@@ -257,22 +258,26 @@ export function createSubsoloProps(map, mats) {
   const metalPbr = mats.pbr?.metal ?? null;
   const beamMat = new THREE.MeshStandardMaterial({
     color: metalPbr ? '#8a909d' : '#6b6f78',
-    ...(metalPbr ? { map: metalPbr.cor, normalMap: metalPbr.normal, normalScale: new THREE.Vector2(0.9, 0.9), roughnessMap: metalPbr.rugosidade } : {}),
+    ...(metalPbr ? { map: metalPbr.cor } : {}),
+    ...(metalPbr?.normal ? { normalMap: metalPbr.normal, normalScale: new THREE.Vector2(0.9, 0.9) } : {}),
+    ...(metalPbr?.rugosidade ? { roughnessMap: metalPbr.rugosidade } : {}),
     emissive: new THREE.Color(0x282b34),
     emissiveIntensity: 0.28,
-    roughness: metalPbr ? 0.85 : 0.44,
+    roughness: metalPbr?.rugosidade ? 0.85 : 0.44,
     metalness: 0.62,
-    envMapIntensity: 1.45,
+    envMapIntensity: mats.quality === 'baixa' ? 0.6 : 1.45,
   });
   beamMat.userData.artRole = 'beam';
   const pipeMat = new THREE.MeshStandardMaterial({
     color: metalPbr ? '#949aa8' : '#757983',
-    ...(metalPbr ? { map: metalPbr.cor, normalMap: metalPbr.normal, normalScale: new THREE.Vector2(0.85, 0.85), roughnessMap: metalPbr.rugosidade } : {}),
+    ...(metalPbr ? { map: metalPbr.cor } : {}),
+    ...(metalPbr?.normal ? { normalMap: metalPbr.normal, normalScale: new THREE.Vector2(0.85, 0.85) } : {}),
+    ...(metalPbr?.rugosidade ? { roughnessMap: metalPbr.rugosidade } : {}),
     emissive: new THREE.Color(0x2c303a),
     emissiveIntensity: 0.24,
-    roughness: metalPbr ? 0.80 : 0.38,
+    roughness: metalPbr?.rugosidade ? 0.80 : 0.38,
     metalness: 0.68,
-    envMapIntensity: 1.55,
+    envMapIntensity: mats.quality === 'baixa' ? 0.6 : 1.55,
   });
   pipeMat.userData.artRole = 'pipe';
   const concreteTrimMat = new THREE.MeshStandardMaterial({ color: '#6a6d76', roughness: 0.86, metalness: 0.05 });
@@ -365,6 +370,7 @@ export function createSubsoloProps(map, mats) {
     ledMats,
     haloMats,
     outerHaloMats,
+    quality: mats.quality,
   });
 
   // =========================================================================
@@ -431,6 +437,7 @@ export function createSubsoloProps(map, mats) {
         [[4, ceilY - 0.8, 6], [22, ceilY - 0.8, 12]],
         [[-18, ceilY - 0.8, 14], [10, ceilY - 0.8, 10]],
       ];
+  const cableGeoms = [];
   for (const [p0, p1] of cableSpans) {
     const mid = [(p0[0] + p1[0]) / 2, Math.min(p0[1], p1[1]) - 1.45, (p0[2] + p1[2]) / 2];
     const curve = new THREE.QuadraticBezierCurve3(
@@ -438,8 +445,12 @@ export function createSubsoloProps(map, mats) {
       new THREE.Vector3(...mid),
       new THREE.Vector3(...p1),
     );
-    const cableMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.045, 5, false), cableMat);
-    group.add(cableMesh);
+    cableGeoms.push(new THREE.TubeGeometry(curve, 12, 0.045, 5, false));
+  }
+  if (cableGeoms.length) {
+    const mergedCables = mergeGeometries(cableGeoms, false);
+    for (const g of cableGeoms) g.dispose();
+    if (mergedCables) group.add(new THREE.Mesh(mergedCables, cableMat));
   }
 
   // =========================================================================
@@ -453,7 +464,8 @@ export function createSubsoloProps(map, mats) {
   ];
 
   const colStep = isTreino ? 26 : 15;
-  const posterMeshes = [];
+  const posterTransformsByMat = [[], [], []];
+  let posterCount = 0;
   const posterMats = [
     createPosterMaterial(801, ESTETICA_PALETTE.pink),
     createPosterMaterial(802, ESTETICA_PALETTE.lime),
@@ -562,19 +574,21 @@ export function createSubsoloProps(map, mats) {
           doorFrameBoxes.push({ x: j2x, y: 1.45, z: j2z, ry: side.rotY, sx: 0.14, sy: 2.9, sz: 0.18 });
         }
 
-        // Cartaz rasgado colado torto na parede externa
-        if ((bay + sideIdx) % 2 === 1 && posterMeshes.length < 14) {
+        // Cartaz rasgado colado torto na parede externa (agrupado em 3 InstancedMesh)
+        if ((bay + sideIdx) % 2 === 1 && posterCount < 14) {
           const cx = side.axis === 'x' ? midU + 2.4 : side.fixed + side.normal * 0.04;
           const cz = side.axis === 'x' ? side.fixed + side.normal * 0.04 : midU + 2.4;
-          const poster = new THREE.Mesh(
-            new THREE.PlaneGeometry(1.05, 1.4),
-            posterMats[posterMeshes.length % posterMats.length],
-          );
-          poster.position.set(cx, 2.0 + (rng() - 0.5) * 0.4, cz);
-          poster.rotation.y = side.rotY;
-          poster.rotation.z = (rng() - 0.5) * 0.14;
-          posterMeshes.push(poster);
-          group.add(poster);
+          posterTransformsByMat[posterCount % posterMats.length].push({
+            x: cx,
+            y: 2.0 + (rng() - 0.5) * 0.4,
+            z: cz,
+            ry: side.rotY,
+            rz: (rng() - 0.5) * 0.14,
+            sx: 1.05,
+            sy: 1.4,
+            sz: 1,
+          });
+          posterCount++;
         }
       }
 
@@ -711,27 +725,21 @@ export function createSubsoloProps(map, mats) {
     signGlowTex = new THREE.CanvasTexture(gc);
     signGlowTex.colorSpace = THREE.SRGBColorSpace;
   }
-  for (let i = 0; i < neonSigns.length; i++) {
-    const s = neonSigns[i];
-    const sign3d = createModeledNeonSign({
-      text: s.text,
-      colorHex: s.color,
-      steelMat,
-      cableMat,
-      signGlowTex,
-      width: 4.6,
-      height: 1.56,
-    });
-    sign3d.position.set(s.x, s.y, s.z);
-    sign3d.rotation.y = s.ry;
-    group.add(sign3d);
-  }
+  group.add(buildModeledNeonSignsGroup(neonSigns, {
+    steelMat,
+    cableMat,
+    signGlowTex,
+    quality: mats.quality,
+    width: 4.6,
+    height: 1.56,
+  }));
 
   // =========================================================================
   // 6. MONTA TODOS OS InstancedMesh COMPARTILHADOS
   // =========================================================================
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
   const unitCyl = new THREE.CylinderGeometry(1, 1, 1, 10);
+  const unitPlane = new THREE.PlaneGeometry(1, 1);
 
   const batches = [
     makeInstanced(unitBox, beamMat, beamBoxes),
@@ -748,6 +756,7 @@ export function createSubsoloProps(map, mats) {
     makeInstanced(unitBox, concreteTrimMat, rubbleBoxes),
     makeInstanced(unitCyl, extinguisherMat, extCyls),
     makeInstanced(unitBox, steelMat, benchBoxes),
+    ...posterTransformsByMat.map((list, idx) => makeInstanced(unitPlane, posterMats[idx], list)),
   ];
 
   for (const m of batches) {

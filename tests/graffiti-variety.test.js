@@ -189,7 +189,7 @@ test('24 pecas ilustradas existem em public/art (sem murais fotograficos), sem r
   }
 });
 
-test('luminarias neon 3D modeladas usam InstancedMesh e letreiros dobrados sem shader customizado', () => {
+test('luminarias neon 3D modeladas usam InstancedMesh, letreiros mesclados e cena enxuta (< 600 objetos no Treino)', () => {
   for (const map of [sandbox, treino]) {
     const group = createMapMeshes(map, { quality: 'media' });
     const propsGroup = group.getObjectByName(`cenario3d:${map.id}`);
@@ -198,7 +198,10 @@ test('luminarias neon 3D modeladas usam InstancedMesh e letreiros dobrados sem s
     assert.ok(fixturesGroup, `${map.id}: faltou grupo luminariasNeon3d`);
     const instancedCount = fixturesGroup.children.filter((c) => c.isInstancedMesh).length;
     assert.ok(instancedCount >= 12, `${map.id}: esperava >= 12 lotes InstancedMesh, achou ${instancedCount}`);
-    const signs3d = propsGroup.children.filter((c) => c.name?.startsWith('letreiroNeon3d:'));
-    assert.ok(signs3d.length >= 6, `${map.id}: esperava >= 6 letreiros 3D modelados, achou ${signs3d.length}`);
+    const signs3d = propsGroup.getObjectByName('letreirosNeon3d');
+    assert.ok(signs3d && signs3d.userData.signCount >= 6, `${map.id}: esperava >= 6 letreiros 3D modelados`);
+    let totalObjects = 0;
+    group.traverse(() => { totalObjects++; });
+    assert.ok(totalObjects < 600, `${map.id}: cena com ${totalObjects} objetos (limite < 600)`);
   }
 });

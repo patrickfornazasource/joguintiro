@@ -102,6 +102,9 @@ function parseArgs(argv) {
   }
   if (opts.urlParams && !opts.urlParams.startsWith('?')) opts.urlParams = `?${opts.urlParams}`;
   opts.urlParams = withDefaultParams(opts.urlParams, opts);
+  if (process.env.CI && opts.deaths && !/[?&]qualidade=/.test(opts.urlParams)) {
+    opts.urlParams = opts.urlParams ? `${opts.urlParams}&qualidade=baixa` : '?qualidade=baixa';
+  }
   if ((opts.deaths || opts.aura || opts.uv || opts.uvWarn || opts.uvBonus || opts.paintTrail || opts.uvReveal || opts.speedFx || opts.shotFx) && !/[?&]teste=1/.test(opts.urlParams)) opts.urlParams = opts.urlParams ? `${opts.urlParams}&teste=1` : '?teste=1';
   // Só um nome de arquivo vai para artifacts/; um caminho é usado como está.
   opts.out = path.basename(opts.out) === opts.out
@@ -291,6 +294,9 @@ async function playAndShoot(page, opts, errors) {
   } catch {
     errors.push(`o jogo não ficou pronto em ${READY_TIMEOUT_MS / 1000} s (window.__READY): tela preta ou travada ao abrir`);
   }
+  // Aguarda o envio inicial das texturas WebP para a GPU antes de tirar foto ou medir a linha de base de --morrer.
+  await page.waitForFunction(() => !(window.__artPending > 0), null, { timeout: 5000 }).catch(() => {});
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))).catch(() => {});
   errors.push(...(await checkNotBlack(page)));
   if (!(await page.locator('text=Clique para jogar').isVisible().catch(() => false))) {
     errors.push('a tela inicial ("Clique para jogar") não apareceu');

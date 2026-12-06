@@ -126,8 +126,9 @@ function zoneLightsForMap(mapId) {
   if (mapId === 'treino') {
     return [
       // 6 luzes principais (usadas em media e alta; 2 primeiras em baixa)
-      { color: ART_PALETTE.CYAN, pos: [-35, 10.0, 77], intensity: 155, distance: 66, decay: 1.62 },
-      { color: ART_PALETTE.LIME, pos: [28, 10.0, 77], intensity: 145, distance: 66, decay: 1.62 },
+      // Corredor norte (spawns 1, 3, 10) moderado para manter o chao mais escuro que os jogadores na F5-11
+      { color: ART_PALETTE.CYAN, pos: [-35, 10.5, 77], intensity: 92, distance: 54, decay: 1.72 },
+      { color: ART_PALETTE.LIME, pos: [28, 10.5, 77], intensity: 88, distance: 54, decay: 1.72 },
       { color: ART_PALETTE.CYAN, pos: [77, 9.6, 38], intensity: 165, distance: 56, decay: 1.72 },
       { color: ART_PALETTE.PINK, pos: [77, 9.6, 2], intensity: 170, distance: 58, decay: 1.72 },
       { color: ART_PALETTE.PINK, pos: [48, 10.0, -76], intensity: 168, distance: 68, decay: 1.56 },
@@ -138,7 +139,7 @@ function zoneLightsForMap(mapId) {
       { color: ART_PALETTE.UV_PURPLE, pos: [-16, 9.8, -77], intensity: 145, distance: 58, decay: 1.66 },
       { color: ART_PALETTE.PINK, pos: [-77, 9.4, -14], intensity: 130, distance: 52, decay: 1.72 },
       { color: ART_PALETTE.CYAN, pos: [-77, 9.4, 24], intensity: 135, distance: 54, decay: 1.70 },
-      { color: ART_PALETTE.AMBER, pos: [-56, 9.6, 77], intensity: 120, distance: 48, decay: 1.72 },
+      { color: ART_PALETTE.AMBER, pos: [-56, 10.4, 77], intensity: 64, distance: 42, decay: 1.82 },
     ];
   }
   // Sandbox: 6 focos neon principais + 4 focos adicionais na alta para acender o relevo 2048 em todas as paredes
@@ -215,8 +216,8 @@ function buildAtmosphereQuads(mapId, quality) {
         { x: 77, z: -18, rx: 16, rz: 20, color: ART_PALETTE.LIME, op: 0.36 },
         { x: 77, z: -64, rx: 20, rz: 22, color: ART_PALETTE.CYAN, op: 0.44 }, // spawn 11 (Tinta UV)
         { x: 46, z: -77, rx: 22, rz: 18, color: ART_PALETTE.PINK, op: 0.44 }, // spawn 7 (dash)
-        { x: -55, z: 77, rx: 18, rz: 16, color: ART_PALETTE.CYAN, op: 0.36 }, // spawn 1
-        { x: 20, z: 77, rx: 18, rz: 16, color: ART_PALETTE.LIME, op: 0.34 },
+        { x: -55, z: 77, rx: 14, rz: 12, color: ART_PALETTE.CYAN, op: 0.14 }, // spawn 1/10 (chao contido p/ F5-11)
+        { x: 20, z: 77, rx: 14, rz: 12, color: ART_PALETTE.LIME, op: 0.14 }, // spawn 3 (contraste F5-11)
         { x: -16, z: -77, rx: 22, rz: 16, color: ART_PALETTE.UV_PURPLE, op: 0.34 },
       ]
     : [
@@ -260,39 +261,52 @@ function buildAtmosphereQuads(mapId, quality) {
         { x: 0, y: 9.8, z: -23.5, w: 7.0, h: 15.0, ry: 0, tiltX: 0.38, color: '#9c70ff', op: 0.24 },
       ];
 
-  for (const p of floorPools) {
-    const m = new THREE.Mesh(unitPlane, getPoolMat(p.color, p.op));
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(p.x, 0.025, p.z);
-    m.scale.set(p.rx, p.rz, 1);
-    group.add(m);
-  }
-
-  for (const w of wallWashes) {
-    const m = new THREE.Mesh(unitPlane, getPoolMat(w.color, w.op));
-    m.position.set(w.x, w.y, w.z);
-    m.rotation.y = w.ry;
-    m.scale.set(w.w, w.h, 1);
-    group.add(m);
-  }
+  const dummy = new THREE.Object3D();
+  const byMat = new Map();
+  const pushQuad = (mat, x, y, z, rx, ry, rz, sx, sy) => {
+    let list = byMat.get(mat);
+    if (!list) {
+      list = [];
+      byMat.set(mat, list);
+    }
+    list.push({ x, y, z, rx, ry, rz, sx, sy });
+  };
 
   if (quality !== 'baixa') {
+    for (const p of floorPools) {
+      pushQuad(getPoolMat(p.color, p.op), p.x, 0.025, p.z, -Math.PI / 2, 0, 0, p.rx, p.rz);
+    }
+    for (const w of wallWashes) {
+      pushQuad(getPoolMat(w.color, w.op), w.x, w.y, w.z, 0, w.ry, 0, w.w, w.h);
+    }
     for (const r of rays) {
       for (const cross of [0, 0.55]) {
-        const m = new THREE.Mesh(unitPlane, getRayMat(r.color, r.op));
-        m.position.set(r.x, r.y, r.z);
-        m.rotation.set(r.tiltX ?? 0, (r.ry ?? 0) + cross, r.tiltZ ?? 0);
-        m.scale.set(r.w, r.h, 1);
-        group.add(m);
+        pushQuad(getRayMat(r.color, r.op), r.x, r.y, r.z, r.tiltX ?? 0, (r.ry ?? 0) + cross, r.tiltZ ?? 0, r.w, r.h);
       }
     }
+  }
+
+  for (const [mat, list] of byMat) {
+    const inst = new THREE.InstancedMesh(unitPlane, mat, list.length);
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      dummy.position.set(it.x, it.y, it.z);
+      dummy.rotation.set(it.rx, it.ry, it.rz);
+      dummy.scale.set(it.sx, it.sy, 1);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    inst.frustumCulled = false;
+    group.add(inst);
   }
 
   return group;
 }
 
 /** Ajusta materiais de teto, vigas, chao e LEDs para o galpao cyberpunk noturno de alto contraste. */
-function applyNightNeonMaterials(scene, isTreino) {
+function applyNightNeonMaterials(scene, isTreino, quality = 'media') {
+  const isLow = quality === 'baixa';
   const seen = new Set();
   const visitMat = (mat) => {
     if (!mat || seen.has(mat)) return;
@@ -302,16 +316,22 @@ function applyNightNeonMaterials(scene, isTreino) {
 
     if (role === 'ceiling') {
       mat.emissive?.setHex(isTreino ? 0x101422 : 0x0b0e18);
-      mat.emissiveIntensity = isTreino ? 0.11 : 0.07;
-      mat.envMapIntensity = 1.65;
+      mat.emissiveIntensity = isLow ? 0.22 : (isTreino ? 0.11 : 0.07);
+      if ('envMapIntensity' in mat) mat.envMapIntensity = 1.65;
     } else if (role === 'beam' || role === 'pipe') {
       mat.emissive?.setHex(0x080a10);
       mat.emissiveIntensity = 0.06;
-      mat.envMapIntensity = 2.4;
+      if ('envMapIntensity' in mat) mat.envMapIntensity = 2.4;
     } else if (role === 'floor') {
-      mat.color?.setHex(isTreino ? 0x868ea0 : 0x788092);
-      mat.metalness = isTreino ? 0.30 : 0.32;
-      mat.envMapIntensity = isTreino ? 2.55 : 2.75;
+      if (isLow) {
+        mat.color?.setHex(0xd4dce8);
+        mat.emissive?.setHex(0x161a28);
+        mat.emissiveIntensity = 0.30;
+      } else {
+        mat.color?.setHex(isTreino ? 0x868ea0 : 0x788092);
+        if ('metalness' in mat) mat.metalness = isTreino ? 0.30 : 0.32;
+        if ('envMapIntensity' in mat) mat.envMapIntensity = isTreino ? 2.55 : 2.75;
+      }
     } else if (role === 'windowGlass') {
       mat.color?.setHex(0x5288ff);
     } else if (role === 'ledTube' && mat.userData.ledColor === 'purple') {
@@ -337,14 +357,16 @@ export function applySubsoloLighting(scene, map, renderer = null) {
   const isTreino = mapId === 'treino';
   const quality = getArtQuality();
 
-  // Ambiente escuro de galpao cyberpunk noturno: o neon comanda o visual, com sombras reais entre zonas
+  // Ambiente escuro de galpao cyberpunk noturno: o neon comanda o visual, com sombras reais entre zonas.
+  // Em qualidade baixa (sem envMap/pocas), compensa luz difusa para manter paredes e piso bem legiveis.
+  const isLow = quality === 'baixa';
   const bg = isTreino ? 0x070912 : 0x05060c;
   const fogDensity = isTreino ? 0.0052 : 0.0074;
   const hemiSky = isTreino ? 0x3b4872 : 0x2c365c;
   const hemiGround = isTreino ? 0x14131e : 0x0d0c16;
-  const hemiBase = isTreino ? 0.28 : 0.19;
+  const hemiBase = (isTreino ? 0.28 : 0.19) * (isLow ? 2.5 : 1);
   const dirColor = isTreino ? 0x9ab2f0 : 0x849ce0;
-  const dirBase = isTreino ? 0.18 : 0.12;
+  const dirBase = (isTreino ? 0.18 : 0.12) * (isLow ? 2.1 : 1);
   const dirPos = isTreino ? [16, 24, 14] : [18, 22, -16];
 
   if (renderer) {
@@ -355,10 +377,10 @@ export function applySubsoloLighting(scene, map, renderer = null) {
   scene.background = new THREE.Color(bg);
   scene.fog = new THREE.FogExp2(bg, fogDensity);
 
-  const envMap = createSubsoloEnvMap(renderer);
+  const envMap = quality === 'baixa' ? null : createSubsoloEnvMap(renderer);
   if (envMap) scene.environment = envMap;
 
-  applyNightNeonMaterials(scene, isTreino);
+  applyNightNeonMaterials(scene, isTreino, quality);
   const maxAnisotropy = applyMaxAnisotropyToScene(scene, renderer);
 
   const hemi = new THREE.HemisphereLight(hemiSky, hemiGround, hemiBase * artSettings.brightness);
@@ -367,7 +389,7 @@ export function applySubsoloLighting(scene, map, renderer = null) {
   scene.add(hemi, sun);
 
   const specs = zoneLightsForMap(mapId);
-  const maxPoints = quality === 'baixa' ? 2 : quality === 'media' ? Math.min(6, specs.length) : Math.min(16, specs.length);
+  const maxPoints = quality === 'baixa' ? 2 : quality === 'media' ? Math.min(4, specs.length) : Math.min(16, specs.length);
   const pointLights = [];
   for (let i = 0; i < maxPoints; i++) {
     const s = specs[i];

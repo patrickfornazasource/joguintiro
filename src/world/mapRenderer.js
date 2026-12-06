@@ -3,12 +3,25 @@
 // frases pintadas nos degraus (F5-03) e marcação fluorescente consistente nas superfícies de movimento.
 // Só visual: não altera colisão nem shared/maps.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BOX_TYPES as T, railSegment } from '../../shared/maps/format.js';
-import { createSubsoloMaterials, planWallResolutions } from './subsoloMaterials.js';
+import { createSubsoloMaterials, planWallResolutions, hashKey } from './subsoloMaterials.js';
 import { applyWorldMacroVertexColors } from './subsoloPbr.js';
 import { createSubsoloProps } from './subsoloProps.js';
 import { createIllustratedGraffitiLayer } from './illustratedGraffiti.js';
 import { createFloorDetails } from './subsoloFloorDetails.js';
+
+/** Mescla uma lista de BufferGeometries ja transformadas em coordenadas de mundo e libera as temporarias. */
+function mergeWorldGeoms(geoms) {
+  if (!geoms.length) return null;
+  const norm = geoms.map((g) => (g.index ? g.toNonIndexed() : g));
+  const merged = mergeGeometries(norm, false);
+  for (const g of geoms) g.dispose();
+  for (let i = 0; i < norm.length; i++) {
+    if (norm[i] !== geoms[i]) norm[i].dispose();
+  }
+  return merged;
+}
 
 /** Contorno dos blocos de Tinta UV apagados com ?ver-uv=1 (F4-07). */
 const UV_OUTLINE = { color: 0x5b1cff, opacity: 0.45 };
@@ -320,6 +333,22 @@ export function createMapMeshes(map, { showUv = false, quality = null } = {}) {
   const { risers, stairBoxIndices } = detectStairRisers(map.boxes);
 
   let uvLine = null;
+  const edgePositionsByMat = new Map();
+  const baseEdgePos = unitEdges.attributes.position;
+  const pushBoxEdges = (edgeMat, cx, cy, cz, sx, sy, sz) => {
+    let arr = edgePositionsByMat.get(edgeMat);
+    if (!arr) {
+      arr = [];
+      edgePositionsByMat.set(edgeMat, arr);
+    }
+    for (let v = 0; v < baseEdgePos.count; v++) {
+      arr.push(
+        baseEdgePos.getX(v) * sx + cx,
+        baseEdgePos.getY(v) * sy + cy,
+        baseEdgePos.getZ(v) * sz + cz,
+      );
+    }
+  };
 
   // 1. Caixas estruturais base (chão limpo, topos limpos, metal escuro em pads/corrimãos, marcações de movimento)
   for (let i = 0; i < map.boxes.length; i++) {
@@ -392,10 +421,7 @@ export function createMapMeshes(map, { showUv = false, quality = null } = {}) {
     mesh.userData.boxType = b.type;
     group.add(mesh);
 
-    const outline = new THREE.LineSegments(unitEdges, edgeMat);
-    outline.position.copy(center);
-    outline.scale.set(sx, sy, sz);
-    group.add(outline);
+    pushBoxEdges(edgeMat, center.x, center.y, center.z, sx, sy, sz);
 
     if (b.type === T.WALLRUN) {
       const topStripe = new THREE.Mesh(unitBox, mats.wallrunTape);
@@ -425,38 +451,48 @@ export function createMapMeshes(map, { showUv = false, quality = null } = {}) {
     }
   }
 
-  // 2. Painéis ÚNICOS de parede (ETAPA A + PBR 2048/1024): cada trecho combina base PBR nitida + pichacao unica
+  // Mescla todas as arestas de caixas por material (3-4 LineSegments em vez de ~81 objetos separados)
+  for (const [edgeMat, coords] of edgePositionsByMat) {
+    if (!coords.length) continue;
+    const edgeGeom = new THREE.BufferGeometry();
+    edgeGeom.setAttribute('position', new THREE.Float32BufferAttribute(coords, 3));
+    group.add(new THREE.LineSegments(edgeGeom, edgeMat));
+  }
+
+  // 2. Paineis de parede mesclados (1 malha base de tijolo + 1 base de concreto + 4-6 malhas de atlas de pichacao)
   const wallPanels = collectWallPanels(map.boxes, stairBoxIndices);
   const budget = planWallResolutions(wallPanels, mats.quality);
   group.userData.textureBudget = {
     quality: budget.quality,
     basePbrSize: budget.basePbrSize,
+    atlasCount: budget.atlasCount,
+    atlasSize: budget.atlasSize,
     panelCount: budget.panelCount,
     pbrBaseMB: budget.pbrBaseMB,
+    illustratedAndFloorMB: budget.illustratedAndFloorMB,
     wallGraffitiMB: budget.wallGraffitiMB,
     totalMB: budget.totalMB,
     budgetMB: budget.budgetMB,
     pxPerMeter: budget.pxPerMeter,
   };
 
-  // Mantém a lista de peças usadas na seção imediatamente vizinha da mesma parede para não repetir lado a lado
-  const prevPiecesByWall = new Map();
+  // Mescla todas as paredes por material: evita centenas de draw calls e centenas de CanvasTextures
+  const prevAtlasByWall = new Map();
+  const brickBaseGeoms = [];
+  const concreteBaseGeoms = [];
+  const overlayGeomsByAtlas = new Map();
+  const panelMatrix = new THREE.Matrix4();
+  const panelQuat = new THREE.Quaternion();
+  const panelPos = new THREE.Vector3();
+  const panelScale = new THREE.Vector3(1, 1, 1);
+  const yAxis = new THREE.Vector3(0, 1, 0);
+
   for (const p of wallPanels) {
-    const res = budget.byKey.get(p.key);
-    const excludePieceIds = prevPiecesByWall.get(p.wallGroupKey) ?? [];
-    const { material, plan, isOverlay } = mats.getUniqueWallMaterial({
-      key: p.key,
-      widthM: p.widthM,
-      heightM: p.heightM,
-      widthPx: res.widthPx,
-      heightPx: res.heightPx,
-      materialKind: p.materialKind,
-      excludePieceIds,
-    });
-    prevPiecesByWall.set(p.wallGroupKey, plan.pieceIds);
+    const prevAtlasIndex = prevAtlasByWall.get(p.wallGroupKey) ?? -1;
+    const atlas = mats.getUniqueWallMaterial({ key: p.key, prevAtlasIndex });
+    prevAtlasByWall.set(p.wallGroupKey, atlas.index);
 
     const tileM = p.materialKind === 'brick' ? WALL_BRICK_TILE_M : WALL_CONCRETE_TILE_M;
-    // Alinha uv1 pelas coordenadas continuas de mundo para fiadas de tijolo e placas nunca quebrarem entre secoes
     const cosR = Math.cos(p.rotY);
     const sinR = Math.sin(p.rotY);
     const leftX = p.x - (p.widthM * 0.5) * cosR;
@@ -465,58 +501,103 @@ export function createMapMeshes(map, { showUv = false, quality = null } = {}) {
     const offU = horizOrigin / tileM;
     const offV = (p.y - p.heightM * 0.5) / tileM;
 
-    if (isOverlay) {
-      // Camada 1: parede PBR 2048/1024 compartilhada com relevo real e vertexColors anti-repeticao (WebGPU-safe)
-      const baseMat = p.materialKind === 'brick' ? mats.wallBrickBase : mats.wallConcreteBase;
+    panelQuat.setFromAxisAngle(yAxis, p.rotY);
+
+    if (atlas.isOverlay) {
+      // Camada 1: parede PBR compartilhada mesclada em 1 malha (tijolo) + 1 malha (concreto)
       const baseGeom = createWallPanelGeometry(p.widthM, p.heightM, tileM, offU, offV, {
         subdivide: true,
         worldOffset: [p.x, p.y, p.z],
         rotY: p.rotY,
       });
-      const baseMesh = new THREE.Mesh(baseGeom, baseMat);
-      baseMesh.position.set(p.x, p.y, p.z);
-      baseMesh.rotation.y = p.rotY;
-      group.add(baseMesh);
+      panelPos.set(p.x, p.y, p.z);
+      panelMatrix.compose(panelPos, panelQuat, panelScale);
+      baseGeom.applyMatrix4(panelMatrix);
+      if (p.materialKind === 'brick') brickBaseGeoms.push(baseGeom);
+      else concreteBaseGeoms.push(baseGeom);
 
-      // Camada 2: pichacao unica por cima compartilhando normalMap/roughnessMap em uv1
+      // Camada 2: pichacao por atlas com recorte unico por painel (sem espelhar letras e sem repetir lado a lado)
       const graffGeom = createWallPanelGeometry(p.widthM, p.heightM, tileM, offU, offV, { subdivide: false });
-      const graffMesh = new THREE.Mesh(graffGeom, material);
+      const h = hashKey(`${map.id}:${p.key}`);
+      const cropW = p.widthM < 8 ? 0.58 + ((h >>> 2) % 25) * 0.01 : 0.86 + ((h >>> 2) % 14) * 0.01;
+      const cropH = p.heightM < 5 ? 0.56 + ((h >>> 7) % 26) * 0.01 : 0.84 + ((h >>> 7) % 16) * 0.01;
+      const uStart = ((h >>> 12) % 100) / 100 * (1 - cropW);
+      const vStart = ((h >>> 19) % 100) / 100 * (1 - cropH);
+      const uv0 = graffGeom.attributes.uv;
+      for (let vi = 0; vi < uv0.count; vi++) {
+        uv0.setXY(vi, uStart + uv0.getX(vi) * cropW, vStart + uv0.getY(vi) * cropH);
+      }
+      uv0.needsUpdate = true;
+
       const normalShift = 0.008;
-      graffMesh.position.set(
-        p.x + Math.sin(p.rotY) * normalShift,
-        p.y,
-        p.z + Math.cos(p.rotY) * normalShift,
-      );
-      graffMesh.rotation.y = p.rotY;
-      group.add(graffMesh);
+      panelPos.set(p.x + sinR * normalShift, p.y, p.z + cosR * normalShift);
+      panelMatrix.compose(panelPos, panelQuat, panelScale);
+      graffGeom.applyMatrix4(panelMatrix);
+
+      let list = overlayGeomsByAtlas.get(atlas.index);
+      if (!list) {
+        list = { material: atlas.material, geoms: [] };
+        overlayGeomsByAtlas.set(atlas.index, list);
+      }
+      list.geoms.push(graffGeom);
     } else {
-      const panelMesh = new THREE.Mesh(
-        createWallPanelGeometry(p.widthM, p.heightM, tileM, offU, offV),
-        material,
-      );
-      panelMesh.position.set(p.x, p.y, p.z);
-      panelMesh.rotation.y = p.rotY;
-      group.add(panelMesh);
+      const panelGeom = createWallPanelGeometry(p.widthM, p.heightM, tileM, offU, offV);
+      panelPos.set(p.x, p.y, p.z);
+      panelMatrix.compose(panelPos, panelQuat, panelScale);
+      panelGeom.applyMatrix4(panelMatrix);
+      let list = overlayGeomsByAtlas.get(atlas.index);
+      if (!list) {
+        list = { material: atlas.material, geoms: [] };
+        overlayGeomsByAtlas.set(atlas.index, list);
+      }
+      list.geoms.push(panelGeom);
     }
   }
 
-  // 3. Pichacao ilustrada limpa (16 pecas WebP) + 2 murais aprovados (Etapa D, sem borrao)
-  group.add(createIllustratedGraffitiLayer(map.id ?? 'sandbox', wallPanels));
+  const mergedBrick = mergeWorldGeoms(brickBaseGeoms);
+  if (mergedBrick) {
+    const m = new THREE.Mesh(mergedBrick, mats.wallBrickBase);
+    m.name = 'paredesTijoloBase';
+    group.add(m);
+  }
+  const mergedConcrete = mergeWorldGeoms(concreteBaseGeoms);
+  if (mergedConcrete) {
+    const m = new THREE.Mesh(mergedConcrete, mats.wallConcreteBase);
+    m.name = 'paredesConcretoBase';
+    group.add(m);
+  }
+  for (const [idx, entry] of overlayGeomsByAtlas) {
+    const mergedOverlay = mergeWorldGeoms(entry.geoms);
+    if (mergedOverlay) {
+      const m = new THREE.Mesh(mergedOverlay, entry.material);
+      m.name = `paredesPichacaoAtlas:${idx}`;
+      group.add(m);
+    }
+  }
 
-  // 4. Frases pintadas à mão nos degraus das escadas detectadas (F5-03)
+  // 3. Pichacao ilustrada limpa (24 pecas WebP em InstancedMesh)
+  group.add(createIllustratedGraffitiLayer(map.id ?? 'sandbox', wallPanels, mats.quality));
+
+  // 4. Frases pintadas a mao nos degraus das escadas detectadas (mescladas em 1 unica malha)
+  const riserGeoms = [];
   for (const r of risers) {
-    const riserMesh = new THREE.Mesh(
-      createRiserGeometry(r.width, r.rise, r.stepIndex, mats.stairPhraseCount),
-      mats.stairRiserMaterial,
-    );
-    riserMesh.position.set(r.x, r.y, r.z);
-    riserMesh.rotation.y = r.rotY;
+    const rg = createRiserGeometry(r.width, r.rise, r.stepIndex, mats.stairPhraseCount);
+    panelQuat.setFromAxisAngle(yAxis, r.rotY);
+    panelPos.set(r.x, r.y, r.z);
+    panelMatrix.compose(panelPos, panelQuat, panelScale);
+    rg.applyMatrix4(panelMatrix);
+    riserGeoms.push(rg);
+  }
+  const mergedRisers = mergeWorldGeoms(riserGeoms);
+  if (mergedRisers) {
+    const riserMesh = new THREE.Mesh(mergedRisers, mats.stairRiserMaterial);
+    riserMesh.name = 'escadaFrases';
     group.add(riserMesh);
   }
 
   // 5. Modelagem 3D arquitetonica leve, teto com vigas/canos/LEDs e detalhes nao repetitivos do piso
   group.add(createSubsoloProps(map, mats));
-  group.add(createFloorDetails(map));
+  group.add(createFloorDetails(map, { quality: mats.quality }));
 
   return group;
 }

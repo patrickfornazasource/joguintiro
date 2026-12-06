@@ -219,86 +219,104 @@ export function planIllustratedPlacements(panels, mapId = 'sandbox') {
 
 // Cache compartilhado dos 24 materiais de pecas: zero vazamento e contagem fixa na GPU
 const pieceMatCache = new Map();
+const pieceTexCache = new Map();
 let sharedTextureLoader = null;
 
+function trackPendingArt(delta) {
+  if (typeof window !== 'undefined') {
+    window.__artPending = Math.max(0, (window.__artPending ?? 0) + delta);
+  }
+}
+
 function loadStableTexture(url) {
+  if (pieceTexCache.has(url)) return pieceTexCache.get(url);
   if (!sharedTextureLoader) sharedTextureLoader = new THREE.TextureLoader();
-  const tex = sharedTextureLoader.load(url);
+  trackPendingArt(1);
+  const done = () => trackPendingArt(-1);
+  const tex = sharedTextureLoader.load(url, done, undefined, done);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   tex.generateMipmaps = true;
+  pieceTexCache.set(url, tex);
   return tex;
 }
 
-function getPieceMaterial(pieceId, url) {
-  if (pieceMatCache.has(pieceId)) return pieceMatCache.get(pieceId);
+function getPieceMaterial(pieceId, url, quality = 'media') {
+  const isLow = quality === 'baixa';
+  const cacheKey = `${pieceId}|${isLow ? 'baixa' : 'padrao'}`;
+  if (pieceMatCache.has(cacheKey)) return pieceMatCache.get(cacheKey);
   if (typeof document === 'undefined') {
-    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true });
-    pieceMatCache.set(pieceId, m);
+    const m = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: !isLow, alphaTest: isLow ? 0.14 : 0.08 });
+    pieceMatCache.set(cacheKey, m);
     return m;
   }
   const tex = loadStableTexture(url);
-  const mat = new THREE.MeshStandardMaterial({
+  // Pecas de tinta spray sao foscas com brilho emissivo seletivo: MeshLambertMaterial evita GGX redundante sobre o tijolo PBR.
+  const mat = new THREE.MeshLambertMaterial({
     map: tex,
     emissive: new THREE.Color(0xffffff),
     emissiveMap: tex,
-    emissiveIntensity: 0.48, // destaque fluorescente no escuro, abaixo de BLOOM_LIMIAR (0.80) e dos jogadores
-    transparent: true,
-    alphaTest: 0.08,
-    depthWrite: false,
-    roughness: 0.72,
-    metalness: 0.04,
+    emissiveIntensity: isLow ? 0.44 : 0.48, // destaque fluorescente no escuro, abaixo de BLOOM_LIMIAR (0.80) e dos jogadores
+    transparent: !isLow,
+    alphaTest: isLow ? 0.14 : 0.08,
+    depthWrite: isLow,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
-  pieceMatCache.set(pieceId, mat);
+  pieceMatCache.set(cacheKey, mat);
   return mat;
 }
 
+const INST_DUMMY = new THREE.Object3D();
+
 /**
  * Monta a camada 3D das 24 pecas ilustradas limpas + grandes letreiros de grafite em pontos focais.
- * Usa uma unica PlaneGeometry(1, 1) compartilhada e 24 materiais em cache (60 FPS).
+ * Agrupa todas as instancias de cada peca em um unico InstancedMesh (maximo 24 objetos no mapa,
+ * reduzindo ~355 malhas individuais para <= 24 chamadas de desenho na GPU).
  */
-export function createIllustratedGraffitiLayer(mapId, panels) {
+export function createIllustratedGraffitiLayer(mapId, panels, quality = 'media') {
   const group = new THREE.Group();
   group.name = `arteIlustrada:${mapId}`;
 
   const unitPlane = new THREE.PlaneGeometry(1, 1);
-  const warmedMats = new Set();
+  const byPiece = new Map();
+  const pushInstance = (pieceId, url, x, y, z, rotY, rotZ, size) => {
+    let bucket = byPiece.get(pieceId);
+    if (!bucket) {
+      bucket = { url, list: [] };
+      byPiece.set(pieceId, bucket);
+    }
+    bucket.list.push({ x, y, z, rotY, rotZ, size });
+  };
 
   // 1. As 24 pecas ilustradas limpas nas paredes do mapa
   const placements = planIllustratedPlacements(panels, mapId);
   for (const pl of placements) {
-    const mat = getPieceMaterial(pl.pieceId, pl.url);
-    const mesh = new THREE.Mesh(unitPlane, mat);
-    mesh.position.set(pl.x, pl.y, pl.z);
-    mesh.rotation.order = 'YXZ';
-    mesh.rotation.y = pl.rotY;
-    mesh.rotation.z = pl.rotZ;
-    mesh.scale.set(pl.size, pl.size, 1);
-    if (!warmedMats.has(mat)) {
-      mesh.frustumCulled = false;
-      warmedMats.add(mat);
-    }
-    group.add(mesh);
+    pushInstance(pl.pieceId, pl.url, pl.x, pl.y, pl.z, pl.rotY, pl.rotZ, pl.size);
   }
 
   // 2. Grandes grafites de letras em pontos focais (substituindo os murais fotograficos)
   const focals = getFocalLettering(mapId);
   for (const f of focals) {
     if (!f.piece) continue;
-    const mat = getPieceMaterial(f.piece.id, f.piece.url);
-    const mesh = new THREE.Mesh(unitPlane, mat);
-    mesh.position.set(f.x, f.y, f.z);
-    mesh.rotation.order = 'YXZ';
-    mesh.rotation.y = f.rotY;
-    mesh.rotation.z = f.rotZ ?? 0;
-    mesh.scale.set(f.size, f.size, 1);
-    if (!warmedMats.has(mat)) {
-      mesh.frustumCulled = false;
-      warmedMats.add(mat);
+    pushInstance(f.piece.id, f.piece.url, f.x, f.y, f.z, f.rotY, f.rotZ ?? 0, f.size);
+  }
+
+  for (const [pieceId, bucket] of byPiece) {
+    const mat = getPieceMaterial(pieceId, bucket.url, quality);
+    const mesh = new THREE.InstancedMesh(unitPlane, mat, bucket.list.length);
+    for (let i = 0; i < bucket.list.length; i++) {
+      const it = bucket.list[i];
+      INST_DUMMY.position.set(it.x, it.y, it.z);
+      INST_DUMMY.rotation.order = 'YXZ';
+      INST_DUMMY.rotation.set(0, it.rotY, it.rotZ);
+      INST_DUMMY.scale.set(it.size, it.size, 1);
+      INST_DUMMY.updateMatrix();
+      mesh.setMatrixAt(i, INST_DUMMY.matrix);
     }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.frustumCulled = false;
     group.add(mesh);
   }
 

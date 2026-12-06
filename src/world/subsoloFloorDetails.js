@@ -267,11 +267,23 @@ function getDetailMaterials(mapId) {
   }
 
   const baseSeed = mapId === 'treino' ? 8801 : 4401;
-  const makeMat = (tex, { opacity = 0.85, roughness = 0.78, metalness = 0.08, envMapIntensity = 1.1 } = {}) =>
+  const makeMatte = (tex, opacity = 0.82) =>
+    new THREE.MeshLambertMaterial({
+      map: tex,
+      transparent: true,
+      opacity,
+      alphaTest: 0.03,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+  const makeGlossy = (tex, { opacity = 0.86, roughness = 0.24, metalness = 0.28, envMapIntensity = 1.9 } = {}) =>
     new THREE.MeshStandardMaterial({
       map: tex,
       transparent: true,
       opacity,
+      alphaTest: 0.03,
       roughness,
       metalness,
       envMapIntensity,
@@ -282,12 +294,12 @@ function getDetailMaterials(mapId) {
     });
 
   const entry = {
-    grime: makeMat(createWallEdgeGrimeTexture(baseSeed + 11), { opacity: 0.88, roughness: 0.94, metalness: 0.02, envMapIntensity: 0.4 }),
-    lane: makeMat(createWornLaneTexture(baseSeed + 23), { opacity: 0.82, roughness: 0.84, metalness: 0.04, envMapIntensity: 0.7 }),
-    hazard: makeMat(createWornHazardTexture(baseSeed + 37), { opacity: 0.78, roughness: 0.84, metalness: 0.04, envMapIntensity: 0.7 }),
-    oil: makeMat(createOilStainTexture(baseSeed + 53), { opacity: 0.86, roughness: 0.24, metalness: 0.28, envMapIntensity: 1.9 }),
-    splatter: makeMat(createPaintSplatterTexture(baseSeed + 71), { opacity: 0.74, roughness: 0.76, metalness: 0.06, envMapIntensity: 0.9 }),
-    crack: makeMat(createCrackStampTexture(baseSeed + 89), { opacity: 0.78, roughness: 0.92, metalness: 0.02, envMapIntensity: 0.5 }),
+    grime: makeMatte(createWallEdgeGrimeTexture(baseSeed + 11), 0.88),
+    lane: makeMatte(createWornLaneTexture(baseSeed + 23), 0.82),
+    hazard: makeMatte(createWornHazardTexture(baseSeed + 37), 0.78),
+    oil: makeGlossy(createOilStainTexture(baseSeed + 53), { opacity: 0.86, roughness: 0.24, metalness: 0.28, envMapIntensity: 1.9 }),
+    splatter: makeMatte(createPaintSplatterTexture(baseSeed + 71), 0.74),
+    crack: makeMatte(createCrackStampTexture(baseSeed + 89), 0.78),
   };
   detailMatCache.set(mapId, entry);
   return entry;
@@ -297,10 +309,12 @@ function getDetailMaterials(mapId) {
  * Monta todos os detalhes nao repetitivos do piso de galpao (faixas gastas, sujeira de parede,
  * manchas de oleo, respingos de tinta e rachaduras). Zero colisao, 60 FPS, contagem fixa na GPU.
  */
-export function createFloorDetails(map) {
+export function createFloorDetails(map, { quality = 'media' } = {}) {
   const mapId = map?.id ?? 'sandbox';
   const group = new THREE.Group();
   group.name = `pisoDetalhes:${mapId}`;
+  // Em qualidade baixa, pula decalques transparentes no piso para evitar overdraw em GPU fraca/CI.
+  if (quality === 'baixa') return group;
 
   const floorBoxes = (map?.boxes ?? []).filter(
     (b) => b.type === T.SOLID && b.max.y <= 0.05 && (b.max.x - b.min.x) * (b.max.z - b.min.z) >= 16,
@@ -320,19 +334,15 @@ export function createFloorDetails(map) {
 
   const mats = getDetailMaterials(mapId);
   const unitPlane = new THREE.PlaneGeometry(1, 1);
-  const warmed = new Set();
+  const dummy = new THREE.Object3D();
+  const byMat = new Map();
   const addFlat = (mat, x, z, w, h, rotY = 0, y = 0.014) => {
-    const m = new THREE.Mesh(unitPlane, mat);
-    m.rotation.order = 'YXZ';
-    m.rotation.x = -Math.PI / 2;
-    m.rotation.y = rotY;
-    m.position.set(x, y, z);
-    m.scale.set(w, h, 1);
-    if (!warmed.has(mat)) {
-      m.frustumCulled = false;
-      warmed.add(mat);
+    let list = byMat.get(mat);
+    if (!list) {
+      list = [];
+      byMat.set(mat, list);
     }
-    group.add(m);
+    list.push({ x, y, z, w, h, rotY });
   };
 
   // 1. SUJEIRA E UMIDADE ACUMULADAS NAS BORDAS DAS PAREDES EXTERNAS E BLOCOS GRANDES
@@ -447,6 +457,24 @@ export function createFloorDetails(map) {
       const s = 1.4 + rng() * 2.2;
       addFlat(mats.splatter, px, pz, s, s, rotY, 0.015);
     }
+  }
+
+  // Agrupa todos os decalques do piso em no maximo 6 InstancedMesh (1 por material, reduzindo ~267 para 6 objetos)
+  for (const [mat, list] of byMat) {
+    if (!list.length) continue;
+    const mesh = new THREE.InstancedMesh(unitPlane, mat, list.length);
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      dummy.position.set(it.x, it.y, it.z);
+      dummy.rotation.order = 'YXZ';
+      dummy.rotation.set(-Math.PI / 2, it.rotY, 0);
+      dummy.scale.set(it.w, it.h, 1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.frustumCulled = false;
+    group.add(mesh);
   }
 
   return group;

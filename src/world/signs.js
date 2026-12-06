@@ -70,15 +70,16 @@ export function createFloorMarks(map) {
   group.name = 'marcas';
   const zones = [...(map.marks ?? [])];
   if (map.timer) {
-    zones.push({ ...map.timer.start, color: '#2ecc40' });
-    zones.push({ ...map.timer.finish, color: '#ff3b3b' });
+    // Tons mais fechados para continuar legivel sem ficar mais claro que os jogadores no teste em cinza (F5-11)
+    zones.push({ ...map.timer.start, color: '#1b6e26' });
+    zones.push({ ...map.timer.finish, color: '#9c2424' });
   }
   for (const z of zones) {
     const w = z.maxX - z.minX;
     const d = z.maxZ - z.minZ;
     const plane = new THREE.Mesh(
       new THREE.PlaneGeometry(w, d),
-      new THREE.MeshBasicMaterial({ color: z.color ?? '#ffffff', transparent: true, opacity: 0.55 }),
+      new THREE.MeshBasicMaterial({ color: z.color ?? '#ffffff', transparent: true, opacity: 0.34 }),
     );
     plane.rotation.x = -Math.PI / 2;
     plane.position.set((z.minX + z.maxX) / 2, 0.02, (z.minZ + z.maxZ) / 2);

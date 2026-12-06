@@ -14,29 +14,30 @@ const bytesForTex = (size) => Math.round(size * size * 4 * MIP_FACTOR);
 export const PBR_PROFILES = Object.freeze({
   baixa: Object.freeze({
     baseSize: 1024,
+    // Na qualidade baixa (placas fracas e CI por software), usa so mapas de cor 1024/512 sem normal/roughness
     tijolo: Object.freeze({
       cor: '/art/superficies/tijolo-cor-1024.webp',
-      normal: '/art/superficies/tijolo-normal-512.webp',
-      rugosidade: '/art/superficies/tijolo-rugosidade-512.webp',
-      bytes: bytesForTex(1024) + bytesForTex(512) + bytesForTex(512),
+      normal: null,
+      rugosidade: null,
+      bytes: bytesForTex(1024),
     }),
     concreto: Object.freeze({
       cor: '/art/superficies/concreto-cor-1024.webp',
-      normal: '/art/superficies/concreto-normal-512.webp',
-      rugosidade: '/art/superficies/concreto-rugosidade-512.webp',
-      bytes: bytesForTex(1024) + bytesForTex(512) + bytesForTex(512),
+      normal: null,
+      rugosidade: null,
+      bytes: bytesForTex(1024),
     }),
     teto: Object.freeze({
       cor: '/art/superficies/teto-cor-1024.webp',
-      normal: '/art/superficies/teto-normal-512.webp',
-      rugosidade: '/art/superficies/teto-rugosidade-512.webp',
-      bytes: bytesForTex(1024) + bytesForTex(512) + bytesForTex(512),
+      normal: null,
+      rugosidade: null,
+      bytes: bytesForTex(1024),
     }),
     metal: Object.freeze({
       cor: '/art/superficies/metal-cor-512.webp',
-      normal: '/art/superficies/metal-normal-512.webp',
-      rugosidade: '/art/superficies/metal-rugosidade-512.webp',
-      bytes: bytesForTex(512) * 3,
+      normal: null,
+      rugosidade: null,
+      bytes: bytesForTex(512),
     }),
   }),
   media: Object.freeze({
@@ -98,12 +99,14 @@ export const PBR_PROFILES = Object.freeze({
 /** Lista unica de todas as URLs de arquivos WebP PBR (usada nos testes). */
 export const ALL_PBR_ASSET_URLS = Object.freeze([
   ...new Set(
-    Object.values(PBR_PROFILES).flatMap((p) => [
-      p.tijolo.cor, p.tijolo.normal, p.tijolo.rugosidade,
-      p.concreto.cor, p.concreto.normal, p.concreto.rugosidade,
-      p.teto.cor, p.teto.normal, p.teto.rugosidade,
-      p.metal.cor, p.metal.normal, p.metal.rugosidade,
-    ]),
+    Object.values(PBR_PROFILES)
+      .flatMap((p) => [
+        p.tijolo.cor, p.tijolo.normal, p.tijolo.rugosidade,
+        p.concreto.cor, p.concreto.normal, p.concreto.rugosidade,
+        p.teto.cor, p.teto.normal, p.teto.rugosidade,
+        p.metal.cor, p.metal.normal, p.metal.rugosidade,
+      ])
+      .filter(Boolean),
   ),
 ]);
 
@@ -116,9 +119,18 @@ export function getPbrBaseBytes(quality = 'media') {
 let sharedLoader = null;
 const pbrSetCache = new Map();
 
+function trackPendingArt(delta) {
+  if (typeof window !== 'undefined') {
+    window.__artPending = Math.max(0, (window.__artPending ?? 0) + delta);
+  }
+}
+
 function loadPbrTex(url, { isColor = false, channel = 0 } = {}) {
+  if (!url) return null;
   if (!sharedLoader) sharedLoader = new THREE.TextureLoader();
-  const tex = sharedLoader.load(url);
+  trackPendingArt(1);
+  const done = () => trackPendingArt(-1);
+  const tex = sharedLoader.load(url, done, undefined, done);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.generateMipmaps = true;
@@ -148,24 +160,24 @@ export function getPbrTextureSet(quality = 'media') {
     quality: q,
     baseSize: p.baseSize,
     tijolo: {
-      cor: loadPbrTex(p.tijolo.cor, { isColor: true, channel: 1 }),
-      normal: loadPbrTex(p.tijolo.normal, { isColor: false, channel: 1 }),
-      rugosidade: loadPbrTex(p.tijolo.rugosidade, { isColor: false, channel: 1 }),
+      cor: loadPbrTex(p.tijolo.cor, { isColor: true, channel: 1, kind: 'color' }),
+      normal: loadPbrTex(p.tijolo.normal, { isColor: false, channel: 1, kind: 'normal' }),
+      rugosidade: loadPbrTex(p.tijolo.rugosidade, { isColor: false, channel: 1, kind: 'roughness' }),
     },
     concreto: {
-      cor: loadPbrTex(p.concreto.cor, { isColor: true, channel: 0 }),
-      normal: loadPbrTex(p.concreto.normal, { isColor: false, channel: 0 }),
-      rugosidade: loadPbrTex(p.concreto.rugosidade, { isColor: false, channel: 0 }),
+      cor: loadPbrTex(p.concreto.cor, { isColor: true, channel: 0, kind: 'color' }),
+      normal: loadPbrTex(p.concreto.normal, { isColor: false, channel: 0, kind: 'normal' }),
+      rugosidade: loadPbrTex(p.concreto.rugosidade, { isColor: false, channel: 0, kind: 'roughness' }),
     },
     teto: {
-      cor: loadPbrTex(p.teto.cor, { isColor: true, channel: 1 }),
-      normal: loadPbrTex(p.teto.normal, { isColor: false, channel: 1 }),
-      rugosidade: loadPbrTex(p.teto.rugosidade, { isColor: false, channel: 1 }),
+      cor: loadPbrTex(p.teto.cor, { isColor: true, channel: 1, kind: 'color' }),
+      normal: loadPbrTex(p.teto.normal, { isColor: false, channel: 1, kind: 'normal' }),
+      rugosidade: loadPbrTex(p.teto.rugosidade, { isColor: false, channel: 1, kind: 'roughness' }),
     },
     metal: {
-      cor: loadPbrTex(p.metal.cor, { isColor: true, channel: 0 }),
-      normal: loadPbrTex(p.metal.normal, { isColor: false, channel: 0 }),
-      rugosidade: loadPbrTex(p.metal.rugosidade, { isColor: false, channel: 0 }),
+      cor: loadPbrTex(p.metal.cor, { isColor: true, channel: 0, kind: 'color' }),
+      normal: loadPbrTex(p.metal.normal, { isColor: false, channel: 0, kind: 'normal' }),
+      rugosidade: loadPbrTex(p.metal.rugosidade, { isColor: false, channel: 0, kind: 'roughness' }),
     },
   };
 

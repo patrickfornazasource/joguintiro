@@ -191,7 +191,8 @@ function createWallWhipCableGeometry() {
 // COLETOR DE LUMINARIAS, BARRAS VERTICAIS E FITAS LED (tudo em InstancedMesh)
 // =============================================================================
 
-export function createNeonFixtureBuilder({ steelMat, cableMat, ledMats, haloMats, outerHaloMats }) {
+export function createNeonFixtureBuilder({ steelMat, cableMat, ledMats, haloMats, outerHaloMats, quality = 'media' }) {
+  const isLow = quality === 'baixa';
   // Materiais metalicos complementares (100% MeshStandardMaterial WebGPU-safe)
   const aluminumMat = new THREE.MeshStandardMaterial({
     color: '#9aa4b6',
@@ -420,7 +421,7 @@ export function createNeonFixtureBuilder({ steelMat, cableMat, ledMats, haloMats
     for (const k of colorKeys) {
       parts.push(makeInstanced(tube14Geom, ledMats[k], tubeByColor[k]));
       parts.push(makeInstanced(haloTube14Geom, haloMats[k], tubeInnerHaloByColor[k]));
-      parts.push(makeInstanced(haloTube14Geom, outerHaloMats[k], tubeOuterHaloByColor[k]));
+      if (!isLow) parts.push(makeInstanced(haloTube14Geom, outerHaloMats[k], tubeOuterHaloByColor[k]));
       parts.push(makeInstanced(diffuserGeom, ledMats[k], diffuserByColor[k]));
       parts.push(makeInstanced(diffuserGeom, haloMats[k], diffuserHaloByColor[k]));
     }
@@ -697,4 +698,135 @@ export function createModeledNeonSign({
   }
 
   return holder;
+}
+
+/**
+ * Constroi TODOS os letreiros neon 3D do mapa em um unico grupo com geometrias mescladas por material
+ * (reduz ~56 malhas separadas no Treino para ~14 malhas, preservando cada tubo dobrado, parafuso e transformador).
+ */
+export function buildModeledNeonSignsGroup(signs, {
+  steelMat,
+  cableMat,
+  signGlowTex = null,
+  quality = 'media',
+  width = 4.6,
+  height = 1.56,
+}) {
+  const group = new THREE.Group();
+  group.name = 'letreirosNeon3d';
+  group.userData.signCount = signs.length;
+  const isLow = quality === 'baixa';
+
+  const metalAll = [];
+  const screwAll = [];
+  const darkAll = [];
+  const innerFaceAll = [];
+  const byColor = new Map();
+
+  const ensureColor = (hex) => {
+    let bucket = byColor.get(hex);
+    if (!bucket) {
+      bucket = { core: [], inner: [], outer: [], glow: [] };
+      byColor.set(hex, bucket);
+    }
+    return bucket;
+  };
+
+  const mSign = new THREE.Matrix4();
+  const qSign = new THREE.Quaternion();
+  const pSign = new THREE.Vector3();
+  const sOne = new THREE.Vector3(1, 1, 1);
+  const yAxis = new THREE.Vector3(0, 1, 0);
+
+  for (const s of signs) {
+    const single = createModeledNeonSign({
+      text: s.text,
+      colorHex: s.color,
+      steelMat,
+      cableMat,
+      signGlowTex: null,
+      width,
+      height,
+    });
+    qSign.setFromAxisAngle(yAxis, s.ry ?? 0);
+    pSign.set(s.x, s.y, s.z);
+    mSign.compose(pSign, qSign, sOne);
+
+    const colBucket = ensureColor(s.color);
+    // Ordem criada em createModeledNeonSign: [0]=innerFace, [1]=metal, [2]=screw, [3]=dark, [4]=core, [5]=innerHalo, [6]=outerHalo
+    const kids = single.children;
+    const grab = (mesh, target) => {
+      if (!mesh?.geometry) return;
+      const g = mesh.geometry.clone();
+      mesh.updateMatrix();
+      g.applyMatrix4(mesh.matrix);
+      g.applyMatrix4(mSign);
+      target.push(g);
+    };
+    grab(kids[0], innerFaceAll);
+    grab(kids[1], metalAll);
+    grab(kids[2], screwAll);
+    grab(kids[3], darkAll);
+    grab(kids[4], colBucket.core);
+    grab(kids[5], colBucket.inner);
+    if (!isLow) grab(kids[6], colBucket.outer);
+
+    if (signGlowTex && !isLow) {
+      const gg = new THREE.PlaneGeometry(width * 1.9, height * 2.6);
+      gg.translate(0, 0, 0.135);
+      gg.applyMatrix4(mSign);
+      colBucket.glow.push(gg);
+    }
+    // Libera geometrias e materiais temporarios do letreiro unitario
+    for (const k of kids) {
+      k.geometry?.dispose();
+      if (k.material && k.material !== steelMat && k.material !== cableMat && k.material !== SHARED_SIGN_INNER_MAT && k.material !== SHARED_SIGN_SCREW_MAT) {
+        k.material.dispose();
+      }
+    }
+  }
+
+  const addBatch = (geoms, mat) => {
+    const merged = safeMerge(geoms);
+    for (const g of geoms) g.dispose();
+    if (merged) group.add(new THREE.Mesh(merged, mat));
+  };
+
+  addBatch(innerFaceAll, SHARED_SIGN_INNER_MAT);
+  addBatch(metalAll, steelMat);
+  addBatch(screwAll, SHARED_SIGN_SCREW_MAT);
+  addBatch(darkAll, cableMat);
+
+  for (const [colorHex, b] of byColor) {
+    const coreCol = new THREE.Color(colorHex).lerp(new THREE.Color(0xffffff), 0.36);
+    addBatch(b.core, new THREE.MeshBasicMaterial({ color: coreCol }));
+    addBatch(b.inner, new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }));
+    if (b.outer.length) {
+      addBatch(b.outer, new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.16,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }));
+    }
+    if (b.glow.length && signGlowTex) {
+      addBatch(b.glow, new THREE.MeshBasicMaterial({
+        map: signGlowTex,
+        color: colorHex,
+        transparent: true,
+        opacity: 0.36,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }));
+    }
+  }
+
+  return group;
 }
