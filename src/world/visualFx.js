@@ -17,8 +17,10 @@
 // - Com ?teste=1, ganchos para as capturas automáticas (npm run shot).
 import { resolveReduceFx } from '../player/localPlayer.js';
 import { createSpeedLinesLayer } from './speedLines.js';
+import { createCombatFx } from './combatFx.js';
 import { getArtQuality, onArtSettingsChange } from '../config/artPalette.js';
 import { incomingShots, shooterEye } from '../../shared/combat/impact.js';
+import { colorOf } from '../../shared/net/colors.js';
 import { PLAYER } from '../../shared/constants.js';
 
 /**
@@ -28,7 +30,7 @@ import { PLAYER } from '../../shared/constants.js';
  *   post?: { setSpeedLines(layer): void, setReduced(on: boolean): void }|null }} ctx
  * @returns {{ speedLines: ReturnType<typeof createSpeedLinesLayer> }}
  */
-export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug = null, storage = null, search, win, tracers = null, netClient = null, post = null }) {
+export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug = null, storage = null, search, win, tracers = null, netClient = null, post = null, scene = null, targets = null }) {
   const w = win ?? (typeof window !== 'undefined' ? window : {});
   const query = search ?? w.location?.search ?? '';
   me.reduceFx = resolveReduceFx(query, storage);
@@ -37,10 +39,26 @@ export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, 
   uvLayer.setAuraSource(uvAuras);
   tracers?.setQuality(me.quality);
   tracers?.setReduced(me.reduceFx);
+  viewmodel?.setReduced?.(me.reduceFx);
+
+  // Efeitos de combate em pool (marca de impacto no jogador + explosão curta ao morrer).
+  const combatFx = scene ? createCombatFx(scene) : null;
+  if (combatFx) {
+    combatFx.setQuality(me.quality);
+    combatFx.setReduced(me.reduceFx);
+    combatFx.initTextures?.(post?.compiler ?? renderer);
+    tracers?.setTargetHitHandler?.((point, normal, color, isHead) => {
+      combatFx.addHitMark(point, normal, color, isHead);
+    });
+  }
+  // Cor do dono do tiro para faíscas e marcas de impacto (local: cor 0 fora da sala; na sala acompanha o roster).
+  tracers?.setSelfColor?.(colorOf(0));
+
   onArtSettingsChange((s) => {
     me.quality = s.quality;
     uvLayer.setQuality?.(s.quality);
     tracers?.setQuality(s.quality);
+    combatFx?.setQuality(s.quality);
   });
   // F5-07: tiro de outro jogador que me acertou. Lê a fila de combate quando o jogo a lê (o jogo
   // continua recebendo as mesmas mensagens, na mesma ordem).
@@ -51,7 +69,12 @@ export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, 
       const shots = incomingShots(msgs);
       if (shots.length) {
         const others = netClient.others();
-        for (const sh of shots) tracers.incoming(shooterEye(sh.by, others, PLAYER.EYE_HEIGHT), camera.position, sh.dir, sh.weapon);
+        const roster = netClient.state?.view?.players ?? null;
+        for (const sh of shots) {
+          const entry = roster?.find((r) => r.id === sh.by);
+          const hex = entry ? colorOf(entry.color) : null;
+          tracers.incoming(shooterEye(sh.by, others, PLAYER.EYE_HEIGHT), camera.position, sh.dir, sh.weapon, hex);
+        }
       }
       return msgs;
     };
@@ -68,7 +91,17 @@ export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, 
     const dt = last === null ? 0 : Math.min(0.25, Math.max(0, now - last));
     last = now;
     speedLines.update(me.speedLines, dt, camera.aspect);
-    debug?.set('efeitos de câmera (F5-09)', `${me.reduceFx ? 'reduzidos (?reduzir-efeitos=0 volta)' : 'normais (?reduzir-efeitos=1 reduz)'}, qualidade ${me.quality}, linhas ${Math.round(speedLines.amount * 100)}%`);
+    if (netClient?.inRoom) {
+      const roster = netClient.state?.view?.players;
+      const selfEntry = roster?.find((p) => p.id === netClient.selfId);
+      if (selfEntry) tracers?.setSelfColor?.(colorOf(selfEntry.color));
+      if (combatFx) combatFx.observeRemote(netClient.others(), roster);
+    }
+    if (combatFx) {
+      if (targets) combatFx.observeTargets(targets);
+      combatFx.update(dt, camera.position);
+    }
+    debug?.set('efeitos de câmera (F5-09)', `${me.reduceFx ? 'reduzidos (?reduzir=0 volta)' : 'normais (?reduzir=1 reduz)'}, qualidade ${me.quality}, linhas ${Math.round(speedLines.amount * 100)}%`);
     drawViewmodel(r);
   };
 
@@ -82,11 +115,19 @@ export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, 
       /** F5-07: efeitos de tiro na tela (rastros, faíscas, marcas) e limites de agora. */
       shotFx: () => (tracers ? { tracers: tracers.tracerCount, sparks: tracers.sparkCount, decals: tracers.decalCount, limits: tracers.limits } : null),
       /** F5-07: efeitos de tiro parados nessa parte da vida (0 a 1, npm run shot -- --conferir-tiro). `null` solta. */
-      shotFxHold: (f) => tracers?.holdFx(f),
+      shotFxHold: (f) => {
+        tracers?.holdFx(f);
+        combatFx?.holdFx(f);
+        viewmodel?.holdFlash?.(f);
+      },
+      /** Dispara uma explosão de morte ou marca de impacto para captura de teste (?teste=1). */
+      deathFx: (pos, color) => combatFx?.addDeathExplosion(pos, color, false),
+      hitMarkFx: (pos, normal, color, isHead = false) => combatFx?.addHitMark(pos, normal, color, isHead),
+      combatFx: () => (combatFx ? { hitMarks: combatFx.hitMarkCount, death: combatFx.deathCount, total: combatFx.count, muzzleFlash: !!viewmodel?.muzzleFlashActive, limits: combatFx.limits } : null),
       /** Vira o olhar (rad) para a captura mirar num lugar certo (F5-07). */
       aim: (yaw, pitch) => me.look(-(yaw - me.yaw) / me.sensitivity, -(pitch - me.pitch) / me.sensitivity),
       camera: () => ({ lines: speedLines.amount, linesVisible: speedLines.visible, fov: me.fov, fovBase: me.fovBase, roll: me.roll, reduced: me.reduceFx, quality: me.quality, speed: me.speed }),
     });
   }
-  return { speedLines };
+  return { speedLines, combatFx };
 }

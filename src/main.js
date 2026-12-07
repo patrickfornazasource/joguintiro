@@ -338,7 +338,7 @@ if (new URLSearchParams(window.location.search).get('teste') === '1') {
     scenarioAnim: () => scenarioAnim.summary(),
   };
 }
-iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug, storage, tracers, netClient, post }); // F5-06, F5-07, F5-09 e F5-01 (Executor)
+iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug, storage, tracers, netClient, post, scene, targets }); // F5-06, F5-07, F5-09 e F5-01 (Executor)
 let lastFrame = performance.now();
 // Diagnóstico do mouse no F3 (bug relatado: câmera travada na corrida na parede).
 let lastFrameMouse = { x: 0, y: 0 };
