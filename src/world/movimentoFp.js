@@ -58,6 +58,30 @@ export function wallContact(origin, dir, boxes, maxDist, out) {
   return out;
 }
 
+/**
+ * Chão embaixo de (x, z): raio para baixo a partir da altura `y` contra as caixas sólidas do mapa.
+ * Devolve a altura do topo atingido (o chão real), ou null se não há chão até `maxDist`.
+ */
+export function floorContact(x, y, z, boxes, maxDist) {
+  _ro.x = x;
+  _ro.y = y;
+  _ro.z = z;
+  let best = maxDist;
+  let top = null;
+  for (const b of boxes ?? []) {
+    if (!isSolid(b)) continue;
+    if (x < b.min.x || x > b.max.x || z < b.min.z || z > b.max.z || b.max.y > y) continue;
+    const t = rayBox(_ro, _DOWN, b, best);
+    if (t !== null && t <= best) {
+      best = t;
+      top = b.max.y;
+    }
+  }
+  return top;
+}
+const _ro = { x: 0, y: 0, z: 0 };
+const _DOWN = { x: 0, y: -1, z: 0 };
+
 export function createMovimentoFp(cfg = VIEWMODEL) {
   const mc = cfg.MOVIMENTO_FP ?? VIEWMODEL.MOVIMENTO_FP;
   const weapon = {};
@@ -76,6 +100,9 @@ export function createMovimentoFp(cfg = VIEWMODEL) {
   // Contato com a parede (mundo) e empurrão no pulo.
   const contact = { point: new THREE.Vector3(), normal: new THREE.Vector3(), dist: 0 };
   const plant = { active: false, side: 0, point: new THREE.Vector3(), normal: new THREE.Vector3() };
+  // Deslize: palma no chão real. `local` = onde a palma fica em relação ao corpo (frente, lado), fixo
+  // durante o deslize; `point` = ponto no mundo (topo do chão + folga) neste quadro.
+  const floor = { active: false, fwd: 0, side: 0, point: new THREE.Vector3() };
   let push = null; // { t, side }
   let fireHold = 0; // s: mão da parede volta à arma ao atirar
   let slideT = 0;
@@ -142,6 +169,10 @@ export function createMovimentoFp(cfg = VIEWMODEL) {
     /** Lado da palma plantada na parede agora (-1 esquerda, +1 direita, 0 nenhuma). */
     get plantedSide() {
       return plant.active ? plant.side : 0;
+    },
+    /** Ponto da palma no chão durante o deslize (mundo), ou null se a mão não está no chão. */
+    get floorPalm() {
+      return floor.active ? floor.point : null;
     },
     /** Eventos do jogo: pulo, pulo duplo, pulo na parede, dash e tiro. */
     onEvent(e, reduced = false) {
@@ -219,7 +250,50 @@ export function createMovimentoFp(cfg = VIEWMODEL) {
       // Alvos da arma (mola leva até eles).
       const side = plant.active ? plant.side : 0;
       const sliding = state === 'slide';
+      const slideStart = sliding && slideT === 0;
       slideT = sliding ? slideT + step : 0;
+      // Deslize: palma no chão, à frente e à esquerda, no ponto da tela do canto inferior esquerdo.
+      floor.active = false;
+      if (sliding && worldCamera && mapBoxes) {
+        worldCamera.getWorldPosition(_o);
+        worldCamera.getWorldDirection(_fwd);
+        _fwd.y = 0;
+        if (_fwd.lengthSq() < 1e-6) _fwd.set(0, 0, -1);
+        _fwd.normalize();
+        _x.set(-_fwd.z, 0, _fwd.x); // direita do corpo
+        if (slideStart) {
+          // Raio da tela (canto inferior esquerdo) até o chão embaixo do olho: fixa frente e lado.
+          const fy = floorContact(_o.x, _o.y, _o.z, mapBoxes, mc.FLOOR_RAY_MAX);
+          _d.set(mc.SLIDE_SCREEN[0], mc.SLIDE_SCREEN[1], 0.5).unproject(worldCamera).sub(_o).normalize();
+          let f = mc.SLIDE_PLANT_DEFAULT[0];
+          let sd = mc.SLIDE_PLANT_DEFAULT[1];
+          if (fy !== null && _d.y < -0.05) {
+            const t = (_o.y - fy) / -_d.y;
+            f = _d.x * _fwd.x * t + _d.z * _fwd.z * t;
+            sd = _d.x * _x.x * t + _d.z * _x.z * t;
+            const hd = Math.hypot(f, sd);
+            if (hd > mc.SLIDE_PLANT_MAX) {
+              f *= mc.SLIDE_PLANT_MAX / hd;
+              sd *= mc.SLIDE_PLANT_MAX / hd;
+            }
+            if (f < mc.SLIDE_PLANT_DEFAULT[0] * 0.6) {
+              f = mc.SLIDE_PLANT_DEFAULT[0];
+              sd = mc.SLIDE_PLANT_DEFAULT[1];
+            }
+          }
+          floor.fwd = f;
+          floor.side = Math.min(sd, -0.15);
+        }
+        // Arrasto leve: a palma escorrega para trás com a velocidade (o chão passa embaixo dela).
+        const drag = reduced ? 0 : mc.SLIDE_DRAG * spd * (0.75 + 0.25 * Math.sin(elapsed * mc.SLIDE_DRAG_FREQ));
+        const px = _o.x + _fwd.x * (floor.fwd - drag) + _x.x * floor.side;
+        const pz = _o.z + _fwd.z * (floor.fwd - drag) + _x.z * floor.side;
+        const top = floorContact(px, _o.y, pz, mapBoxes, mc.FLOOR_RAY_MAX);
+        if (top !== null) {
+          floor.active = true;
+          floor.point.set(px, top + mc.PALM_GAP, pz);
+        }
+      }
       const tgt = out.weapon;
       tgt.x = 0;
       tgt.y = 0;
@@ -320,8 +394,32 @@ export function createMovimentoFp(cfg = VIEWMODEL) {
             const pk = Math.sin(Math.PI * clamp01(push.t / mc.PUSH_TIME));
             ov.pos.addScaledVector(_n, -mc.PUSH_PRESS * pk * 0.25);
           }
+        } else if (h.mode === 'slide' && floor.active && worldCamera) {
+          // Palma no chão real: mesmo ponto da tela que o chão, à distância de uma mão de tamanho
+          // natural na câmera da arma (cortada pela borda de baixo); dorso para cima, dedos à frente e
+          // um pouco para fora.
+          worldToVm(worldCamera, floor.point, ov.pos);
+          if (ov.pos.z > -0.05) ov.pos.set(mc.SLIDE_HAND_POS[0], mc.SLIDE_HAND_POS[1], mc.SLIDE_HAND_POS[2]);
+          // Nunca perto da mira: limita o quanto a mão chega ao centro da tela.
+          const rx = ov.pos.x / -ov.pos.z;
+          if (rx > mc.SLIDE_MAX_RATIO_X) ov.pos.x = mc.SLIDE_MAX_RATIO_X * -ov.pos.z;
+          ov.pos.setLength(mc.SLIDE_HAND_DIST);
+          if (!reduced) {
+            ov.pos.x += vx * 0.8;
+            ov.pos.y += vy * 0.8;
+          }
+          _p.set(0, 1, 0);
+          dirToVm(worldCamera, _p, _n);
+          const ca = Math.cos(mc.SLIDE_FINGERS_OUT);
+          const sa = Math.sin(mc.SLIDE_FINGERS_OUT);
+          _p.set(_fwd.x * ca - _x.x * sa, 0, _fwd.z * ca - _x.z * sa);
+          dirToVm(worldCamera, _p, _up);
+          handQuat(_n, _up, ov.quat);
+          ov.pole.set(-1, -0.2, 0.4);
+          ov.shoulder.set(mc.SLIDE_SHOULDER[0], mc.SLIDE_SHOULDER[1], mc.SLIDE_SHOULDER[2]);
+          ov.curl = mc.CURL_FLOOR;
         } else if (h.mode === 'slide') {
-          // Mão livre desce até a borda inferior, palma para o chão, como apoio.
+          // Sem mapa (testes): a mão livre desce até a borda inferior, palma para o chão.
           const sp = mc.SLIDE_HAND_POS;
           ov.pos.set(sp[0], sp[1], sp[2]);
           if (!reduced) {

@@ -453,6 +453,14 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
     worldPoints.push(pt);
   }
 
+  // Luzes só do braço (fora da cena, para não somar na arma): mesmas luzes da cena, mas sem o
+  // tingimento da zona na luz ambiente e com as luzes pontuais sem o reforço da arma. Assim a luva
+  // continua couro preto e o neon da zona só aparece de leve nas bordas.
+  const armHemi = new THREE.HemisphereLight(0xf2efff, 0x262138, 0.95);
+  armHemi.updateMatrixWorld();
+  const armPoints = [];
+  for (let i = 0; i < MAX_WORLD_POINT_LIGHTS; i++) armPoints.push(new THREE.PointLight(0xffffff, 0, 40, 1.65));
+
   // Objetos temporários pré-alocados para transformar posições/cores das luzes da cena sem alocar por quadro.
   let cachedWorldScene = null;
   let cachedHemi = null;
@@ -466,6 +474,8 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
   const _zoneColor = new THREE.Color();
   const _smoothZone = new THREE.Color(0x9a70ff);
   const _vividNeon = new THREE.Color(0x00eeff);
+  const _white = new THREE.Color(1, 1, 1);
+  const armLightCfg = (cfg.BRACOS ?? VIEWMODEL.BRACOS).LUZ ?? VIEWMODEL.BRACOS.LUZ;
   const _baseArmColor = new THREE.Color(0x00f0ff);
   const _pulseColor = new THREE.Color(0x00f0ff);
   const _weaponColor = new THREE.Color(0x00e5ff);
@@ -528,6 +538,9 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
       hemiLight.color.copy(cachedHemi.color);
       hemiLight.groundColor.copy(cachedHemi.groundColor);
       hemiLight.intensity = cachedHemi.intensity * 0.92;
+      armHemi.color.copy(cachedHemi.color);
+      armHemi.groundColor.copy(cachedHemi.groundColor);
+      armHemi.intensity = hemiLight.intensity;
     }
 
     // 2. Espelha luz direcional da cena girada para o referencial da câmera
@@ -548,8 +561,10 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
     for (let i = 0; i < MAX_WORLD_POINT_LIGHTS; i++) {
       const dst = worldPoints[i];
       const src = cachedPoints[i];
+      const armDst = armPoints[i];
       if (!src || !src.visible || !(src.intensity > 0)) {
         dst.intensity = 0;
+        armDst.intensity = 0;
         continue;
       }
       src.getWorldPosition(_lightPos);
@@ -563,6 +578,14 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
       dst.intensity = src.intensity * 1.55;
       dst.distance = src.distance;
       dst.decay = src.decay;
+      // Luz muito perto da câmera não estoura a luva (a mão fica a outra distância no espaço da arma).
+      armDst.position.copy(_lightPos);
+      if (dist < armLightCfg.DIST_MIN) armDst.position.setLength(armLightCfg.DIST_MIN);
+      armDst.color.copy(src.color).lerp(_white, armLightCfg.DESSATURA);
+      armDst.intensity = src.intensity * armLightCfg.PONTO;
+      armDst.distance = src.distance;
+      armDst.decay = src.decay;
+      armDst.updateMatrixWorld();
 
       // Pondera a cor da zona pela proximidade (inverso do cubo da distância) e saturação da luz
       src.color.getHSL(_hsl);
@@ -1402,7 +1425,7 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
             .loadAsync((cfg.BRACOS ?? VIEWMODEL.BRACOS).URL)
             .then((gltf) => {
               if (getArtQuality() === 'baixa') limitarTexturas(gltf.scene);
-              bracos.attach(gltf.scene, armLedMat, [hemiLight, dirLight, ...worldPoints]); // braço: só as luzes que espelham a cena
+              bracos.attach(gltf.scene, armLedMat, [armHemi, dirLight, ...armPoints]); // braço: só as luzes que espelham a cena
             })
             .catch((err) => console.warn('LUZ NEGRA: falha ao carregar os braços:', err)),
         ),

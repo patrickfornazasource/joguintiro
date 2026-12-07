@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { VIEWMODEL } from '../src/config/camera.js';
-import { springStep, wallContact, createMovimentoFp } from '../src/world/movimentoFp.js';
+import { springStep, wallContact, floorContact, createMovimentoFp } from '../src/world/movimentoFp.js';
 
 const MC = VIEWMODEL.MOVIMENTO_FP;
 const DT = 1 / 60;
@@ -109,6 +109,39 @@ test('deslize: arma inclina 10 a 15 graus e baixa; mão livre desce como apoio',
   assert.equal(out.overrides.right.weight, 0);
   const back = run(mv, 60, { state: 'ground', onGround: true, speed: 8 });
   assert.ok(back.overrides.left.weight < 0.01 && Math.abs(back.weapon.rz) < 0.01, 'volta suave ao sair');
+});
+
+test('deslize: a palma esquerda vai ao chão real (1 a 2 cm), à frente e à esquerda, e volta à arma ao sair', () => {
+  const FLOOR = { min: { x: -30, y: -1, z: -30 }, max: { x: 30, y: 0.4, z: 30 }, type: 'solid' };
+  assert.equal(floorContact(0, 1, 0, [FLOOR], 3), 0.4);
+  assert.equal(floorContact(0, 1, 0, [{ ...FLOOR, type: 'rail' }], 3), null, 'corrimão não é chão');
+  for (const reduced of [false, true]) {
+    const mv = createMovimentoFp();
+    const cam = new THREE.PerspectiveCamera(80, 16 / 9, 0.05, 500);
+    cam.position.set(0, 0.4 + 0.95, 0);
+    cam.lookAt(0, 1.2, -10);
+    cam.updateMatrixWorld();
+    const args = { state: 'slide', onGround: true, speed: 16, mapBoxes: [FLOOR], worldCamera: cam, reduced };
+    const out = run(mv, 30, args);
+    const palm = mv.floorPalm;
+    assert.ok(palm, 'palma no chão');
+    const gap = palm.y - 0.4;
+    assert.ok(gap >= 0.01 - 1e-9 && gap <= 0.02 + 1e-9, `folga ${gap}`);
+    assert.ok(palm.x < -0.15 && palm.z < 0, 'à esquerda e à frente');
+    const L = out.overrides.left;
+    assert.ok(L.weight > 0.95 && L.pos.x < 0 && L.pos.y < 0, 'canto inferior esquerdo');
+    assert.ok(L.pos.x / -L.pos.z <= MC.SLIDE_MAX_RATIO_X + 1e-6, 'longe da mira');
+    // Tiro durante o deslize: a mão continua no chão (a arma é de uma mão).
+    mv.onEvent({ type: 'shot' }, reduced);
+    assert.ok(run(mv, 10, args).overrides.left.weight > 0.95, 'atirar não tira a mão do chão');
+    if (reduced) {
+      const z = palm.z;
+      run(mv, 20, args);
+      assert.ok(Math.abs(mv.floorPalm.z - z) < 1e-9, '?reduzir=1: sem balanço');
+    }
+    const back = run(mv, 60, { ...args, state: 'ground', speed: 8 });
+    assert.ok(back.overrides.left.weight < 0.01 && mv.floorPalm === null, 'volta para a arma');
+  }
 });
 
 test('pouso: mergulho proporcional à queda, com mola que volta', () => {
