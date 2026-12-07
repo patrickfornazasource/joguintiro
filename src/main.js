@@ -25,6 +25,7 @@ import { createMapMeshes } from './world/mapRenderer.js';
 import { createGameRenderer, createPosProcessamento, isSoftwareRenderer } from './world/posProcessamento.js';
 import { comoNoWebGLEmTudo } from './world/semTonsDeFilme.js';
 import { applySubsoloLighting } from './world/subsoloLighting.js';
+import { createScenarioAnim } from './world/scenarioAnim.js';
 import { createLocalPlayer, resolveSensitivity, resolveFov } from './player/localPlayer.js';
 import { createStartScreen } from './ui/startScreen.js';
 import { createHud } from './ui/hud.js';
@@ -242,6 +243,7 @@ const post = createPosProcessamento({ renderer, scene, camera, viewmodel, semPos
 const auras = createAuraLayer(scene);
 // F4-05: rastro de pichação de cada jogador (o meu e o de cada outro lugar da sala).
 const paintTrails = createPaintTrailLayer(scene);
+const scenarioAnim = createScenarioAnim(scene, map, { storage }); // animações sutis do cenário neon (falha LED, poeira, vapor, pingos)
 paintTrails.prepare(true); // aparece só no preparo, para o desenho do rastro ficar pronto ao abrir
 auras.prepare(true); // aparece só no preparo abaixo, para o desenho dela ficar pronto ao abrir
 uvLayer.prepare(true); // a Tinta UV acesa também (F4-02)
@@ -332,6 +334,8 @@ if (new URLSearchParams(window.location.search).get('teste') === '1') {
     chargeNote: () => combatHud.chargeNote.text,
     /** Tempo que falta de cada bloco de Tinta UV (s), e se veio do servidor (F4-03). */
     uv: () => ({ timers: uvPaint.timers.slice(), server: !!netClient?.inRoom }),
+    /** Resumo das animações do cenário neon (falhas LED, poeira, vapor, pingos, ?reduzir=1). */
+    scenarioAnim: () => scenarioAnim.summary(),
   };
 }
 iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug, storage, tracers, netClient, post }); // F5-06, F5-07, F5-09 e F5-01 (Executor)
@@ -513,6 +517,7 @@ const loop = createLoop({
     targetMeshes.update(frameDt);
     projectileMeshes.sync(me.projectiles);
     projectileMeshes.update(frameDt);
+    scenarioAnim.update(frameDt, camera);
     // F3-02/F3-03/F3-04: boneco de cada outro jogador 100 ms no passado, liso, com nome e cor da lista da sala.
     if (netClient) remotePlayers?.sync(others, netClient.state.view.players);
     else if (ghosts) remotePlayers?.sync(ghosts.players, ghosts.roster);
