@@ -232,11 +232,19 @@ window.addEventListener('keydown', (e) => {
   me.respawnNearest();
   circuit?.reset();
 });
+// F: inspeciona a arma na tela (~2 s, só visual; cancela ao atirar ou mover forte).
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyF' || e.repeat || me.dead) return;
+  const tag = e.target?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+  viewmodel.triggerInspect();
+});
 const deg = (rad) => Math.round((rad * 180) / Math.PI);
 const tracers = createTracers(scene);
 const targetMeshes = createTargetMeshes(scene, targets);
 const projectileMeshes = createProjectileMeshes(scene); // Lata (F2-07)
 const viewmodel = createViewmodel(); // arma na tela (F2-10)
+if (import.meta.env.DEV) window.__vm = viewmodel;
 // F5-01: o quadro inteiro (cena, linhas de velocidade e arma) sai do pós-processamento.
 // Desenho por software (CI, máquina sem placa): reserva rápida sem pós; ?pos=1 liga o pós mesmo assim.
 const softwareGpu = isSoftwareRenderer(renderer);
@@ -543,13 +551,27 @@ const loop = createLoop({
       circuit.update(me.player.pos, now / 1000);
       timerDisplay.show(circuit);
     }
+    // Lado da parede na corrida na parede (somente leitura visual: +1 direita, -1 esquerda, 0 fora).
+    let wallSide = 0;
+    if (me.player.wallrun) {
+      const wn = me.player.wallrun.normal;
+      const wrx = Math.cos(me.yaw);
+      const wrz = -Math.sin(me.yaw);
+      const wdot = -(wn.x * wrx + wn.z * wrz);
+      if (Math.abs(wdot) > 0.2) wallSide = Math.sign(wdot);
+    }
     viewmodel.update({
       weaponId: me.weapon?.id,
       charge: me.charge.value,
       chargeMax: me.chargeCfg.CHARGE_MAX,
       speed: me.speed,
       walking: me.player.onGround && me.player.state === 'ground',
+      onGround: me.player.onGround,
       state: me.player.state,
+      wallSide,
+      wallNormal: me.player.wallrun?.normal ?? null,
+      mapBoxes: map.boxes,
+      playerY: me.player.pos.y,
       velY: me.player.vel.y,
       landDip: me.landDip,
       lookDx: lastFrameMouse.x * me.sensitivity,

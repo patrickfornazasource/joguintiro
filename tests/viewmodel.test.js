@@ -3,7 +3,20 @@ import assert from 'node:assert/strict';
 import { VIEWMODEL } from '../src/config/camera.js';
 import { WEAPON_SLOTS } from '../shared/combat/weapons.js';
 import { resolveReduceFx } from '../src/player/localPlayer.js';
-import { recoilAmount, handPulseAmount, switchPose, glowForCharge, recoilKind, bobOffset, createViewmodel } from '../src/world/viewmodel.js';
+import {
+  recoilAmount,
+  handPulseAmount,
+  switchPose,
+  switchHandPoses,
+  supportHandRecoilPose,
+  regripPose,
+  inspectPose,
+  railPose,
+  glowForCharge,
+  recoilKind,
+  bobOffset,
+  createViewmodel,
+} from '../src/world/viewmodel.js';
 
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} != ${b}`);
 
@@ -105,8 +118,8 @@ test('posição: a arma fica no canto inferior direito, longe da mira', () => {
   assert.ok(VIEWMODEL.POS_Z < 0, 'na frente do olho');
 });
 
-test('troca de arma: tira a antiga, troca no ponto baixo e põe a nova em ~0,25 s', () => {
-  near(VIEWMODEL.SWITCH.TIME, 0.25, 0.02);
+test('troca de arma: tira a antiga, troca no ponto baixo e põe a nova em ~0,30 s com mãos articuladas', () => {
+  near(VIEWMODEL.SWITCH.TIME, 0.3, 0.03);
   const idle = switchPose(0);
   near(idle.y, 0);
   const stow = switchPose(VIEWMODEL.SWITCH.STOW_RATIO * 0.5);
@@ -117,30 +130,43 @@ test('troca de arma: tira a antiga, troca no ponto baixo e põe a nova em ~0,25 
   assert.ok(draw.y < 0, 'sobe vindo de baixo ao pôr');
   near(switchPose(1).y, 0);
 
+  // Coreografia das mãos: ao sacar, mão direita entra primeiro e mão esquerda assenta no guarda-mão
+  const drawStartHands = switchHandPoses(VIEWMODEL.SWITCH.STOW_RATIO + 0.02);
+  assert.ok(drawStartHands.right.y < -0.05 && drawStartHands.left.y < -0.1, 'mãos entram de baixo para agarrar a arma');
+  const drawMidHands = switchHandPoses(VIEWMODEL.SWITCH.STOW_RATIO + 0.35);
+  assert.ok(Math.abs(drawMidHands.right.y) < Math.abs(drawMidHands.left.y), 'mão direita agarra antes da esquerda assentar');
+  const stowHands = switchHandPoses(VIEWMODEL.SWITCH.STOW_RATIO * 0.5);
+  assert.ok(stowHands.left.y < -0.04, 'mão esquerda solta primeiro ao guardar');
+
   const vm = createViewmodel();
   const holder = vm.scene.children.find((c) => c.type === 'Group');
   vm.update({ weaponId: 'rifle', dt: 1 / 60 });
   assert.equal(vm.switching, false);
   const restY = holder.position.y;
 
-  // Começa troca para o Spray: na primeira parte ainda mostra o Rifle descendo
+  // Começa troca para o Spray: na primeira parte ainda mostra o Rifle descendo e mão esquerda soltando
   vm.update({ weaponId: 'spray', dt: VIEWMODEL.SWITCH.TIME * 0.2 });
   assert.equal(vm.switching, true);
   assert.equal(vm.current, 'spray');
   assert.equal(vm.shown, 'rifle');
   assert.ok(holder.position.y < restY - 0.02, 'arma antiga abaixando');
+  assert.ok(vm.armRig('rifle').left.position.y < -0.02, 'mão esquerda solta ao guardar');
 
-  // Passou do ponto baixo: troca o modelo para o Spray subindo
+  // Passou do ponto baixo: troca o modelo para o Spray subindo com as mãos entrando
   vm.update({ weaponId: 'spray', dt: VIEWMODEL.SWITCH.TIME * 0.35 });
   assert.equal(vm.shown, 'spray');
   assert.equal(vm.models.spray.visible, true);
   assert.equal(vm.models.rifle.visible, false);
-  assert.ok(holder.position.y < restY - 0.01, 'arma nova ainda subindo');
+  const sprayRestY = VIEWMODEL.ENQUADRAMENTO.spray.POS[1];
+  assert.ok(holder.position.y < sprayRestY - 0.01, 'arma nova ainda subindo');
+  assert.ok(vm.armRig('spray').left.position.y < -0.02, 'mão esquerda ainda assentando');
 
-  // Termina os 0,25 s: volta ao repouso
+  // Termina os 0,30 s: volta ao repouso com mãos assentadas
   vm.update({ weaponId: 'spray', dt: VIEWMODEL.SWITCH.TIME * 0.5 });
   assert.equal(vm.switching, false);
-  near(holder.position.y, restY, 1e-6);
+  near(holder.position.y, sprayRestY, 1e-6);
+  near(vm.armRig('spray').left.position.y, 0, 1e-6);
+  near(vm.armRig('spray').right.position.y, 0, 1e-6);
 });
 
 test('deslize, pulo e inércia ao mirar movem a arma de leve e ?reduzir=1 zera tudo', () => {
@@ -176,21 +202,23 @@ test('deslize, pulo e inércia ao mirar movem a arma de leve e ?reduzir=1 zera t
   near(holder.rotation.z, 0, 1e-6);
 });
 
-test('mão neon: pulsa brilho ao atirar e volta ao normal sem criar luzes novas', () => {
+test('mão neon: brilho contido em repouso, pulso curto (<= +30%) ao atirar e volta ao normal sem criar luzes novas', () => {
   const vm = createViewmodel();
   const lightsBefore = vm.scene.children.filter((c) => c.isLight).length;
   vm.update({ weaponId: 'sniper', dt: 1 / 60 });
   const baseLed = vm.armLedIntensity;
   const baseGlow = vm.armGlowOpacity;
+  assert.ok(baseLed <= 0.9, 'brilho em repouso contido (~40-50% menor que antes)');
+  assert.ok(baseGlow <= 0.22, 'halo em repouso contido, sem estourar em branco');
   assert.equal(vm.handPulse, 0);
 
   vm.onEvent({ type: 'shot', weapon: 'sniper' });
   const peakTime = VIEWMODEL.HAND_PULSE.BY_KIND.sniper.TIME * VIEWMODEL.HAND_PULSE.PEAK;
   vm.update({ weaponId: 'sniper', dt: peakTime });
   vm.update({ weaponId: 'sniper', dt: 0 });
-  assert.ok(vm.handPulse > 1.0, 'pulso forte na Sniper');
-  assert.ok(vm.armLedIntensity > baseLed + 1.5, 'LED da mão acende mais no tiro');
-  assert.ok(vm.armGlowOpacity > baseGlow + 0.2, 'halo da mão pulsa no tiro');
+  assert.ok(vm.handPulse > 0.9, 'pulso ativo na Sniper');
+  assert.ok(vm.armLedIntensity > baseLed * 1.15 && vm.armLedIntensity <= baseLed * 1.3 + 1e-6, 'pulso do LED fica entre +15% e +30% sobre o repouso');
+  assert.ok(vm.armGlowOpacity > baseGlow + 0.03 && vm.armGlowOpacity <= VIEWMODEL.HAND_PULSE.GLOW_MAX_OPACITY + 1e-6, 'halo pulsa de leve sem lavar');
   assert.ok(handPulseAmount(peakTime, VIEWMODEL.HAND_PULSE.BY_KIND.sniper.TIME) > 0.99);
 
   // Depois da duração do pulso, volta ao valor base
@@ -200,4 +228,72 @@ test('mão neon: pulsa brilho ao atirar e volta ao normal sem criar luzes novas'
   near(vm.armLedIntensity, baseLed, 1e-6);
   near(vm.armGlowOpacity, baseGlow, 1e-6);
   assert.equal(vm.scene.children.filter((c) => c.isLight).length, lightsBefore, 'nenhuma luz real nova criada');
+});
+
+test('mão de apoio (Rifle e Sniper) absorve recuo e faz ajuste raro de pegada depois de rajadas', () => {
+  const recSniper = supportHandRecoilPose(1, 'sniper');
+  const recRifle = supportHandRecoilPose(1, 'rifle');
+  assert.ok(recSniper.z > recRifle.z && recRifle.z > 0, 'Sniper absorve mais recuo no guarda-mão que Rifle');
+  assert.ok(recSniper.rx > 0 && recRifle.rx > 0);
+  const rg = regripPose(0.5, 'rifle');
+  assert.ok(rg.left.y > 0.005, 'mão de apoio levanta de leve ao ajeitar a pegada');
+
+  const vm = createViewmodel();
+  vm.update({ weaponId: 'rifle', dt: 1 / 60 });
+  // Dispara 3 rajadas espaçadas (EVERY_N_SHOTS = 3): o ajuste raro só dispara após a 3ª
+  for (let i = 0; i < 3; i++) {
+    vm.onEvent({ type: 'shot', weapon: 'rifle', burstIndex: 1 });
+    vm.update({ weaponId: 'rifle', dt: VIEWMODEL.RECOIL.rifle.TIME + 0.02 });
+    if (i < 2) assert.equal(vm.regripping, false, 'não ajusta pegada a todo tiro');
+  }
+  vm.update({ weaponId: 'rifle', dt: VIEWMODEL.HANDS.REGRIP.DELAY_AFTER_SHOT + 0.05 });
+  assert.equal(vm.regripping, true, 'ajuste raro de pegada começa após o intervalo');
+  vm.update({ weaponId: 'rifle', dt: VIEWMODEL.HANDS.REGRIP.TIME * 0.4 });
+  assert.ok(vm.armRig('rifle').left.position.y > 0.002, 'mão esquerda ajeita a pegada no guarda-mão');
+  vm.update({ weaponId: 'rifle', dt: VIEWMODEL.HANDS.REGRIP.TIME });
+  assert.equal(vm.regripping, false, 'volta ao repouso');
+});
+
+test('inspecionar arma (tecla F): gira mostrando o grafite por ~2 s e cancela ao atirar ou mover forte', () => {
+  near(VIEWMODEL.INSPECT.TIME, 2.0, 0.1);
+  const midLeft = inspectPose(0.35);
+  assert.ok(midLeft.weapon.ry > 0.5, 'mostra a lateral do grafite');
+  const midTop = inspectPose(0.82);
+  assert.ok(midTop.weapon.ry < -0.3, 'gira para mostrar o outro lado / trilho');
+  near(inspectPose(1).weapon.ry, 0);
+
+  const vm = createViewmodel();
+  const holder = vm.scene.children.find((c) => c.type === 'Group');
+  vm.update({ weaponId: 'rifle', dt: 1 / 60 });
+  assert.equal(vm.triggerInspect(), true);
+  assert.equal(vm.inspecting, true);
+  vm.update({ weaponId: 'rifle', dt: 0.5 });
+  assert.ok(holder.rotation.y > VIEWMODEL.YAW + 0.4, 'arma virou para mostrar o grafite');
+
+  // Atirar cancela a inspeção
+  vm.onEvent({ type: 'shot', weapon: 'rifle' });
+  assert.equal(vm.inspecting, false, 'atirar cancela inspeção');
+  vm.update({ weaponId: 'rifle', dt: 0.5 });
+
+  // Mover forte (velocidade alta ou deslize) também cancela
+  assert.equal(vm.triggerInspect(), true);
+  vm.update({ weaponId: 'rifle', speed: VIEWMODEL.INSPECT.CANCEL_SPEED + 2, walking: true, dt: 0.05 });
+  assert.equal(vm.inspecting, false, 'mover forte cancela inspeção');
+});
+
+test('corrimão: mão livre desliza sobre o trilho', () => {
+  const rl = railPose(1, 0.3, 18);
+  assert.ok(rl.left.y < -0.08 && rl.left.x < -0.08, 'mão esquerda desliza no corrimão');
+});
+
+test('viewmodel: mede a altura da queda e informa o lado da parede', () => {
+  const vm = createViewmodel();
+  vm.update({ weaponId: 'rifle', onGround: true, state: 'ground', playerY: 5, dt: 1 / 60 });
+  vm.update({ weaponId: 'rifle', onGround: false, state: 'air', playerY: 5, velY: -6, dt: 1 / 60 });
+  vm.update({ weaponId: 'rifle', onGround: true, state: 'ground', playerY: 0, velY: 0, dt: 1 / 60 });
+  near(vm.lastFallHeight, 5, 1e-6);
+  vm.update({ weaponId: 'rifle', onGround: false, state: 'wallrun', wallSide: 1, speed: 16, dt: 1 / 60 });
+  assert.equal(vm.wallSide, 1);
+  vm.update({ weaponId: 'rifle', onGround: false, state: 'air', wallSide: 0, dt: 1 / 60 });
+  assert.equal(vm.wallSide, 0);
 });

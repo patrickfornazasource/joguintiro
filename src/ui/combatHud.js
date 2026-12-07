@@ -232,7 +232,8 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
   markerEl.textContent = '×';
 
   // Barra de Carga: embaixo à direita, acima do velocímetro.
-  const chargeBox = make('div', { position: 'absolute', right: '28px', bottom: '92px', width: `${BAR_WIDTH}px`, textAlign: 'right' }, root);
+  // Fundo escuro translúcido sutil atrás dos números (legíveis em cima da arma); a margem compensa o recuo.
+  const chargeBox = make('div', { position: 'absolute', right: '18px', bottom: '84px', padding: '8px 10px', width: `${BAR_WIDTH}px`, textAlign: 'right', background: HUD.BACKDROP, borderRadius: '6px' }, root);
   chargeBox.id = 'hud-charge';
   const chargeLabel = make('div', { marginBottom: '6px' }, chargeBox);
   const chargeTrack = make('div', { position: 'relative', height: `${BAR_HEIGHT}px`, background: 'rgba(255, 255, 255, 0.12)', border: '1px solid rgba(255, 255, 255, 0.5)' }, chargeBox);
@@ -245,7 +246,7 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
   noteEl.id = 'hud-charge-note';
 
   // Arma equipada (F2-08): acima da barra de Carga.
-  const weaponEl = make('div', { position: 'absolute', right: '28px', bottom: '136px', font: '700 18px/1 ui-monospace, Consolas, monospace' }, root);
+  const weaponEl = make('div', { position: 'absolute', right: '18px', bottom: '130px', padding: '6px 10px', font: '700 18px/1 ui-monospace, Consolas, monospace', background: HUD.BACKDROP, borderRadius: '6px' }, root);
   weaponEl.id = 'hud-weapon';
 
   // Vida: embaixo à esquerda.
