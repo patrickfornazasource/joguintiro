@@ -132,7 +132,7 @@ function joinRoom(room) {
   netClient?.close();
   // F3-06: ?empurrao=1 no endereço de quem cria a sala liga o empurrão ao levar dano para a sala toda.
   netClient = createNetClient({ room, name: resolveName(window.location.search, storage), map: map.id, onMap: switchToRoomMap, empurrao: resolveKnockback(window.location.search) });
-  remotePlayers ??= createRemotePlayers(scene);
+  remotePlayers ??= createRemotePlayers(scene, { map });
   if (import.meta.env.DEV) window.__net = netClient;
 }
 function createRoom() {
@@ -153,7 +153,7 @@ const spawnParam = Number(new URLSearchParams(window.location.search).get('spawn
 const spawnIndex = Number.isInteger(spawnParam) && spawnParam >= 1 && spawnParam <= map.spawns.length ? spawnParam - 1 : 0;
 // F3-04: ?fantasma=1 (só sem sala, para a captura de tela) mostra dois jogadores remotos falsos.
 const ghosts = !online && new URLSearchParams(window.location.search).get('fantasma') === '1' ? ghostPlayers(map.spawns[spawnIndex]) : null;
-if (ghosts) remotePlayers ??= createRemotePlayers(scene);
+if (ghosts) remotePlayers ??= createRemotePlayers(scene, { map });
 // Painel de ajuste ao vivo (F1-20): só com ?ajuste=1. Os números do movimento viram uma cópia
 // editável (com os valores salvos neste navegador); sem ?ajuste=1, vale sempre o padrão.
 const tuningOn = isTuningEnabled(window.location.search);
@@ -456,7 +456,14 @@ const loop = createLoop({
       const combatMsgs = netClient.drainCombat();
       const server = applyServerCombat(combatMsgs, me, netClient.selfId);
       // F3-07: cada morte da sala vai para o feed de abates, com os nomes e cores da lista da sala.
-      for (const c of combatMsgs) if (c.type === 'death') killFeed.add(c, netClient.state.view.players);
+      for (const c of combatMsgs) {
+        if (c.type === 'death') {
+          killFeed.add(c, netClient.state.view.players);
+          if (c.by && c.by !== netClient.selfId) remotePlayers?.triggerShot(c.by);
+        } else if (c.type === 'damage' && c.role === 'victim' && c.by && c.by !== netClient.selfId) {
+          remotePlayers?.triggerShot(c.by);
+        }
+      }
       if (server.lastDamage) lastDamageTaken = server.lastDamage;
       serverHits = server.hits;
       events = scrubRemoteHits(events);

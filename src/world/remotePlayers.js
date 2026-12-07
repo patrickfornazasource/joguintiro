@@ -1,17 +1,17 @@
-// Outros jogadores da sala (F3-02 posição, F3-04 modelo, F5-08 personagem corredor cyberpunk).
+// Outros jogadores da sala (F3-02 posição, F3-04 modelo, F5-08 corredor cyberpunk animado).
 //
-// Substitui os bonecos de caixa pelo modelo corredor cyberpunk (/models/corredor.glb, Meshopt,
-// atlas PBR único), preservando medidas de colisão (shared/combat/playerBox.js), nome flutuante,
-// interpolação, agachar, deslize e mira.
+// Carrega /models/corredor.glb (Meshopt, atlas PBR único, esqueleto leve de 15 ossos e 12 clipes)
+// e dirige os ciclos de animação pelo estado já replicado na rede (parado, andar, correr, pular,
+// cair, agachar, deslizar, correr na parede, atirar e morrer), com mistura suave (crossFade),
+// velocidade de passo casada à velocidade no chão (sem deslizar pés) e braço da arma ligado à mira.
+// - Preserva medidas de colisão (shared/combat/playerBox.js), contorno por distância (morph target
+//   ThickOutline) e visibilidade em cinza a 20 m.
 // - Materiais 100% padrão Three.js (MeshStandardMaterial, compatível com WebGPU).
-// - Materiais por jogador criados uma única vez ao entrar na sala (zero criação por quadro).
-// - Jaqueta, capacete e mangas em grafite PBR do atlas único + áreas neon largas acima do
-//   limiar do bloom (0,80) + contorno claro de alto contraste que engrossa com a distância.
-// - Articulação leve por pivôs (Head, Upper, LegL, LegR), sem SkinnedMesh pesado.
+// - Zero alocação por quadro; descarte limpo ao sair da sala.
 import * as THREE from 'three';
-import { comoNoWebGL } from './semTonsDeFilme.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { NET, PLAYER, REMOTE_VIEW } from '../../shared/constants.js';
 import { playerBox } from '../../shared/combat/playerBox.js';
 import { colorOf } from '../../shared/net/colors.js';
@@ -19,7 +19,41 @@ import { BLOOM_SCALE, getArtQuality } from '../config/artPalette.js';
 import { limitarTexturas } from './limitarTexturas.js';
 
 const RUNNER_MODEL_URL = '/models/corredor.glb';
-const PART_NAMES = ['Head', 'Upper', 'LegL', 'LegR'];
+
+/** Clipes esperados no corredor.glb (gerados por scripts/art/animate_runner.py). */
+export const RUNNER_CLIPS = Object.freeze([
+  'Idle', 'Walk', 'Run', 'Jump', 'Fall',
+  'Crouch', 'CrouchWalk', 'Slide', 'WallrunL', 'WallrunR',
+  'Shoot', 'Die',
+]);
+
+/** Velocidades naturais (m/s) de cada ciclo de locomoção para casar passada com chão. */
+const STRIDE_SPEED = Object.freeze({
+  Walk: 2.65,
+  Run: 7.9,
+  CrouchWalk: 3.0,
+  WallrunL: 9.5,
+  WallrunR: 9.5,
+});
+
+/** Tempo de mistura suave (s) ao entrar em cada estado. */
+const FADE_TIME = Object.freeze({
+  Idle: 0.20,
+  Walk: 0.18,
+  Run: 0.16,
+  Jump: 0.10,
+  Fall: 0.14,
+  Crouch: 0.16,
+  CrouchWalk: 0.16,
+  Slide: 0.12,
+  WallrunL: 0.12,
+  WallrunR: 0.12,
+  Die: 0.10,
+});
+
+const DIE_HIDE_AFTER_S = 1.85;
+const SHOOT_RECOIL_DECAY = 9.5;
+const SHOOT_TRACK_BONES = new Set(['Chest', 'UpperArmR', 'ForearmR']);
 
 /** Caixa unitária usada apenas enquanto o .glb ainda carrega nos primeiros milissegundos. */
 const FALLBACK_BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -29,11 +63,21 @@ const _tmpColor = new THREE.Color();
 const _darkCloth = new THREE.Color(0x282b38);
 const _white = new THREE.Color(0xffffff);
 const _camPos = new THREE.Vector3();
+const _rigWorldQ = new THREE.Quaternion();
+const _parentWorldQ = new THREE.Quaternion();
+const _invParentQ = new THREE.Quaternion();
+const _deltaQ = new THREE.Quaternion();
+const _rightAxis = new THREE.Vector3(1, 0, 0);
+const _localAxis = new THREE.Vector3();
 
-/** Cache único do modelo base (geometrias e atlas PBR compartilhados entre todos os jogadores). */
+/** Cache único do modelo base (geometrias, clipes e atlas PBR compartilhados entre todos os jogadores). */
 let templatePromise = null;
 let loadedTemplate = null;
 const templateListeners = new Set();
+
+function clamp(v, min, max) {
+  return v < min ? min : v > max ? max : v;
+}
 
 function configurePbrMaterial(mat) {
   if (!mat) return mat;
@@ -51,6 +95,24 @@ function configurePbrMaterial(mat) {
   return mat;
 }
 
+/** Filtra o clipe de disparo para agir só nas rotações de peito e braço direito, sem mutar buffers compartilhados. */
+function buildAdditiveShootClip(clips) {
+  const shootRaw = clips.find((c) => c.name === 'Shoot');
+  const idleRaw = clips.find((c) => c.name === 'Idle');
+  if (!shootRaw) return null;
+  const upperTracks = shootRaw.tracks
+    .filter((tr) => {
+      const [boneName, prop] = tr.name.split('.');
+      return prop === 'quaternion' && SHOOT_TRACK_BONES.has(boneName);
+    })
+    .map((tr) => tr.clone());
+  const filtered = new THREE.AnimationClip('Shoot', shootRaw.duration, upperTracks);
+  if (idleRaw) {
+    return THREE.AnimationUtils.makeClipAdditive(filtered, 0, idleRaw, 24);
+  }
+  return filtered;
+}
+
 function loadRunnerTemplate() {
   if (loadedTemplate) return Promise.resolve(loadedTemplate);
   if (templatePromise) return templatePromise;
@@ -61,37 +123,31 @@ function loadRunnerTemplate() {
   templatePromise = loader.loadAsync(RUNNER_MODEL_URL).then((gltf) => {
     // Qualidade baixa: imagens do corredor em no máximo 512 (menos memória e abertura mais rápida).
     if (getArtQuality() === 'baixa') limitarTexturas(gltf.scene);
-    const byName = new Map();
+    let sharedPbrMat = null;
+    let meshCount = 0;
     gltf.scene.traverse((obj) => {
-      if (obj.isMesh && obj.name) byName.set(obj.name, obj);
+      if (!obj.isMesh) return;
+      meshCount++;
+      if (!sharedPbrMat && obj.name && !obj.name.endsWith('Neon') && !obj.name.endsWith('Outline') && obj.material) {
+        sharedPbrMat = configurePbrMaterial(obj.material);
+      }
     });
 
-    let sharedPbrMat = null;
-    const parts = {};
-    for (const part of PART_NAMES) {
-      const pbrMesh = byName.get(`Runner${part}`);
-      const jacketMesh = byName.get(`Runner${part}Jacket`);
-      const neonMesh = byName.get(`Runner${part}Neon`);
-      const outlineMesh = byName.get(`Runner${part}Outline`);
-      if (!pbrMesh) continue;
-      if (!sharedPbrMat && pbrMesh.material) {
-        sharedPbrMat = configurePbrMaterial(pbrMesh.material);
-      }
-      parts[part] = {
-        pbrGeom: pbrMesh.geometry,
-        jacketGeom: jacketMesh?.geometry ?? null,
-        neonGeom: neonMesh?.geometry ?? null,
-        outlineGeom: outlineMesh?.geometry ?? null,
-        pivot: pbrMesh.position.clone(),
-      };
-    }
-
-    if (!sharedPbrMat || Object.keys(parts).length === 0) {
-      console.warn('LUZ NEGRA: corredor.glb sem partes esperadas; mantendo reserva.');
+    if (!sharedPbrMat || meshCount === 0) {
+      console.warn('LUZ NEGRA: corredor.glb sem malhas esperadas; mantendo reserva.');
       return null;
     }
 
-    loadedTemplate = { pbrMat: sharedPbrMat, parts };
+    const rawClips = gltf.animations ?? [];
+    const clipMap = new Map();
+    for (const c of rawClips) {
+      if (c.name === 'Shoot') continue;
+      clipMap.set(c.name, c);
+    }
+    const shootClip = buildAdditiveShootClip(rawClips);
+    if (shootClip) clipMap.set('Shoot', shootClip);
+
+    loadedTemplate = { scene: gltf.scene, pbrMat: sharedPbrMat, clips: clipMap };
     for (const cb of templateListeners) cb(loadedTemplate);
     templateListeners.clear();
     return loadedTemplate;
@@ -101,6 +157,94 @@ function loadRunnerTemplate() {
   });
 
   return templatePromise;
+}
+
+/**
+ * Decide o estado de animação do corredor a partir do estado já replicado pela rede
+ * ({ vel, onGround, low, wallrun, dead }), com histerese leve para evitar tremedeira.
+ */
+export function resolveAnimState(p, { wallSide = 'R', prevState = 'Idle' } = {}) {
+  if (p?.dead) return 'Die';
+  const vx = p?.vel?.x ?? 0;
+  const vy = p?.vel?.y ?? 0;
+  const vz = p?.vel?.z ?? 0;
+  const speed = Math.hypot(vx, vz);
+
+  if (p?.wallrun) return wallSide === 'L' ? 'WallrunL' : 'WallrunR';
+
+  if (p?.onGround === false) {
+    if (vy > 0.8) return 'Jump';
+    if (vy < -0.5) return 'Fall';
+    return prevState === 'Jump' ? 'Jump' : 'Fall';
+  }
+
+  if (p?.low) {
+    const slideEnter = prevState === 'Slide' ? 4.2 : 5.0;
+    if (speed > slideEnter) return 'Slide';
+    const crouchWalkEnter = prevState === 'CrouchWalk' ? 0.35 : 0.55;
+    return speed > crouchWalkEnter ? 'CrouchWalk' : 'Crouch';
+  }
+
+  const runEnter = prevState === 'Run' ? 4.0 : 4.8;
+  if (speed > runEnter) return 'Run';
+  const walkEnter = prevState === 'Walk' ? 0.30 : 0.45;
+  if (speed > walkEnter) return 'Walk';
+  return 'Idle';
+}
+
+/**
+ * Descobre se a parede da corrida na parede está à esquerda ('L') ou direita ('R') do jogador
+ * usando as caixas do mapa (sem mudar protocolo de rede).
+ */
+export function detectWallSide(p, map) {
+  if (p?.wallSide === 'L' || p?.wallSide === 'R') return p.wallSide;
+  const boxes = map?.boxes;
+  if (!boxes || !p?.pos) return 'R';
+
+  const yaw = Number.isFinite(p.yaw) ? p.yaw : 0;
+  const rx = Math.cos(yaw);
+  const rz = -Math.sin(yaw);
+  const midY = p.pos.y + PLAYER.HEIGHT * 0.5;
+  const probe = PLAYER.RADIUS + 0.55;
+
+  let bestLeft = Infinity;
+  let bestRight = Infinity;
+
+  for (let i = 0; i < boxes.length; i++) {
+    const b = boxes[i];
+    if (b.uv && !b.solid) continue;
+    if (midY < b.min.y || midY > b.max.y) continue;
+
+    // Ponto mais próximo da caixa ao jogador no plano XZ
+    const cx = clamp(p.pos.x, b.min.x, b.max.x);
+    const cz = clamp(p.pos.z, b.min.z, b.max.z);
+    const dx = cx - p.pos.x;
+    const dz = cz - p.pos.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > probe || dist < 1e-4) continue;
+
+    const sideDot = (dx * rx + dz * rz) / dist;
+    if (sideDot > 0.35 && dist < bestRight) bestRight = dist;
+    else if (sideDot < -0.35 && dist < bestLeft) bestLeft = dist;
+  }
+
+  if (bestLeft < bestRight) return 'L';
+  if (bestRight < bestLeft) return 'R';
+  return 'R';
+}
+
+/**
+ * Aplica uma rotação incremental em torno do eixo +X (direita) do personagem sobre um osso,
+ * independente do roll local do osso na armadura (zero alocação).
+ */
+function applyCharacterPitch(bone, rigRoot, angleRad) {
+  if (!bone || !bone.parent || Math.abs(angleRad) < 1e-5) return;
+  rigRoot.getWorldQuaternion(_rigWorldQ);
+  bone.parent.getWorldQuaternion(_parentWorldQ);
+  _invParentQ.copy(_parentWorldQ).invert().multiply(_rigWorldQ);
+  _localAxis.copy(_rightAxis).applyQuaternion(_invParentQ).normalize();
+  _deltaQ.setFromAxisAngle(_localAxis, angleRad);
+  bone.quaternion.premultiply(_deltaQ);
 }
 
 /** Desenha o nome num canvas (texto na cor do jogador sobre fundo escuro). */
@@ -123,13 +267,9 @@ function drawNameTag(canvas, name, color) {
   return canvas.width / canvas.height;
 }
 
-function clamp(v, min, max) {
-  return v < min ? min : v > max ? max : v;
-}
-
 /**
- * Um corredor cyberpunk remoto: jaqueta PBR na cor do jogador + áreas neon emissivas fortes +
- * contorno claro de alto contraste que engrossa com a distância + nome flutuante.
+ * Um corredor cyberpunk remoto animado: esqueleto leve + AnimationMixer com mistura suave,
+ * braço da arma ligado à mira, contorno por distância (morph target) e nome flutuante.
  */
 function createAvatar() {
   const root = new THREE.Group();
@@ -166,41 +306,87 @@ function createAvatar() {
   fallback.add(fbEdge, fbBody);
   root.add(fallback);
 
-  // Rig leve com 4 pivôs (sem SkinnedMesh).
-  const rigRoot = new THREE.Group();
-  rigRoot.visible = false;
-  root.add(rigRoot);
+  // Contêiner do rig animado.
+  const rigHolder = new THREE.Group();
+  rigHolder.visible = false;
+  root.add(rigHolder);
 
-  const pivots = { Head: null, Upper: null, LegL: null, LegR: null };
-  const baseY = { Head: 1.46, Upper: 0.96, LegL: 0.94, LegR: 0.94 };
+  let rigScene = null;
+  let mixer = null;
+  const actions = new Map();
+  const bones = { Head: null, Chest: null, UpperArmR: null, ForearmR: null };
+  let currentState = null;
+  let currentAction = null;
   let rigAttached = false;
   let disposed = false;
   let shownName = null;
   let shownColor = null;
-  let stridePhase = 0;
-  let crouchBlend = 0;
+  let wasDead = false;
+  let initialized = false;
+  let dieTimer = 0;
+  let shootRecoil = 0;
+  let smoothedPitch = 0;
+  let smoothedLeanZ = 0;
 
   function applyPlayerColor(colorHex) {
     _tmpColor.set(colorHex);
-    // Neon bem saturado (sem lavar para branco) no visor, ombros, peito, costas, pernas e solas.
     neonMat.color.copy(_tmpColor);
     neonMat.emissive.copy(_tmpColor);
 
-    // Contorno saturado na cor do jogador apenas nas bordas externas (sem lavar o corpo).
     outlineMat.color.copy(_tmpColor);
     outlineMat.emissive.copy(_tmpColor);
 
     if (jacketMat) {
-      // Jaqueta técnica, capacete e capuz em grafite escuro PBR com leve reflexo da cor, preservando dobras e tecido.
       jacketMat.color.copy(_darkCloth).lerp(_tmpColor, 0.26);
       jacketMat.emissive.copy(_tmpColor);
       jacketMat.emissiveIntensity = 0.08;
     }
     if (baseMat) {
-      // Calça utilitária, luvas de couro, máscara e placas metálicas em grafite escuro realista.
       baseMat.color.setRGB(0.95, 0.96, 1.04);
       baseMat.emissive.copy(_tmpColor);
       baseMat.emissiveIntensity = 0.03;
+    }
+  }
+
+  function transitionTo(nextState, immediate = false) {
+    if (!mixer || currentState === nextState) return;
+    const nextAction = actions.get(nextState) ?? actions.get('Idle');
+    if (!nextAction) return;
+
+    const fade = immediate ? 0 : (FADE_TIME[nextState] ?? 0.16);
+    nextAction.reset();
+    nextAction.enabled = true;
+    nextAction.setEffectiveWeight(1);
+
+    if (nextState === 'Die') {
+      nextAction.setLoop(THREE.LoopOnce, 1);
+      nextAction.clampWhenFinished = true;
+    } else {
+      nextAction.setLoop(THREE.LoopRepeat, Infinity);
+      nextAction.clampWhenFinished = false;
+    }
+
+    nextAction.play();
+    if (currentAction && currentAction !== nextAction && fade > 0) {
+      currentAction.crossFadeTo(nextAction, fade, false);
+    } else if (currentAction && currentAction !== nextAction) {
+      currentAction.stop();
+    }
+
+    currentState = nextState;
+    currentAction = nextAction;
+  }
+
+  function triggerShot() {
+    shootRecoil = 1.0;
+    const shootAction = actions.get('Shoot');
+    if (shootAction && currentState !== 'Die') {
+      shootAction.reset();
+      shootAction.enabled = true;
+      shootAction.setLoop(THREE.LoopOnce, 1);
+      shootAction.clampWhenFinished = false;
+      shootAction.setEffectiveWeight(0.95);
+      shootAction.play();
     }
   }
 
@@ -209,47 +395,54 @@ function createAvatar() {
     jacketMat = tpl.pbrMat.clone();
     baseMat = tpl.pbrMat.clone();
 
+    rigScene = SkeletonUtils.clone(tpl.scene);
     let camHookSet = false;
-    for (const part of PART_NAMES) {
-      const data = tpl.parts[part];
-      if (!data) continue;
-      const g = new THREE.Group();
-      g.name = `Pivot${part}`;
-      g.position.copy(data.pivot);
-      baseY[part] = data.pivot.y;
 
-      const pbrMesh = new THREE.Mesh(data.pbrGeom, baseMat);
-      pbrMesh.castShadow = false;
-      pbrMesh.receiveShadow = false;
-      if (!camHookSet) {
-        pbrMesh.onBeforeRender = (_r, _s, cam) => {
-          activeCamera = cam;
-        };
-        camHookSet = true;
+    rigScene.traverse((obj) => {
+      if (obj.isBone && obj.name in bones) {
+        bones[obj.name] = obj;
       }
-      g.add(pbrMesh);
+      if (!obj.isMesh) return;
+      obj.castShadow = false;
+      obj.receiveShadow = false;
+      // Evita corte falso quando o corredor desliza, agacha ou cai fora da esfera de bind pose.
+      obj.frustumCulled = false;
 
-      if (data.jacketGeom) {
-        const jackMesh = new THREE.Mesh(data.jacketGeom, jacketMat);
-        g.add(jackMesh);
+      if (obj.name.endsWith('Outline')) {
+        obj.material = outlineMat;
+        outlineMeshes.push(obj);
+      } else if (obj.name.endsWith('Neon')) {
+        obj.material = neonMat;
+      } else if (obj.name.endsWith('Jacket')) {
+        obj.material = jacketMat;
+      } else {
+        obj.material = baseMat;
+        if (!camHookSet) {
+          obj.onBeforeRender = (_r, _s, cam) => {
+            activeCamera = cam;
+          };
+          camHookSet = true;
+        }
       }
-      if (data.neonGeom) {
-        const neonMesh = new THREE.Mesh(data.neonGeom, neonMat);
-        g.add(neonMesh);
+    });
+
+    rigHolder.add(rigScene);
+
+    mixer = new THREE.AnimationMixer(rigScene);
+    for (const [name, clip] of tpl.clips) {
+      const action = mixer.clipAction(clip);
+      if (name === 'Shoot') {
+        action.blendMode = THREE.AdditiveAnimationBlendMode;
+        action.setLoop(THREE.LoopOnce, 1);
       }
-      if (data.outlineGeom) {
-        const outMesh = new THREE.Mesh(data.outlineGeom, outlineMat);
-        g.add(outMesh);
-        outlineMeshes.push(outMesh);
-      }
-      rigRoot.add(g);
-      pivots[part] = g;
+      actions.set(name, action);
     }
 
     if (shownColor) applyPlayerColor(shownColor);
     rigAttached = true;
-    rigRoot.visible = true;
+    rigHolder.visible = true;
     fallback.visible = false;
+    transitionTo('Idle', true);
   }
 
   if (loadedTemplate) attachRig(loadedTemplate);
@@ -259,7 +452,7 @@ function createAvatar() {
   const canvas = document.createElement('canvas');
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  const tagMat = comoNoWebGL(new THREE.SpriteMaterial({ map: texture, sizeAttenuation: false, depthTest: true, transparent: true }));
+  const tagMat = new THREE.SpriteMaterial({ map: texture, sizeAttenuation: false, depthTest: true, transparent: true });
   const tag = new THREE.Sprite(tagMat);
   tag.center.set(0.5, 0);
   tag.visible = false;
@@ -267,11 +460,10 @@ function createAvatar() {
 
   return {
     root,
-    /** Acompanha um estado da rede ({ pos, vel, low, yaw, pitch, onGround, dead }) com nome e cor da sala. */
-    update(p, name, colorIndex, dt = 1 / 60) {
-      root.visible = !p.dead;
-      if (p.dead) return;
-
+    triggerShot,
+    /** Acompanha um estado da rede ({ pos, vel, low, yaw, pitch, onGround, wallrun, dead }) com nome e cor da sala. */
+    update(p, name, colorIndex, dt = 1 / 60, map = null) {
+      const stepDt = clamp(dt, 0, 0.1);
       const color = colorOf(colorIndex);
       if (color !== shownColor) {
         applyPlayerColor(color);
@@ -279,6 +471,49 @@ function createAvatar() {
 
       const box = playerBox(p);
       root.position.set(p.pos.x, p.pos.y, p.pos.z);
+
+      // Ciclo de morte: ao morrer, toca o clipe Die no lugar e esconde após acomodar no chão.
+      if (p.dead) {
+        const freezeDie = Number.isFinite(p.animTime);
+        if (!initialized && !freezeDie) {
+          // Já chegou morto (ex.: entrou na sala durante a morte): esconde direto.
+          wasDead = true;
+          initialized = true;
+          root.visible = false;
+          return;
+        }
+        if (!wasDead) {
+          wasDead = true;
+          initialized = true;
+          dieTimer = 0;
+          if (rigAttached) transitionTo('Die', freezeDie);
+        }
+        dieTimer += stepDt;
+        const showCorpse = rigAttached && (freezeDie || dieTimer < DIE_HIDE_AFTER_S);
+        root.visible = showCorpse;
+        tag.visible = false;
+        if (showCorpse && mixer) {
+          if (freezeDie) {
+            const yaw = Number.isFinite(p.yaw) ? p.yaw : 0;
+            rigHolder.rotation.set(0, yaw, 0);
+            const dieAction = actions.get('Die');
+            if (dieAction) {
+              if (currentState !== 'Die') transitionTo('Die', true);
+              dieAction.time = clamp(p.animTime, 0, dieAction.getClip().duration);
+              mixer.update(0);
+            }
+          } else {
+            mixer.update(stepDt);
+          }
+        }
+        return;
+      }
+
+      // Vivo (ou acabou de renascer).
+      const justRespawned = wasDead;
+      wasDead = false;
+      initialized = true;
+      root.visible = true;
 
       if (!rigAttached) {
         const sx = box.body.max.x - box.body.min.x;
@@ -291,7 +526,7 @@ function createAvatar() {
         fbEdge.position.set(0, sy / 2, 0);
       } else {
         const yaw = Number.isFinite(p.yaw) ? p.yaw : 0;
-        const pitch = clamp(Number.isFinite(p.pitch) ? p.pitch : 0, -0.72, 0.72);
+        const rawPitch = clamp(Number.isFinite(p.pitch) ? p.pitch : 0, -1.05, 1.05);
         const vx = p.vel?.x ?? 0;
         const vz = p.vel?.z ?? 0;
         const speed = Math.hypot(vx, vz);
@@ -302,80 +537,76 @@ function createAvatar() {
         const fwdSpeed = vx * fx + vz * fz;
         const sideSpeed = vx * rx + vz * rz;
 
-        const targetCrouch = p.low ? 1 : 0;
-        const smooth = 1 - Math.exp(-16 * clamp(dt, 0, 0.1));
-        crouchBlend += (targetCrouch - crouchBlend) * smooth;
-        const isSliding = crouchBlend > 0.5 && speed > 5.0;
+        const wallSide = p.wallrun ? detectWallSide(p, map) : 'R';
+        const nextState = resolveAnimState(p, { wallSide, prevState: currentState ?? 'Idle' });
+        transitionTo(nextState, justRespawned || Number.isFinite(p.animTime));
 
-        rigRoot.rotation.y = yaw;
-        rigRoot.rotation.z = clamp(-sideSpeed * 0.008, -0.14, 0.14);
-
-        const running = speed > 0.6 && (p.onGround !== false) && crouchBlend < 0.4;
-        if (running) {
-          stridePhase += clamp(dt, 0, 0.1) * clamp(speed * 1.05, 4.5, 13.5);
+        // Velocidade de reprodução casada à velocidade no chão (evita deslize de pés).
+        if (currentAction) {
+          const baseSpeed = STRIDE_SPEED[nextState];
+          if (baseSpeed) {
+            const rate = clamp(speed / baseSpeed, 0.50, 2.25);
+            const reverse = (nextState === 'Walk' || nextState === 'Run' || nextState === 'CrouchWalk')
+              && fwdSpeed < -0.6 && Math.abs(fwdSpeed) > Math.abs(sideSpeed) * 0.7;
+            currentAction.setEffectiveTimeScale(reverse ? -rate : rate);
+          } else {
+            currentAction.setEffectiveTimeScale(1.0);
+          }
         }
-        const strideAmp = running ? clamp(speed / 12, 0.12, 0.52) : 0;
-        const bobY = running ? Math.abs(Math.sin(stridePhase)) * 0.032 * (strideAmp / 0.52) : 0;
-        rigRoot.position.y = bobY * (1 - crouchBlend);
 
-        // Engrossa o contorno proporcionalmente à distância da câmera (espessura constante na tela, sem alocar).
-        let outlineScale = 1.0;
+        // Disparo contínuo (ex.: modo fantasma de demonstração ou flag de estado).
+        if (p.firing && shootRecoil < 0.25) {
+          triggerShot();
+        }
+        shootRecoil = Math.max(0, shootRecoil - stepDt * SHOOT_RECOIL_DECAY);
+
+        // Inclinação lateral sutil ao strafar (corrida na parede já traz sua própria inclinação no clipe).
+        const targetLeanZ = p.wallrun ? 0 : clamp(-sideSpeed * 0.007, -0.10, 0.10);
+        const smooth = 1 - Math.exp(-16 * stepDt);
+        smoothedLeanZ += (targetLeanZ - smoothedLeanZ) * smooth;
+        smoothedPitch += (rawPitch - smoothedPitch) * smooth;
+
+        rigHolder.rotation.set(0, yaw, smoothedLeanZ);
+
+        // Avança o AnimationMixer (ou fixa o instante em capturas determinísticas com animTime).
+        if (Number.isFinite(p.animTime) && currentAction) {
+          const clipDur = currentAction.getClip().duration || 1;
+          currentAction.time = ((p.animTime % clipDur) + clipDur) % clipDur;
+          mixer.update(0);
+        } else {
+          mixer.update(stepDt);
+        }
+
+        // Atualiza matrizes do esqueleto para aplicar a mira no braço da arma e na cabeça.
+        rigHolder.updateMatrixWorld(true);
+
+        const aimPitch = Number.isFinite(p.animTime) ? rawPitch : smoothedPitch;
+        const recoilKick = shootRecoil * shootRecoil;
+        applyCharacterPitch(bones.Chest, rigHolder, aimPitch * 0.18 + recoilKick * 0.05);
+        bones.Chest?.updateMatrixWorld(true);
+        applyCharacterPitch(bones.Head, rigHolder, aimPitch * 0.62);
+        applyCharacterPitch(bones.UpperArmR, rigHolder, aimPitch * 0.82 + recoilKick * 0.22);
+        bones.UpperArmR?.updateMatrixWorld(true);
+        if (recoilKick > 1e-4) {
+          applyCharacterPitch(bones.ForearmR, rigHolder, recoilKick * 0.18);
+        }
+
+        // Engrossa o contorno de forma discreta com a distância via morph target ThickOutline
+        // e preenche o corpo à distância para o corredor nunca virar só contorno ("aramado").
+        let outlineFactor = 0.0;
         if (activeCamera) {
           activeCamera.getWorldPosition(_camPos);
           const dist = _camPos.distanceTo(root.position);
-          outlineScale = 1.0 + clamp((dist - 4.0) * 0.008, 0.0, 0.12);
-          // Corpo cheio à distância: o tecido ganha brilho próprio na cor do jogador conforme se afasta
-          // (de perto o PBR fica legível; de longe o corpo não vira só contorno). Sem alocar.
+          outlineFactor = clamp((dist - 4.0) * 0.03, 0.0, 0.5);
           const far = clamp((dist - 4.0) / 10.0, 0.0, 1.0);
           if (jacketMat) jacketMat.emissiveIntensity = 0.08 + far * 0.46;
           if (baseMat) baseMat.emissiveIntensity = 0.03 + far * 0.28;
         }
         for (let i = 0; i < outlineMeshes.length; i++) {
-          outlineMeshes[i].scale.setScalar(outlineScale);
-        }
-
-        const heightScale = box.height / PLAYER.HEIGHT;
-        const legScaleY = 1 - crouchBlend * 0.49;
-        const legY = baseY.LegL * legScaleY;
-        const upperScaleY = 1 - crouchBlend * 0.40;
-        const upperY = legY + 0.02 * (1 - crouchBlend);
-        const headY = (1 - crouchBlend) * baseY.Head + crouchBlend * (box.height - 0.34);
-
-        const forwardLean = isSliding
-          ? -0.26
-          : clamp(fwdSpeed * 0.011, -0.10, 0.24) + crouchBlend * 0.18;
-
-        if (pivots.LegL && pivots.LegR) {
-          pivots.LegL.position.y = legY;
-          pivots.LegR.position.y = legY;
-          pivots.LegL.scale.set(1, legScaleY, 1);
-          pivots.LegR.scale.set(1, legScaleY, 1);
-          if (isSliding) {
-            pivots.LegL.rotation.x = 0.52;
-            pivots.LegR.rotation.x = -0.32;
-          } else if (crouchBlend > 0.2) {
-            pivots.LegL.rotation.x = -0.22 * crouchBlend + Math.sin(stridePhase) * strideAmp * 0.4;
-            pivots.LegR.rotation.x = 0.14 * crouchBlend - Math.sin(stridePhase) * strideAmp * 0.4;
-          } else if (p.onGround === false) {
-            pivots.LegL.rotation.x = -0.24;
-            pivots.LegR.rotation.x = 0.22;
-          } else {
-            pivots.LegL.rotation.x = Math.sin(stridePhase) * strideAmp;
-            pivots.LegR.rotation.x = -Math.sin(stridePhase) * strideAmp;
+          const m = outlineMeshes[i];
+          if (m.morphTargetInfluences && m.morphTargetInfluences.length > 0) {
+            m.morphTargetInfluences[0] = outlineFactor;
           }
-        }
-
-        if (pivots.Upper) {
-          pivots.Upper.position.y = upperY;
-          pivots.Upper.scale.set(1, upperScaleY, 1);
-          pivots.Upper.rotation.x = -forwardLean;
-          pivots.Upper.rotation.y = running ? Math.sin(stridePhase) * 0.06 * strideAmp : 0;
-        }
-
-        if (pivots.Head) {
-          pivots.Head.position.y = headY;
-          pivots.Head.position.z = -forwardLean * 0.18 * heightScale;
-          pivots.Head.rotation.x = pitch;
         }
       }
 
@@ -388,6 +619,8 @@ function createAvatar() {
           tag.scale.set(REMOTE_VIEW.NAME_TAG_SCREEN_SIZE * aspect, REMOTE_VIEW.NAME_TAG_SCREEN_SIZE, 1);
         }
         shownName = name;
+      } else {
+        tag.visible = !!name;
       }
       shownColor = color;
     },
@@ -397,9 +630,18 @@ function createAvatar() {
     get color() {
       return shownColor;
     },
+    get state() {
+      return currentState ?? 'Idle';
+    },
     dispose() {
       disposed = true;
       templateListeners.delete(attachRig);
+      if (mixer && rigScene) {
+        mixer.stopAllAction();
+        mixer.uncacheRoot(rigScene);
+      }
+      actions.clear();
+      outlineMeshes.length = 0;
       root.removeFromParent();
       neonMat.dispose();
       outlineMat.dispose();
@@ -411,7 +653,7 @@ function createAvatar() {
   };
 }
 
-export function createRemotePlayers(scene) {
+export function createRemotePlayers(scene, { map = null } = {}) {
   const group = new THREE.Group();
   scene.add(group);
   // Inicia o carregamento único do corredor.glb imediatamente.
@@ -422,8 +664,8 @@ export function createRemotePlayers(scene) {
 
   return {
     /**
-     * Um avatar por jogador de `players` (estados da rede); some e é apagado quem saiu; morto fica
-     * escondido. `roster` é a lista da sala ({ id, name, color }), de onde vêm o nome e a cor.
+     * Um avatar por jogador de `players` (estados da rede); some e é apagado quem saiu; morto toca
+     * a animação de queda e depois esconde. `roster` é a lista da sala ({ id, name, color }).
      */
     sync(players, roster = []) {
       const now = typeof performance !== 'undefined' ? performance.now() : 0;
@@ -441,13 +683,17 @@ export function createRemotePlayers(scene) {
           group.add(avatar.root);
         }
         const r = info.get(p.id);
-        avatar.update(p, r?.name ?? '', r?.color ?? null, dt);
+        avatar.update(p, r?.name ?? '', r?.color ?? null, dt, map);
       }
       for (const [id, avatar] of avatars) {
         if (seen.has(id)) continue;
         avatar.dispose();
         avatars.delete(id);
       }
+    },
+    /** Dispara o coice de tiro no braço da arma de um jogador remoto (ex.: evento de combate do servidor). */
+    triggerShot(id) {
+      avatars.get(id)?.triggerShot();
     },
     /** Quantos avatares existem (para conferir que quem sai é apagado). */
     get count() {
@@ -457,16 +703,23 @@ export function createRemotePlayers(scene) {
     get modelReady() {
       return loadedTemplate !== null;
     },
-    /** Nome e cor de cada avatar (para a captura e a depuração). */
+    /** Nome, cor e estado de animação de cada avatar (para captura e depuração). */
     describe() {
-      return [...avatars.entries()].map(([id, a]) => ({ id, name: a.name, color: a.color, visible: a.root.visible }));
+      return [...avatars.entries()].map(([id, a]) => ({
+        id,
+        name: a.name,
+        color: a.color,
+        visible: a.root.visible,
+        state: a.state,
+      }));
     },
   };
 }
 
 /**
  * Captura de teste (?fantasma=1, só sem sala): dois jogadores falsos à frente do nascimento, um em
- * pé (com velocidade alta, para mostrar a aura da F4-01) e um agachado, olhando para quem nasceu. Devolve { players, roster } no formato de sync().
+ * pé (com velocidade alta, para mostrar a aura da F4-01) e um agachado, olhando para quem nasceu.
+ * Com ?anim=estados1 ou ?anim=estados2, mostra vitrine de poses de animação para revisão visual.
  */
 export function ghostPlayers(spawn) {
   const fx = -Math.sin(spawn.yaw);
@@ -474,10 +727,58 @@ export function ghostPlayers(spawn) {
   const params = typeof window !== 'undefined' && window.location?.search ? new URLSearchParams(window.location.search) : null;
   const distParam = params ? Number(params.get('dist')) : NaN;
   const d = Number.isFinite(distParam) && distParam >= 2 && distParam <= 45 ? distParam : REMOTE_VIEW.GHOST_DISTANCE;
+  const animShowcase = params?.get('anim') ?? '';
   const showThree = params?.get('corredores') === '3';
   const s = showThree ? Math.max(1.45, d * 0.095) : REMOTE_VIEW.GHOST_SPACING / 2;
-  const at = (side, extraD = 0) => ({ x: spawn.x + fx * (d + extraD) - fz * side, y: spawn.y, z: spawn.z + fz * (d + extraD) + fx * side });
+  const at = (side, extraD = 0, extraY = 0) => ({
+    x: spawn.x + fx * (d + extraD) - fz * side,
+    y: spawn.y + extraY,
+    z: spawn.z + fz * (d + extraD) + fx * side,
+  });
   const base = { vel: { x: 0, y: 0, z: 0 }, yaw: spawn.yaw + Math.PI, pitch: 0, weapon: 'rifle', onGround: true, wallrun: false, dead: false };
+
+  // Vitrine 1: Parado, Correndo (passada alta), Pulando e Deslizando com mira.
+  if (animShowcase === 'locomocao') {
+    const faceYaw = spawn.yaw + Math.PI - 0.55;
+    const runFx = -Math.sin(faceYaw);
+    const runFz = -Math.cos(faceYaw);
+    return {
+      players: [
+        { ...base, id: 'anim-idle', pos: at(-2.2, 0.3), yaw: faceYaw + 0.35, pitch: 0.05, animTime: 0.25 },
+        { ...base, id: 'anim-run', pos: at(-0.75, 0.0), yaw: faceYaw, pitch: 0.0, vel: { x: runFx * 9.5, y: 0, z: runFz * 9.5 }, animTime: 0.18 },
+        { ...base, id: 'anim-jump', pos: at(0.75, 0.0, 0.42), yaw: faceYaw, pitch: -0.18, onGround: false, vel: { x: runFx * 7, y: 4.5, z: runFz * 7 }, animTime: 0.22 },
+        { ...base, id: 'anim-slide', pos: at(2.25, 0.2), yaw: faceYaw, pitch: 0.20, low: true, vel: { x: runFx * 11, y: 0, z: runFz * 11 }, animTime: 0.25 },
+      ],
+      roster: [
+        { id: 'anim-idle', name: 'Parado', color: 3 },
+        { id: 'anim-run', name: 'Correndo', color: 0 },
+        { id: 'anim-jump', name: 'Pulando', color: 1 },
+        { id: 'anim-slide', name: 'Deslizando', color: 2 },
+      ],
+    };
+  }
+
+  // Vitrine 2: Agachado, Corrida na Parede, Atirando (mira para cima) e Morrendo (queda).
+  if (animShowcase === 'combate') {
+    const faceYaw = spawn.yaw + Math.PI - 0.50;
+    const runFx = -Math.sin(faceYaw);
+    const runFz = -Math.cos(faceYaw);
+    return {
+      players: [
+        { ...base, id: 'anim-crouch', pos: at(-2.25, 0.3), yaw: faceYaw + 0.3, pitch: 0.1, low: true, animTime: 0.4 },
+        { ...base, id: 'anim-wallrun', pos: at(-0.75, 0.1, 0.45), yaw: faceYaw, pitch: 0.05, onGround: false, wallrun: true, wallSide: 'L', vel: { x: runFx * 10, y: 0, z: runFz * 10 }, animTime: 0.20 },
+        { ...base, id: 'anim-shoot', pos: at(0.75, 0.0), yaw: faceYaw + 0.2, pitch: 0.62, firing: true, animTime: 0.10 },
+        { ...base, id: 'anim-die', pos: at(2.25, 0.2), yaw: faceYaw + 0.15, dead: true, animTime: 0.62 },
+      ],
+      roster: [
+        { id: 'anim-crouch', name: 'Agachado', color: 1 },
+        { id: 'anim-wallrun', name: 'Parede', color: 3 },
+        { id: 'anim-shoot', name: 'Mira+Tiro', color: 0 },
+        { id: 'anim-die', name: 'Morrendo', color: 2 },
+      ],
+    };
+  }
+
   if (showThree) {
     return {
       players: [

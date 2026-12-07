@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ghostPlayers } from '../src/world/remotePlayers.js';
+import { ghostPlayers, resolveAnimState, detectWallSide, RUNNER_CLIPS } from '../src/world/remotePlayers.js';
 import { PLAYER } from '../shared/constants.js';
 import { playerBox } from '../shared/combat/playerBox.js';
 
@@ -41,4 +41,44 @@ test('F5-08: ghostPlayers preserva um jogador em pe e um agachado com alturas ex
   assert.equal(g.roster.length, 2);
   assert.equal(playerBox(g.players[0]).height, PLAYER.HEIGHT);
   assert.equal(playerBox(g.players[1]).height, PLAYER.CROUCH_HEIGHT);
+});
+
+test('Animacao jogadores: corredor.glb tem esqueleto, 12 clipes, morph de contorno e fica abaixo de 1.6 MB', () => {
+  const glbPath = path.join(ROOT, 'public/models/corredor.glb');
+  const buf = fs.readFileSync(glbPath);
+  assert.ok(buf.length <= 1.6 * 1024 * 1024, `corredor.glb acima do orcamento (${(buf.length / 1024).toFixed(1)} KB)`);
+  const jsonLen = buf.readUInt32LE(12);
+  const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
+  assert.ok((gltf.skins ?? []).length >= 1, 'corredor.glb precisa de skin/esqueleto');
+  assert.ok(gltf.skins[0].joints.length >= 15, 'esqueleto precisa de pelo menos 15 ossos');
+  const animNames = (gltf.animations ?? []).map((a) => a.name);
+  for (const clip of RUNNER_CLIPS) {
+    assert.ok(animNames.includes(clip), `falta clipe de animacao ${clip} no GLB`);
+  }
+});
+
+test('Animacao jogadores: resolveAnimState cobre todos os estados replicados sem tremedeira', () => {
+  assert.equal(resolveAnimState({ vel: { x: 0, y: 0, z: 0 }, onGround: true, low: false, wallrun: false, dead: false }), 'Idle');
+  assert.equal(resolveAnimState({ vel: { x: 2.5, y: 0, z: 0 }, onGround: true, low: false, wallrun: false, dead: false }), 'Walk');
+  assert.equal(resolveAnimState({ vel: { x: 8.0, y: 0, z: 0 }, onGround: true, low: false, wallrun: false, dead: false }), 'Run');
+  assert.equal(resolveAnimState({ vel: { x: 4.3, y: 0, z: 0 }, onGround: true, low: false, wallrun: false, dead: false }, { prevState: 'Run' }), 'Run');
+  assert.equal(resolveAnimState({ vel: { x: 0, y: 4.0, z: 0 }, onGround: false, low: false, wallrun: false, dead: false }), 'Jump');
+  assert.equal(resolveAnimState({ vel: { x: 0, y: -3.0, z: 0 }, onGround: false, low: false, wallrun: false, dead: false }), 'Fall');
+  assert.equal(resolveAnimState({ vel: { x: 0, y: 0, z: 0 }, onGround: true, low: true, wallrun: false, dead: false }), 'Crouch');
+  assert.equal(resolveAnimState({ vel: { x: 2.2, y: 0, z: 0 }, onGround: true, low: true, wallrun: false, dead: false }), 'CrouchWalk');
+  assert.equal(resolveAnimState({ vel: { x: 9.0, y: 0, z: 0 }, onGround: true, low: true, wallrun: false, dead: false }), 'Slide');
+  assert.equal(resolveAnimState({ vel: { x: 8.0, y: 0, z: 0 }, onGround: false, low: false, wallrun: true, dead: false }, { wallSide: 'L' }), 'WallrunL');
+  assert.equal(resolveAnimState({ vel: { x: 8.0, y: 0, z: 0 }, onGround: false, low: false, wallrun: true, dead: false }, { wallSide: 'R' }), 'WallrunR');
+  assert.equal(resolveAnimState({ vel: { x: 8.0, y: 0, z: 0 }, onGround: true, low: false, wallrun: false, dead: true }), 'Die');
+});
+
+test('Animacao jogadores: detectWallSide distingue parede a esquerda e a direita no mapa', () => {
+  const map = {
+    boxes: [
+      { min: { x: -2.0, y: 0, z: -5 }, max: { x: -0.5, y: 4, z: 5 } },
+      { min: { x: 2.5, y: 0, z: -5 }, max: { x: 3.5, y: 4, z: 5 } },
+    ],
+  };
+  assert.equal(detectWallSide({ pos: { x: 0, y: 0, z: 0 }, yaw: 0 }, map), 'L');
+  assert.equal(detectWallSide({ pos: { x: 2.0, y: 0, z: 0 }, yaw: 0 }, map), 'R');
 });
