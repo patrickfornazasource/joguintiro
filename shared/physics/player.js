@@ -75,6 +75,13 @@ export function createPlayer(spawn, cfg = MOVE) {
     slideTime: 0,
     /** Quanto do impulso do deslize ainda falta dar (m/s): é dado aos poucos em SLIDE_BOOST_TIME. */
     slideBoostLeft: 0,
+    /** Tempo que ainda resta de um aperto de deslize antecipado (s), como o pulo antecipado. */
+    slideBuffer: 0,
+    /**
+     * Passos seguidos no ar até o começo deste passo. Pouso = primeiro passo no chão depois de pelo
+     * menos 2 no ar (quem acabou de nascer no chão passa 1 passo "no ar" e não conta como pouso).
+     */
+    airSteps: 0,
     /** No voo de um pulo do chão (bunny hop): abaixo da velocidade de andar, o ar acelera como o chão. */
     hopAccel: false,
     /** Corrida na parede em andamento: { box, normal, time }, ou null (F1-12). */
@@ -140,6 +147,10 @@ export function stepPlayer(p, input, map, dt, cfg = MOVE) {
   // Relógios do pulo (F1-07): tolerância de borda e pulo antecipado.
   p.coyote = p.onGround ? cfg.COYOTE_TIME : Math.max(0, p.coyote - dt);
   p.jumpBuffer = input.jumpPressed ? cfg.JUMP_BUFFER : Math.max(0, p.jumpBuffer - dt);
+  // Deslize antecipado: o aperto vale por SLIDE_BUFFER; o primeiro passo no chão é o do pouso.
+  p.slideBuffer = input.crouchPressed ? cfg.SLIDE_BUFFER : Math.max(0, p.slideBuffer - dt);
+  const landed = p.onGround && p.airSteps >= 2;
+  p.airSteps = p.onGround ? 0 : p.airSteps + 1;
 
   // Pula se: está no chão (ou acabou de sair da borda) E apertou agora ou há pouco,
   // ou está no chão segurando o pulo (bunny hop: pula de novo ao pousar).
@@ -190,7 +201,7 @@ export function stepPlayer(p, input, map, dt, cfg = MOVE) {
     && p.jumpsLeft > 0;
 
   // Deslize e agachar (F1-10).
-  updateCrouch(p, input, map, jumping, dt, cfg);
+  const slideFromAir = updateCrouch(p, input, map, jumping, landed, dt, cfg);
 
   // No chão (estado do passo anterior): atrito e aceleração na direção das teclas (F1-06).
   // No passo do pulo não há atrito: quem emenda pulos não perde velocidade.
@@ -220,7 +231,8 @@ export function stepPlayer(p, input, map, dt, cfg = MOVE) {
     p.events.push({ type: 'wallJump' });
   } else if (p.sliding && !jumping) {
     // Deslize: atrito baixo e sem aceleração pelas teclas, só um leve direcionamento.
-    const v = applyFriction(p.vel, cfg.SLIDE_FRICTION, 0, dt);
+    // No passo do pouso que já entra deslizando, nem esse atrito: a velocidade do ar passa inteira.
+    const v = slideFromAir ? { ...p.vel } : applyFriction(p.vel, cfg.SLIDE_FRICTION, 0, dt);
     p.vel = redirectHorizontal(v, dir, Math.min(1, cfg.SLIDE_STEER * dt));
   } else if (p.onGround || jumping) {
     const target = (p.crouching ? cfg.CROUCH_SPEED : cfg.WALK_SPEED) * amount; // agachado anda devagar
@@ -358,15 +370,22 @@ function jumpSteer(vel, dir, target, cfg, dt) {
  * Regras de agachar e deslizar (F1-10), antes do movimento do passo.
  * - Apertar agachar no chão acima de SLIDE_MIN_SPEED: desliza, com impulso se o tempo de espera passou.
  * - Deslizando: termina abaixo de CROUCH_SPEED (vira agachado), soltando a tecla, pulando ou saindo do chão.
+ * - Pouso (primeiro passo no chão) segurando agachar, ou com um aperto nos últimos SLIDE_BUFFER s
+ *   no ar: desliza já nesse passo, sem soltar e apertar de novo, e sem atrito no passo do pouso.
  * - Agachado com a tecla solta: levanta só se couber em pé.
+ * @returns true se o deslize começou agora vindo do ar (o passo do pouso não tem atrito)
  */
-function updateCrouch(p, input, map, jumping, dt, cfg) {
+function updateCrouch(p, input, map, jumping, landed, dt, cfg) {
   p.slideCooldown = Math.max(0, p.slideCooldown - dt);
   const speed = Math.hypot(p.vel.x, p.vel.z);
+  const fromAir = landed && !input.crouchPressed && (input.crouch || p.slideBuffer > 0);
+  let startedFromAir = false;
 
-  if (p.onGround && !jumping && input.crouchPressed && !p.sliding && speed > cfg.SLIDE_MIN_SPEED) {
+  if (p.onGround && !jumping && (input.crouchPressed || fromAir) && !p.sliding && speed > cfg.SLIDE_MIN_SPEED) {
     p.sliding = true;
     p.crouching = true;
+    p.slideBuffer = 0; // o aperto foi usado
+    startedFromAir = landed;
     if (p.slideCooldown === 0) {
       // Impulso do deslize: dado aos poucos, em SLIDE_BOOST_TIME (Teste humano #1: de uma vez,
       // a velocidade pulava; o dono pediu ganho gradual). Ver o passo do deslize em stepPlayer.
@@ -388,6 +407,7 @@ function updateCrouch(p, input, map, jumping, dt, cfg) {
     p.crouching = false;
   }
   p.height = p.crouching ? PLAYER.CROUCH_HEIGHT : PLAYER.HEIGHT;
+  return startedFromAir;
 }
 
 /**

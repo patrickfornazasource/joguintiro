@@ -92,6 +92,12 @@ export const MOVE = Object.freeze({
   DOUBLE_JUMP_REDIRECT: 0.6,
   /** Velocidade mínima no chão para apertar agachar virar deslize (m/s). Abaixo disso, só agacha. */
   SLIDE_MIN_SPEED: 6,
+  /**
+   * Deslize antecipado (s): apertar agachar até este tempo antes de tocar o chão já desliza no
+   * primeiro passo no chão (segurar a tecla até o pouso também vale). O dono pediu entrada mais
+   * responsiva vindo do ar. Agachar no ar continua sem efeito no ar (sem slam).
+   */
+  SLIDE_BUFFER: 0.18,
   /** Impulso ao começar a deslizar (m/s), na direção do movimento. Dado aos poucos em SLIDE_BOOST_TIME. */
   SLIDE_BOOST: 4,
   /**
@@ -424,8 +430,12 @@ export const VIEW = Object.freeze({
   MAX_PITCH: (89 * Math.PI) / 180,
   /** Campo de visão vertical da câmera (graus). */
   FOV: 90,
-  /** Rapidez com que a câmera abaixa ou sobe ao agachar e levantar (1/s). Só visual. */
-  CROUCH_SMOOTH_RATE: 12,
+  /**
+   * Rapidez da mola da câmera ao agachar e levantar (1/s). Só visual. Mola amortecida, sem tranco
+   * no começo: 90% da descida em cerca de 0,24 s (antes, exponencial a 12/s: 0,19 s, mas com o
+   * maior salto no primeiro quadro).
+   */
+  CROUCH_SMOOTH_RATE: 16,
   /** Inclinação da câmera correndo na parede (rad), para o lado oposto à parede. */
   WALLRUN_TILT: (10 * Math.PI) / 180,
   /** Rapidez com que a câmera inclina e desinclina (1/s). Só visual. */
