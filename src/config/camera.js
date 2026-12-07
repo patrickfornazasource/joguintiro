@@ -26,6 +26,14 @@ export const CAMERA = Object.freeze({
   LAND_DIP_FULL_HEIGHT: 10,
   /** Duração do afundamento (s). */
   LAND_DIP_TIME: 0.3,
+  /** Mola do afundamento ao pousar (1/s): o fundo chega em 1/LAND_DIP_SPRING s (~0,09 s) e volta em ~0,35 s. */
+  LAND_DIP_SPRING: 10,
+  /** O afundamento entra na mola em ~este tempo (s): começa na hora, sem tranco no primeiro quadro. */
+  LAND_DIP_IN: 0.03,
+  /** Mola da inclinação da câmera (andar de lado, parede, curva), 1/s: ~0,3 s até o alvo, sem tranco. */
+  TILT_SPRING: 15,
+  /** Mola do campo de visão (1/s): abre e fecha com a velocidade sem tranco. */
+  FOV_SPRING: 7,
   // F5-09 (ESTETICA.md, "Sensação de velocidade"): a câmera inclina levemente nas curvas e no pulo
   // de parede. Provisórios, a confirmar com o dono.
   /** Inclinação máxima nas curvas (rad): 2 graus, para o lado da curva. */
@@ -121,6 +129,8 @@ export const VIEWMODEL = Object.freeze({
   BOB_MAX_FREQ_SPEED: 20,
   /** Rapidez com que o balanço começa e some (1/s). */
   BOB_SMOOTH_RATE: 8,
+  /** Mola do balanço (1/s, criticamente amortecida): começa e some sem tranco ao andar, pular e pousar. */
+  BOB_SPRING: 10,
   /** Arma no ar (sobe/desce com a velocidade vertical; só visual, zerado em ?reduzir=1). */
   MOVE_ANIM: Object.freeze({
     AIR_Y_SCALE: 0.0016,
@@ -128,6 +138,8 @@ export const VIEWMODEL = Object.freeze({
     AIR_PITCH_SCALE: 0.0024,
     AIR_PITCH_MAX: 0.034,
     SMOOTH_RATE: 11,
+    /** Mola da pose no ar (1/s): sobe no pulo e volta no pouso continuando de onde estava. */
+    SPRING: 14,
   }),
   /** Inércia leve ao mirar com o mouse (atraso suave e limitado, sem enjoar). */
   SWAY: Object.freeze({
@@ -332,6 +344,10 @@ export const VIEWMODEL = Object.freeze({
   MOVIMENTO_FP: Object.freeze({
     WEAPON_FREQ: 4.2,
     WEAPON_ZETA: 0.62,
+    /** Os impulsos (pulo, pouso, dash, pulo da parede) entram na mola em ~este tempo (s), sem tranco. */
+    IMPULSE_TIME: 0.015,
+    /** Compensa a parte do impulso que a mola amortece enquanto ele entra (mesmo pico de antes). */
+    IMPULSE_GAIN: 1.08,
     /** Mão saindo da arma e voltando (~0,16 s para chegar). */
     HAND_FREQ: 3.2,
     HAND_ARC: 0.035,
@@ -401,6 +417,8 @@ export const VIEWMODEL = Object.freeze({
     CANCEL_SPEED: 9.5,
     CANCEL_VEL_Y: 2.5,
     BLEND_OUT_RATE: 15,
+    /** Saída da inspeção com mola (1/s): ~0,25 s, sem tranco. */
+    BLEND_OUT_SPRING: 18,
     LEFT_VIEW_X: -0.085,
     LEFT_VIEW_Y: 0.052,
     LEFT_VIEW_Z: 0.085,

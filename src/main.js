@@ -515,9 +515,10 @@ const loop = createLoop({
     input.endStep();
     debug.step();
   },
-  render(alpha) {
+  render(alpha, loopDt) {
     const now = performance.now();
-    const frameDt = (now - lastFrame) / 1000;
+    // Tempo do quadro no relógio do vsync (o mesmo da interpolação): sem o tremido de performance.now().
+    const frameDt = Number.isFinite(loopDt) ? loopDt : (now - lastFrame) / 1000;
     lastFrame = now;
     // Mouse a cada quadro (resposta imediata); posição interpolada entre passos.
     const mouse = input.consumeMouseDelta();

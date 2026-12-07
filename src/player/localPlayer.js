@@ -10,6 +10,7 @@ import { endWallrun } from '../../shared/physics/wallrun.js';
 import { endRail } from '../../shared/physics/rail.js';
 import { createPlayer, stepPlayer, emptyInput } from '../../shared/physics/player.js';
 import { createStepSmoother } from '../core/stepSmoothing.js';
+import { critSpring, springKick } from '../core/spring.js';
 import { rightOf } from '../../shared/physics/move.js';
 import { CAMERA, HUD, SPEED_LINES } from '../config/camera.js';
 import { isSolid } from '../../shared/physics/collide.js';
@@ -280,10 +281,13 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
   let fov = fovBase; // campo de visão mostrado (suavizado), abre com a velocidade (F1-18)
   let moveX = 0; // tecla de lado do último passo (para a inclinação ao andar de lado)
   let airPeak = null; // ponto mais alto desde que saiu do chão (para o afundamento ao pousar)
-  let dip = { time: 0, depth: 0 }; // afundamento da câmera ao pousar de alto
+  const dip = { p: 0, v: 0 }; // afundamento da câmera ao pousar de alto (mola: desce e volta)
+  let dipKick = 0; // parte do afundamento que ainda vai entrar na mola
   let lastYaw = null; // yaw do quadro anterior (giro da visão, para a inclinação nas curvas)
   let yawRate = 0; // giro da visão medido e suavizado (rad/s)
   let tiltBase = 0; // inclinação suavizada sem o pulo de parede (rad)
+  const tiltS = { p: 0, v: 0 }; // mola da inclinação (continua de onde estava ao trocar de alvo)
+  const fovS = { p: fovBase, v: 0 }; // mola do campo de visão
   const kick = { left: 0, side: 0 }; // inclinação do pulo de parede (F5-09)
   // Sala online (F3-05): quem decide a vida, as mortes e o renascimento é o servidor. O cliente
   // calcula o tiro (contra os outros jogadores, remoteTargets) sem tirar vida de ninguém.
@@ -329,7 +333,12 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
     kick.left = 0;
     fov = fovBase;
     airPeak = null;
-    dip = { time: 0, depth: 0 };
+    dip.p = 0;
+    dip.v = 0;
+    dipKick = 0;
+    tiltS.p = 0;
+    tiltS.v = 0;
+    fovS.v = 0;
     yaw = spawn.yaw ?? 0;
     pitch = 0;
     deathTimer = null;
@@ -394,9 +403,7 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
     },
     /** Afundamento atual da câmera ao pousar (m, positivo = para baixo). */
     get landDip() {
-      if (dip.time <= 0) return 0;
-      const k = dip.time / CAMERA.LAND_DIP_TIME; // 1 no pouso, 0 no fim
-      return dip.depth * Math.sin(Math.PI * (1 - k)) * fxScale('LAND_DIP'); // desce e volta, suave
+      return Math.max(0, dip.p) * fxScale('LAND_DIP'); // mola: desce e volta, sem recomeçar do zero
     },
     /** Inclinação da câmera para desenhar (rad), atualizada em eye(). */
     get roll() {
@@ -585,7 +592,7 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
       if (!player.onGround) airPeak = Math.max(airPeak ?? player.pos.y, player.pos.y);
       if (player.onGround && !wasOnGround && airPeak !== null) {
         const depth = landDipDepth(airPeak - player.pos.y);
-        if (depth > 0) dip = { time: CAMERA.LAND_DIP_TIME, depth };
+        if (depth > 0) dipKick += depth; // entra na mola em ~LAND_DIP_IN s (sem tranco no primeiro quadro)
         airPeak = null;
       }
       if (player.onGround) {
@@ -634,11 +641,19 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
       const tilt = (wallTilt !== 0 ? wallTilt : Math.max(-CAMERA.TILT_LIMIT, Math.min(CAMERA.TILT_LIMIT, free))) * tiltScale;
       // Campo de visão abre com a velocidade (F1-18).
       const fovTarget = fovForSpeed(speed, fovBase, fxScale('FOV'));
-      fov += (fovTarget - fov) * (1 - Math.exp(-CAMERA.FOV_SMOOTH_RATE * fdt));
-      if (Math.abs(fovTarget - fov) < 1e-3) fov = fovTarget;
-      dip.time = Math.max(0, dip.time - fdt);
-      tiltBase += (tilt - tiltBase) * (1 - Math.exp(-VIEW.TILT_SMOOTH_RATE * fdt));
-      if (Math.abs(tilt - tiltBase) < 1e-5) tiltBase = tilt;
+      // Molas criticamente amortecidas: começam e terminam sem tranco, iguais a 60 e 144 Hz.
+      fovS.p = fov;
+      fov = critSpring(fovS, fovTarget, CAMERA.FOV_SPRING, fdt);
+      if (Math.abs(fovTarget - fov) < 1e-3 && Math.abs(fovS.v) < 1e-2) fov = fovS.p = fovTarget;
+      if (dipKick > 0) {
+        const part = CAMERA.LAND_DIP_IN > 0 ? dipKick * (1 - Math.exp(-fdt / CAMERA.LAND_DIP_IN)) : dipKick;
+        springKick(dip, part, CAMERA.LAND_DIP_SPRING);
+        dipKick = dipKick - part < 1e-5 ? 0 : dipKick - part;
+      }
+      critSpring(dip, 0, CAMERA.LAND_DIP_SPRING, fdt);
+      tiltS.p = tiltBase;
+      tiltBase = critSpring(tiltS, tilt, CAMERA.TILT_SPRING, fdt);
+      if (Math.abs(tilt - tiltBase) < 1e-5 && Math.abs(tiltS.v) < 1e-4) tiltBase = tiltS.p = tilt;
       // Pulo de parede (F5-09): vai e volta por cima da inclinação suavizada.
       kick.left = Math.max(0, kick.left - fdt);
       roll = tiltBase + wallJumpTilt(kick.left, kick.side) * tiltScale;
