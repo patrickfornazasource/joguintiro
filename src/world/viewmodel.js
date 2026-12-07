@@ -520,7 +520,21 @@ const flashCoreAlpha = (u, v) => {
  * Cria a arma na tela. Uso: onEvent(e) para cada evento do jogo (coice),
  * update(estado) a cada quadro e render(renderer) depois de desenhar o jogo.
  */
-export function createViewmodel(cfg = VIEWMODEL) {
+/** Só no modo dev: ajuste de enquadramento por cima da configuração (globalThis.__VM_OV), para comparar variações. */
+function devOverride(cfg) {
+  const ov = import.meta.env?.DEV ? globalThis.__VM_OV : null;
+  if (!ov) return cfg;
+  const merge = (a, b) => {
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return b ?? a;
+    const o = { ...a };
+    for (const k of Object.keys(b)) o[k] = merge(a?.[k], b[k]);
+    return o;
+  };
+  return merge(cfg, ov);
+}
+
+export function createViewmodel(cfgIn = VIEWMODEL) {
+  const cfg = devOverride(cfgIn);
   const scene = new THREE.Scene();
   // Conjunto fixo de luzes pré-alocadas (zero criação por quadro) que espelha as luzes reais da cena
   // (HemisphereLight, DirectionalLight e até 6 PointLights) + contorno/rebote da cor da zona neon atual.
@@ -829,6 +843,13 @@ export function createViewmodel(cfg = VIEWMODEL) {
   const hpCfg = cfg.HAND_PULSE ?? VIEWMODEL.HAND_PULSE;
   const handsCfg = cfg.HANDS ?? VIEWMODEL.HANDS;
   const inspectCfg = cfg.INSPECT ?? VIEWMODEL.INSPECT;
+
+  const _base = new THREE.Vector3();
+  const _defaultFraming = Object.freeze({ POS: [cfg.POS_X, cfg.POS_Y, cfg.POS_Z], ROT: [0, cfg.YAW, 0], ESCALA: 1 });
+  /** Posição (m), giro (rad: x, y, z) e escala da arma na tela, por arma. */
+  function framingOf(id) {
+    return cfg.ENQUADRAMENTO?.[id] ?? _defaultFraming;
+  }
 
   function resetArmRig(id) {
     const rig = rigs[id];
@@ -1407,12 +1428,15 @@ export function createViewmodel(cfg = VIEWMODEL) {
         if (recoil.t >= r.TIME) recoil = null;
       }
 
-      const posX = cfg.POS_X + bob.x + mvCfg.SLIDE_X * slideBlend + swayX + insPose.weapon.x * insWeight + wrPose.weapon.x + rlPose.weapon.x;
-      const posY = cfg.POS_Y + bob.y + mvCfg.SLIDE_Y * slideBlend + airY - effectiveLandDip + landWeaponY - recoilDrop + swayY + swPose.y + insPose.weapon.y * insWeight + wrPose.weapon.y + rlPose.weapon.y + bpPose.weapon.y;
-      const posZ = cfg.POS_Z + back + swPose.z + insPose.weapon.z * insWeight + bpPose.weapon.z;
-      const rotX = lift + airPitch + landWeaponPitch + swayPitch + swPose.pitch + insPose.weapon.rx * insWeight + bpPose.weapon.rx;
-      const rotY = cfg.YAW + swayYaw + insPose.weapon.ry * insWeight;
-      const rotZ = bobRoll + mvCfg.SLIDE_ROLL * slideBlend + swayRoll + recoilRoll + swPose.roll + rgPose.weaponRoll + insPose.weapon.rz * insWeight + wrPose.weapon.rz + rlPose.weapon.rz;
+      // Enquadramento de cada arma (posição, giro e escala próprios; o padrão é POS_*/YAW).
+      const fr = framingOf(activeId);
+      for (const [id, m] of Object.entries(models)) m.scale.setScalar(id === activeId ? fr.ESCALA : 1);
+      const posX = fr.POS[0] + bob.x + mvCfg.SLIDE_X * slideBlend + swayX + insPose.weapon.x * insWeight + wrPose.weapon.x + rlPose.weapon.x;
+      const posY = fr.POS[1] + bob.y + mvCfg.SLIDE_Y * slideBlend + airY - effectiveLandDip + landWeaponY - recoilDrop + swayY + swPose.y + insPose.weapon.y * insWeight + wrPose.weapon.y + rlPose.weapon.y + bpPose.weapon.y;
+      const posZ = fr.POS[2] + back + swPose.z + insPose.weapon.z * insWeight + bpPose.weapon.z;
+      const rotX = fr.ROT[0] + lift + airPitch + landWeaponPitch + swayPitch + swPose.pitch + insPose.weapon.rx * insWeight + bpPose.weapon.rx;
+      const rotY = fr.ROT[1] + swayYaw + insPose.weapon.ry * insWeight;
+      const rotZ = fr.ROT[2] + bobRoll + mvCfg.SLIDE_ROLL * slideBlend + swayRoll + recoilRoll + swPose.roll + rgPose.weaponRoll + insPose.weapon.rz * insWeight + wrPose.weapon.rz + rlPose.weapon.rz;
 
       holder.position.set(posX, posY, posZ);
       holder.rotation.set(rotX, rotY, rotZ);
@@ -1434,7 +1458,8 @@ export function createViewmodel(cfg = VIEWMODEL) {
       const rrz = swHands.right.rz + rgPose.right.rz + insPose.right.rz * insWeight + react.right.rz + wrPose.right.rz;
       applyArmRig(activeId, lx, ly, lz, lrx, lry, lrz, rx, ry, rz, rrx, rry, rrz);
       holder.updateMatrixWorld(true);
-      bracos.update(rigs[activeId], activeId, holder);
+      _base.set(fr.POS[0], fr.POS[1], fr.POS[2]);
+      bracos.update(rigs[activeId], activeId, holder, null, _base);
 
       // Clarão do cano: curto, na cor da arma, sem luz real e suavizado em ?reduzir=1.
       if (flashState) {
@@ -1459,7 +1484,8 @@ export function createViewmodel(cfg = VIEWMODEL) {
           const lum = spec.brightness * lumScale * f;
           flashFinMat.color.copy(_flashBaseColor).multiplyScalar(lum);
           flashCoreMat.color.copy(_flashBaseColor).lerp(_flashWhite, 0.55 * f).multiplyScalar(lum * 1.12);
-          muzzleFlashGroup.position.set(tip[0], tip[1], tip[2]);
+          const ts = framingOf(current ?? flashState.kind).ESCALA;
+          muzzleFlashGroup.position.set(tip[0] * ts, tip[1] * ts, tip[2] * ts);
           muzzleFlashGroup.rotation.z = flashState.roll;
           const finR = spec.radius * sizeScale * pop * (0.4 + 0.6 * f);
           const finL = spec.length * sizeScale * pop * (0.5 + 0.5 * f);

@@ -80,13 +80,24 @@ export const SPEED_LINES = Object.freeze({
 // Arma na tela (F2-10). Só imagem: não muda o tiro. Distâncias em metros na frente do olho.
 export const VIEWMODEL = Object.freeze({
   /** Campo de visão fixo da arma (graus): ela não estica quando o FOV abre com a velocidade. */
-  FOV: 70,
+  FOV: 54,
   /** Posição da arma: direita, baixo e frente do olho (m). Longe da mira e do texto de Carga. */
-  POS_X: 0.22,
-  POS_Y: -0.205,
-  POS_Z: -0.64,
+  POS_X: 0.24,
+  POS_Y: -0.16,
+  POS_Z: -0.45,
   /** Giro leve para a arma apontar um pouco para o centro (rad). */
-  YAW: 0.13,
+  YAW: 0.06,
+  /**
+   * Enquadramento por arma, como num FPS moderno: grande no canto inferior direito, cortada pelas
+   * bordas de baixo e da direita, quase paralela ao olhar e com o cano perto da mira.
+   * POS (m: direita, baixo, frente), ROT (rad: x, y, z) e ESCALA. Sem entrada, vale POS_* e YAW.
+   */
+  ENQUADRAMENTO: Object.freeze({
+    rifle: Object.freeze({ POS: Object.freeze([0.24, -0.16, -0.45]), ROT: Object.freeze([0, 0.06, 0]), ESCALA: 1 }),
+    spray: Object.freeze({ POS: Object.freeze([0.25, -0.175, -0.55]), ROT: Object.freeze([0, 0.06, 0]), ESCALA: 1 }),
+    can: Object.freeze({ POS: Object.freeze([0.25, -0.19, -0.58]), ROT: Object.freeze([0, 0.07, 0]), ESCALA: 1 }),
+    sniper: Object.freeze({ POS: Object.freeze([0.24, -0.175, -0.5]), ROT: Object.freeze([0, 0.05, 0]), ESCALA: 1 }),
+  }),
   /** Coice por arma: recuo (m), subida da ponta (rad), leve giro lateral (rad), queda (m) e duração (s). */
   RECOIL: Object.freeze({
     rifle: Object.freeze({ BACK: 0.04, LIFT: 0.055, ROLL: -0.022, DROP: 0.004, TIME: 0.13 }),
@@ -267,8 +278,8 @@ export const VIEWMODEL = Object.freeze({
    */
   BRACOS: Object.freeze({
     URL: '/models/bracos.glb',
-    SHOULDER_L: Object.freeze([-0.24, -0.4, -0.02]),
-    SHOULDER_R: Object.freeze([0.5, -0.38, 0.08]),
+    SHOULDER_L: Object.freeze([0.05, -0.53, -0.2]),
+    SHOULDER_R: Object.freeze([0.3, -0.42, 0.1]),
     /** Para onde o cotovelo aponta: para fora e para baixo. */
     POLE_L: Object.freeze([-1, -0.45, 0.2]),
     POLE_R: Object.freeze([1, -0.3, 0.3]),
@@ -276,7 +287,7 @@ export const VIEWMODEL = Object.freeze({
     SHOULDER_FOLLOW: 0.7,
     /** Parte da torção do antebraço que segue a mão (o resto segue o braço). */
     TWIST_HAND: 0.65,
-    ENV_INTENSITY: 1.2,
+    ENV_INTENSITY: 0.7,
     GRIP: Object.freeze({
       rifle: Object.freeze({
         right: Object.freeze({
@@ -286,7 +297,7 @@ export const VIEWMODEL = Object.freeze({
           CURL: Object.freeze({ Indicador: [0.45, 1.1, 0.6], Medio: [1.45, 1.5, 0.9], Anelar: [1.5, 1.5, 0.9], Minimo: [1.5, 1.45, 0.9], Polegar: [0.6, 0.8, 0.5, 1.0] }),
         }),
         left: Object.freeze({
-          POS: Object.freeze([-0.034, 0.0, -0.05]),
+          POS: Object.freeze([-0.03, -0.005, 0.03]),
           DEDOS: Object.freeze([0.25, -0.55, -0.8]),
           DORSO: Object.freeze([-0.85, -0.45, 0.25]),
           CURL: Object.freeze({ Indicador: [0.9, 1.2, 0.7], Medio: [1.0, 1.25, 0.75], Anelar: [1.05, 1.25, 0.75], Minimo: [1.1, 1.2, 0.7], Polegar: [0.1, 0.3, 0.2, -0.2] }),

@@ -29,7 +29,7 @@ def orm(src, out, scale, off):
 
 def main(d):
     tint(f'{d}/bi_stretch_diff_2k.jpg', f'{d}/manga_cor.jpg', (20, 22, 28), (54, 57, 68))
-    tint(f'{d}/fabric_leather_02_diff_2k.jpg', f'{d}/luva_cor.jpg', (12, 12, 13), (40, 38, 40))
+    tint(f'{d}/fabric_leather_02_diff_2k.jpg', f'{d}/luva_cor.jpg', (7, 7, 8), (30, 29, 31))
     orm(f'{d}/bi_stretch_rough_2k.jpg', f'{d}/manga_orm.jpg', 0.9, 0.12)
     orm(f'{d}/fabric_leather_02_rough_2k.jpg', f'{d}/luva_orm.jpg', 0.7, 0.32)
 

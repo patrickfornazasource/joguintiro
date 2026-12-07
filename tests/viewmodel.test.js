@@ -161,13 +161,14 @@ test('troca de arma: tira a antiga, troca no ponto baixo e põe a nova em ~0,30 
   assert.equal(vm.shown, 'spray');
   assert.equal(vm.models.spray.visible, true);
   assert.equal(vm.models.rifle.visible, false);
-  assert.ok(holder.position.y < restY - 0.01, 'arma nova ainda subindo');
+  const sprayRestY = VIEWMODEL.ENQUADRAMENTO.spray.POS[1];
+  assert.ok(holder.position.y < sprayRestY - 0.01, 'arma nova ainda subindo');
   assert.ok(vm.armRig('spray').left.position.y < -0.02, 'mão esquerda ainda assentando');
 
   // Termina os 0,30 s: volta ao repouso com mãos assentadas
   vm.update({ weaponId: 'spray', dt: VIEWMODEL.SWITCH.TIME * 0.5 });
   assert.equal(vm.switching, false);
-  near(holder.position.y, restY, 1e-6);
+  near(holder.position.y, sprayRestY, 1e-6);
   near(vm.armRig('spray').left.position.y, 0, 1e-6);
   near(vm.armRig('spray').right.position.y, 0, 1e-6);
 });

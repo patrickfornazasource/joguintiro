@@ -234,7 +234,7 @@ export function createBracos(cfg = VIEWMODEL) {
      * `rig` = { left, right } (nós LeftArmPivot/RightArmPivot já com a matriz de mundo do quadro),
      * `weaponId` escolhe a pegada; `holder` é o grupo da arma (o ombro acompanha um pouco o balanço).
      */
-    update(rig, weaponId, holder, overrides = null) {
+    update(rig, weaponId, holder, overrides = null, base = null) {
       if (!ready || !rig) {
         root.visible = false;
         return;
@@ -252,7 +252,12 @@ export function createBracos(cfg = VIEWMODEL) {
         _gq.copy(gripQuat(g)).premultiply(_pq);
         const sh = key === 'left' ? bc.SHOULDER_L : bc.SHOULDER_R;
         _S.set(sh[0], sh[1], sh[2]);
-        if (holder) _S.addScaledVector(_v1.set(holder.position.x - cfg.POS_X, holder.position.y - cfg.POS_Y, holder.position.z - cfg.POS_Z), bc.SHOULDER_FOLLOW);
+        if (holder) {
+          const bx = base ? base.x : cfg.POS_X;
+          const by = base ? base.y : cfg.POS_Y;
+          const bz = base ? base.z : cfg.POS_Z;
+          _S.addScaledVector(_v1.set(holder.position.x - bx, holder.position.y - by, holder.position.z - bz), bc.SHOULDER_FOLLOW);
+        }
         const pl = key === 'left' ? bc.POLE_L : bc.POLE_R;
         _poleV.set(pl[0], pl[1], pl[2]);
         const ov = overrides?.[key];
