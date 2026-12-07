@@ -69,7 +69,7 @@ for (const side of [-1, 1]) {
     assert.ok(Math.sign(out.weapon.x) === -side && Math.abs(out.weapon.x) > 0.02 && Math.abs(out.weapon.x) < 0.06);
     // Palma no mundo: de volta do espaço da câmera da arma (corrige o FOV) para o mundo.
     const k = Math.tan(THREE.MathUtils.degToRad(VIEWMODEL.FOV) / 2) / Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
-    const p = out.overrides[key].pos.clone();
+    const p = out.overrides[key].pos.clone().divideScalar(MC.WALL_DEPTH_SCALE);
     p.x /= k;
     p.y /= k;
     p.applyMatrix4(cam.matrixWorld);
@@ -105,7 +105,7 @@ test('deslize: arma inclina 10 a 15 graus e baixa; mão livre desce como apoio',
   const deg = THREE.MathUtils.radToDeg(out.weapon.rz);
   assert.ok(deg >= 9 && deg <= 16, `inclinação ${deg}°`);
   assert.ok(out.weapon.y < -0.02, 'baixa um pouco');
-  assert.ok(out.overrides.left.weight > 0.95 && out.overrides.left.pos.y < -0.12, 'mão esquerda na borda de baixo');
+  assert.ok(out.overrides.left.weight > 0.95 && out.overrides.left.pos.y < -0.15, 'mão esquerda na borda de baixo');
   assert.equal(out.overrides.right.weight, 0);
   const back = run(mv, 60, { state: 'ground', onGround: true, speed: 8 });
   assert.ok(back.overrides.left.weight < 0.01 && Math.abs(back.weapon.rz) < 0.01, 'volta suave ao sair');

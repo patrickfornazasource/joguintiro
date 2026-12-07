@@ -226,10 +226,10 @@ export const VIEWMODEL = Object.freeze({
     /** Reflexo do ambiente no braço (baixo: a manga e a luva reagem à luz da cena, sem brilho de plástico). */
     ENV_INTENSITY: 0.3,
     /**
-     * Luva: multiplicador da cor da textura (média ~0,0064 linear, vezes 6 = albedo ~0,04, preto de
+     * Luva: multiplicador da cor da textura (média ~0,0064 linear, vezes 4,5 = albedo ~0,03, preto de
      * verdade) e da rugosidade (o mapa tem média 0,64; vezes 1,35 = couro fosco, limitado a 1).
      */
-    LUVA_COR: 6,
+    LUVA_COR: 4.5,
     LUVA_ROUGHNESS: 1.35,
     GRIP: Object.freeze({
       rifle: Object.freeze({
@@ -268,17 +268,22 @@ export const VIEWMODEL = Object.freeze({
     /** Pouso: mergulho só acima de LAND_MIN_HEIGHT (m de queda), cheio em LAND_FULL_HEIGHT. */
     LAND_MIN_HEIGHT: 0.8,
     LAND_FULL_HEIGHT: 8,
-    LAND_KICK_Y: 1.5,
-    LAND_KICK_PITCH: 2.2,
-    LAND_KICK_Z: 0.35,
+    LAND_KICK_Y: 2.4,
+    LAND_KICK_PITCH: 3.4,
+    LAND_KICK_Z: 0.5,
     /** Atirar com a mão da parede devolve a mão à arma por este tempo (s). */
     FIRE_REGRIP_TIME: 0.4,
     /**
      * Raio da palma até a parede: [altura em relação ao olho, distância à frente] (m). À direita a
      * palma fica mais alta e mais perto da borda, para não sumir atrás da arma.
      */
-    WALL_RAY_L: Object.freeze([-0.1, 0.25]),
-    WALL_RAY_R: Object.freeze([-0.03, 0.22]),
+    WALL_RAY_L: Object.freeze([-0.12, 0.2]),
+    WALL_RAY_R: Object.freeze([0.08, 0.2]),
+    /**
+     * A palma fica no mesmo ponto da tela que a parede, mas este tanto mais longe da câmera da arma:
+     * a mão aparece menor (tamanho de mão perto da arma), cortada pela borda.
+     */
+    WALL_DEPTH_SCALE: 1.75,
     WALL_RAY_MAX: 2.0,
     /** Folga entre a palma e a parede (m). */
     PALM_GAP: 0.015,
@@ -288,19 +293,22 @@ export const VIEWMODEL = Object.freeze({
     WALL_SHOULDER: Object.freeze([0.34, -0.36, 0.14]),
     GLIDE_FREQ: 1.6,
     GLIDE_AMP: 0.012,
-    PUSH_TIME: 0.22,
+    PUSH_TIME: 0.3,
     PUSH_PRESS: 0.06,
+    /** Pulo da parede: a arma é jogada para o lado de fora (impulso, m/s e rad/s). */
+    WALLJUMP_KICK_X: 0.7,
+    WALLJUMP_KICK_ROLL: 1.6,
     SLIDE_WEAPON_X: -0.012,
     SLIDE_WEAPON_Y: -0.03,
     SLIDE_WEAPON_ROLL: 0.22,
     SLIDE_WEAPON_PITCH: -0.03,
-    SLIDE_HAND_POS: Object.freeze([-0.18, -0.145, -0.36]),
+    SLIDE_HAND_POS: Object.freeze([-0.2, -0.185, -0.5]),
     SLIDE_SHOULDER: Object.freeze([-0.3, -0.5, 0.05]),
     VIB_AMP: 0.0018,
     VIB_FREQ: 38,
-    CURL_WALL: Object.freeze({ Indicador: [0.05, 0.1, 0.05], Medio: [0.05, 0.1, 0.05], Anelar: [0.08, 0.12, 0.06], Minimo: [0.1, 0.15, 0.08], Polegar: [0.1, 0.1, 0.05, 0.3] }),
+    CURL_WALL: Object.freeze({ Indicador: [0.12, 0.22, 0.12], Medio: [0.14, 0.24, 0.12], Anelar: [0.18, 0.28, 0.14], Minimo: [0.22, 0.32, 0.16], Polegar: [0.15, 0.15, 0.08, 0.35] }),
     CURL_PUSH: Object.freeze({ Indicador: [-0.1, 0, 0], Medio: [-0.1, 0, 0], Anelar: [-0.08, 0, 0], Minimo: [-0.05, 0, 0], Polegar: [0, 0, 0, 0.4] }),
-    CURL_SLIDE: Object.freeze({ Indicador: [0.25, 0.35, 0.2], Medio: [0.3, 0.4, 0.2], Anelar: [0.35, 0.45, 0.25], Minimo: [0.4, 0.5, 0.25], Polegar: [0.2, 0.2, 0.1, 0.4] }),
+    CURL_SLIDE: Object.freeze({ Indicador: [0.55, 0.7, 0.45], Medio: [0.65, 0.8, 0.5], Anelar: [0.75, 0.85, 0.55], Minimo: [0.85, 0.9, 0.6], Polegar: [0.35, 0.4, 0.25, 0.6] }),
   }),
   /** Inspecionar a arma (tecla F): gira e mostra o grafite por ~2 s; só visual, cancela ao atirar ou mover forte. */
   INSPECT: Object.freeze({

@@ -121,6 +121,18 @@ export function createMovimentoFp(cfg = VIEWMODEL) {
     return outQ.setFromRotationMatrix(_m);
   }
 
+  /** Origem do raio da palma: abaixo/acima do olho e um pouco à frente, no lado `side`. */
+  function rayOrigin(worldCamera, side, outV) {
+    worldCamera.getWorldPosition(outV);
+    worldCamera.getWorldDirection(_fwd);
+    _fwd.y = 0;
+    if (_fwd.lengthSq() < 1e-6) _fwd.set(0, 0, -1);
+    _fwd.normalize();
+    const ray = side < 0 ? mc.WALL_RAY_L : mc.WALL_RAY_R;
+    outV.y += ray[0];
+    return outV.addScaledVector(_fwd, ray[1]);
+  }
+
   function impulse(k, v) {
     weapon[k].v += v;
   }
@@ -142,7 +154,12 @@ export function createMovimentoFp(cfg = VIEWMODEL) {
       } else if (e.type === 'wallJump' || e.type === 'wallrunJump') {
         impulse('y', -mc.JUMP_KICK_Y * s);
         impulse('rx', mc.JUMP_KICK_PITCH * s);
-        if (plant.active) push = { t: 0, side: plant.side };
+        if (plant.active) {
+          push = { t: 0, side: plant.side };
+          // A palma empurra a parede: a arma é jogada para o lado de fora.
+          impulse('x', -plant.side * mc.WALLJUMP_KICK_X * s);
+          impulse('rz', plant.side * mc.WALLJUMP_KICK_ROLL * s);
+        }
       } else if (e.type === 'dash') {
         const dx = e.camX ?? 0; // direção do dash no espaço da câmera (lado), preenchida por quem chama
         impulse('x', -mc.DASH_KICK_X * dx * s);
@@ -184,14 +201,7 @@ export function createMovimentoFp(cfg = VIEWMODEL) {
       plant.active = false;
       if (worldCamera) worldCamera.updateMatrixWorld();
       if (onWall) {
-        worldCamera.getWorldPosition(_o);
-        worldCamera.getWorldDirection(_fwd);
-        _fwd.y = 0;
-        if (_fwd.lengthSq() < 1e-6) _fwd.set(0, 0, -1);
-        _fwd.normalize();
-        const ray = wallSide < 0 ? mc.WALL_RAY_L : mc.WALL_RAY_R;
-        _o.y += ray[0];
-        _o.addScaledVector(_fwd, ray[1]);
+        rayOrigin(worldCamera, wallSide, _o);
         _d.set(-wallNormal.x, 0, -wallNormal.z).normalize();
         if (wallContact(_o, _d, mapBoxes, mc.WALL_RAY_MAX, contact)) {
           plant.active = true;
@@ -282,12 +292,19 @@ export function createMovimentoFp(cfg = VIEWMODEL) {
             h.normal = h.normal ?? new THREE.Vector3();
             h.point.copy(src.point);
             h.normal.copy(src.normal);
+          } else if (pushing && h.point) {
+            // Empurrão: a palma segue ao lado do corpo, no plano da parede; o corpo se afasta e o braço estica.
+            const d = h.normal.dot(h.point);
+            rayOrigin(worldCamera, sideSign, _p);
+            h.point.copy(_p).addScaledVector(h.normal, d - h.normal.dot(_p));
           }
           if (!h.point) {
             ov.weight = 0;
             continue;
           }
           worldToVm(worldCamera, h.point, ov.pos);
+          // Mesmo ponto da tela, mais longe da câmera da arma: mão de tamanho natural, cortada pela borda.
+          ov.pos.multiplyScalar(mc.WALL_DEPTH_SCALE);
           // Desliza com a velocidade: a palma escorrega para trás e volta (passada), sem atravessar.
           const glide = reduced ? 0 : Math.sin(elapsed * mc.GLIDE_FREQ * (0.6 + spd)) * mc.GLIDE_AMP * spd;
           ov.pos.z += glide;
