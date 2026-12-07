@@ -134,7 +134,7 @@ Seguir [`ESTETICA.md`](ESTETICA.md).
 - [x] **F5-05 Tubos de LED e lâmpadas pontuais.**
 - [x] **[F5-06](tarefas/F5-06.md) Shader da Tinta UV.** Acende a partir do ponto de contato, cintila, pisca antes de apagar.
 - [x] **[F5-07](tarefas/F5-07.md) Efeitos de tiro.** Rastro de tinta, faíscas, marcas de impacto como decalque.
-- [ ] **F5-08 Visual dos jogadores.** Silhueta legível com contorno de alto contraste, cor por jogador/time.
+- [x] **F5-08 Visual dos jogadores.** Silhueta legível com contorno de alto contraste, cor por jogador/time.
 - [x] **[F5-09](tarefas/F5-09.md) Linhas de velocidade e efeitos de câmera.**
 - [x] **[F5-10](tarefas/F5-10.md) Migração para WebGPU.** Desenho com o WebGPURenderer do Three.js e reserva automática em WebGL2 quando o navegador não tem WebGPU; shaders portados para nós (TSL). A meta de 60 FPS em vídeo integrado saiu por decisão do dono (06/12/2026).
   Pronto quando: script de desempenho com Playwright registra o FPS médio e o desenhista usado (WebGPU ou WebGL2), sem reprovar.
