@@ -4,11 +4,15 @@
 //    para onde o nascimento olha) e põe um boneco de teste parado à frente da câmera.
 // 2. Tira uma foto com o boneco e outra sem ele, e passa as duas para tons de cinza.
 // 3. Mede o brilho médio da imagem (sem o boneco), o contraste do boneco contra o fundo logo em volta dele
-//    e quanto do cenário fica mais claro que o boneco (medições em scripts/visibilidadeMedidas.js).
+//    e quanto do cenário fica mais claro que o boneco (medições em scripts/visibilidadeMedidas.js). Só conta
+//    como boneco o que muda perto de onde ele está na tela (o cenário animado muda longe dele).
 // 4. Imprime uma tabela por ponto e falha (código 1) se algum ponto ficar abaixo dos mínimos de
 //    src/config/visibilidade.js, ou se a página tiver erro.
 // Sem janela e sem tomar o mouse (navegador sem tela, como o npm run shot). As fotos (colorida e em cinza)
 // ficam em artifacts/visibilidade/.
+// Mede o que o jogador vê: qualidade média (a padrão) e pós-processamento ligado, mesmo sem placa de vídeo
+// (lá o jogo cairia sozinho na qualidade baixa sem pós). Pede o WebGPU ao Chromium e espera as armas, o
+// modelo do corredor e as imagens das paredes antes da primeira foto. A tabela diz qual desenho foi usado.
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -22,7 +26,10 @@ import { toGray, measurePoint, checkPoint, formatTable, visibilityPoints } from 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = path.join(ROOT, 'artifacts', 'visibilidade');
 const VIEWPORT = { width: 1280, height: 720 };
-const READY_TIMEOUT_MS = 15_000;
+const READY_TIMEOUT_MS = 30_000; // desenho por software monta os programas devagar (como no npm run shot)
+const MODELS_TIMEOUT_MS = 90_000; // armas .glb e corredor.glb terminando de carregar depois do __READY
+// O que o jogador vê por padrão (sem isso, sem placa de vídeo o jogo usaria qualidade baixa e sem pós).
+const VIEW_PARAMS = 'qualidade=media&pos=1';
 const CLICK_SETTLE_MS = 400; // depois do clique, a tela inicial some
 const PLACE_SETTLE_MS = 500; // depois de pôr o boneco, alguns quadros para tudo assentar
 
@@ -50,11 +57,16 @@ function freePort() {
   });
 }
 
+/** Opções do Chromium para ter WebGPU sem janela (as mesmas do npm run shot -- --webgpu). */
+function webgpuArgs(platform = process.platform) {
+  return platform === 'win32' ? ['--enable-unsafe-webgpu', '--use-angle=d3d11', '--disable-dawn-features=use_dxc'] : ['--enable-unsafe-webgpu'];
+}
+
 async function launchBrowser() {
   const failures = [];
   for (const extra of [{}, { channel: 'chrome' }, { channel: 'msedge' }]) {
     try {
-      return await chromium.launch({ headless: true, ...extra });
+      return await chromium.launch({ headless: true, args: webgpuArgs(), ...extra });
     } catch (err) {
       failures.push(`${extra.channel || 'chromium'}: ${err.message.split('\n')[0]}`);
     }
@@ -115,10 +127,19 @@ async function encodeGray(decoder, gray, w, h) {
 
 /** Abre o mapa uma vez (no 1º nascimento) e entra no jogo; os outros pontos do mesmo mapa só movem o jogador. */
 async function openMap(page, base, mapId) {
-  await page.goto(`${base}/?mapa=${mapId}&spawn=1&fantasma=1&teste=1`, { waitUntil: 'load' });
+  await page.goto(`${base}/?mapa=${mapId}&spawn=1&fantasma=1&teste=1&${VIEW_PARAMS}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__READY === true, null, { timeout: READY_TIMEOUT_MS });
+  // Armas .glb, modelo do corredor e imagens das paredes prontos (senão a foto pega o boneco de reserva).
+  try {
+    await page.waitForFunction(() => window.__ARMAS_PRONTAS !== false && window.__CORREDOR_PRONTO !== false, null, { timeout: MODELS_TIMEOUT_MS });
+  } catch {
+    throw new Error(`as armas ou o corredor .glb não carregaram em ${MODELS_TIMEOUT_MS / 1000} s`);
+  }
+  await page.waitForFunction(() => !(window.__artPending > 0), null, { timeout: 5000 }).catch(() => {});
+  const kind = await page.evaluate(() => `${window.__RENDERIZADOR ?? '?'}${window.__SOFTWARE ? ' (software)' : ''}`);
   await page.mouse.click(VIEWPORT.width / 2, VIEWPORT.height / 2);
   await page.waitForTimeout(CLICK_SETTLE_MS);
+  return kind;
 }
 
 async function measure(page, decoder, point) {
@@ -137,6 +158,7 @@ async function measure(page, decoder, point) {
     if (!placed) throw new Error('window.__teste.visibilidade não existe (o jogo não abriu com ?fantasma=1&teste=1)');
     await page.waitForTimeout(PLACE_SETTLE_MS);
     await frames(page, 3);
+    const box = await page.evaluate(() => window.__teste.visibilidade.screenBox?.() ?? null);
     const withPng = await page.screenshot();
     await page.evaluate(() => window.__teste.visibilidade.show(false));
     await frames(page, 3);
@@ -144,7 +166,9 @@ async function measure(page, decoder, point) {
     const a = await decodePng(decoder, withPng);
     const b = await decodePng(decoder, withoutPng);
     const withPlayer = toGray(a.rgba);
-    const m = measurePoint({ withPlayer, withoutPlayer: toGray(b.rgba), w: a.w, h: a.h }, VISIBILIDADE);
+    const pad = VISIBILIDADE.REGIAO_FOLGA_PX;
+    const region = box && { x0: box.x0 * a.w - pad, y0: box.y0 * a.h - pad, x1: box.x1 * a.w + pad, y1: box.y1 * a.h + pad };
+    const m = measurePoint({ withPlayer, withoutPlayer: toGray(b.rgba), w: a.w, h: a.h, region }, VISIBILIDADE);
     shot = { m: { ...m, distancia: dist }, withPng, withPlayer, w: a.w, h: a.h };
     if (m.area >= VISIBILIDADE.MIN.AREA_JOGADOR) break;
   }
@@ -158,6 +182,7 @@ async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const errors = [];
   const rows = [];
+  const kinds = new Set();
   let server;
   let browser;
   try {
@@ -183,7 +208,7 @@ async function main() {
       try {
         if (point.mapa !== openMapId) {
           openMapId = null;
-          await openMap(page, `http://127.0.0.1:${port}`, point.mapa);
+          kinds.add(await openMap(page, `http://127.0.0.1:${port}`, point.mapa));
           openMapId = point.mapa;
         }
         const m = await measure(page, decoder, point);
@@ -204,7 +229,8 @@ async function main() {
   if (rows.length) {
     const { MIN, MAX_CENARIO_MAIS_CLARO_PCT } = VISIBILIDADE;
     console.log(`\nVisibilidade (cinza de 0 a 255). Mínimos: brilho ${MIN.BRILHO_MEDIO}, contraste ${MIN.CONTRASTE_JOGADOR}, área ${MIN.AREA_JOGADOR} px; cenário mais claro que o jogador no máximo ${MAX_CENARIO_MAIS_CLARO_PCT}%.`);
-    const table = formatTable(rows);
+    const table = `Desenho: ${[...kinds].join(', ')}; ${VIEW_PARAMS.replace('&', ', ')}
+${formatTable(rows)}`;
     console.log(table);
     // A mesma tabela num arquivo, para comparar cenários (outro branch, outra arte) depois.
     fs.writeFileSync(path.join(OUT_DIR, 'resultado.txt'), `${table}\n${errors.map((e) => `- ${e}`).join('\n')}\n`);

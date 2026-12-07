@@ -16,6 +16,7 @@
 //   de outro jogador que me acerta ganha rastro a partir da mensagem de dano que já chega do servidor.
 // - Com ?teste=1, ganchos para as capturas automáticas (npm run shot e, com ?fantasma=1, o boneco de
 //   teste do npm run visibilidade, F5-11).
+import { Vector3 } from 'three';
 import { resolveReduceFx } from '../player/localPlayer.js';
 import { createSpeedLinesLayer } from './speedLines.js';
 import { createCombatFx } from './combatFx.js';
@@ -130,7 +131,7 @@ export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, 
       /** Efeitos de câmera agora (F5-09, npm run shot -- --conferir-velocidade). */
       camera: () => ({ lines: speedLines.amount, linesVisible: speedLines.visible, fov: me.fov, fovBase: me.fovBase, roll: me.roll, reduced: me.reduceFx, quality: me.quality, speed: me.speed }),
       /** F5-11 (npm run visibilidade, com ?fantasma=1): boneco de teste parado à frente da câmera. */
-      visibilidade: ghosts ? testDummy(ghosts.players, me) : null,
+      visibilidade: ghosts ? testDummy(ghosts.players, me, camera) : null,
     });
   }
   return { speedLines, combatFx };
@@ -140,9 +141,11 @@ export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, 
  * F5-11: o primeiro jogador falso do ?fantasma=1 vira o boneco de teste (os outros somem). `place`
  * põe o boneco parado, em pé, a `dist` m à frente do olhar e `side` m para a direita, no chão do
  * jogador, virado para a câmera; `show(false)` esconde (como morto: sem boneco e sem aura).
- * Os jogadores falsos são lidos a cada quadro, então mudar o estado deles basta.
+ * Os jogadores falsos são lidos a cada quadro, então mudar o estado deles basta. `screenBox()` diz onde o
+ * boneco (com o nome em cima) fica na tela, de 0 a 1 a partir do canto de cima à esquerda, para a medição
+ * ignorar o que muda fora dele entre as fotos (letreiro que pisca, vapor, pingos do cenário).
  */
-export function testDummy(players, me) {
+export function testDummy(players, me, camera = null) {
   const [dummy, ...others] = players;
   return {
     place(dist, side) {
@@ -160,6 +163,25 @@ export function testDummy(players, me) {
     },
     show(visible) {
       dummy.dead = !visible;
+    },
+    screenBox() {
+      if (!camera) return null;
+      camera.updateMatrixWorld?.();
+      const p = dummy.pos;
+      const r = PLAYER.RADIUS + 0.45; // corpo, braços e contorno
+      const top = PLAYER.HEIGHT + 0.9; // nome em cima da cabeça
+      const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+      const v = new Vector3();
+      for (const dx of [-r, r]) for (const dz of [-r, r]) for (const dy of [0, top]) {
+        v.set(p.x + dx, p.y + dy, p.z + dz).project(camera);
+        const x = (v.x + 1) / 2;
+        const y = (1 - v.y) / 2;
+        box.x0 = Math.min(box.x0, x);
+        box.x1 = Math.max(box.x1, x);
+        box.y0 = Math.min(box.y0, y);
+        box.y1 = Math.max(box.y1, y);
+      }
+      return box;
     },
   };
 }

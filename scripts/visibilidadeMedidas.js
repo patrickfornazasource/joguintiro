@@ -124,6 +124,19 @@ export function ringAround(mask, w, h, r) {
   return big;
 }
 
+/** Apaga da máscara (no lugar) o que fica fora do retângulo `region` (pixels, fim exclusivo). */
+export function keepInside(mask, w, h, { x0, y0, x1, y1 }) {
+  const ax = Math.max(0, Math.floor(x0));
+  const ay = Math.max(0, Math.floor(y0));
+  const bx = Math.min(w, Math.ceil(x1));
+  const by = Math.min(h, Math.ceil(y1));
+  for (let y = 0; y < h; y++) {
+    const inRow = y >= ay && y < by;
+    for (let x = 0; x < w; x++) if (!inRow || x < ax || x >= bx) mask[y * w + x] = 0;
+  }
+  return mask;
+}
+
 function countOn(mask) {
   let n = 0;
   for (let i = 0; i < mask.length; i++) n += mask[i];
@@ -132,15 +145,20 @@ function countOn(mask) {
 
 /**
  * Mede um ponto do mapa a partir de duas fotos em cinza do mesmo lugar: com o boneco de teste (`withPlayer`)
- * e sem ele (`withoutPlayer`). O boneco é o que mudou entre as fotos (sem as manchas pequenas).
- * @param {{ withPlayer: Uint8Array, withoutPlayer: Uint8Array, w: number, h: number }} shots
+ * e sem ele (`withoutPlayer`). O boneco é o que mudou entre as fotos (sem as manchas pequenas). Com
+ * `region` (pixels), só conta o que mudou dentro dela: o cenário animado (letreiro que pisca, vapor,
+ * pingos) muda entre as fotos longe do boneco e não pode entrar na conta como se fosse ele.
+ * @param {{ withPlayer: Uint8Array, withoutPlayer: Uint8Array, w: number, h: number,
+ *   region?: { x0: number, y0: number, x1: number, y1: number }|null }} shots
  * @param {{ LIMIAR_DIFERENCA: number, MANCHA_MINIMA: number, ANEL_PX: number, ESCURO: number }} cfg
  * @returns {{ brilhoMedio: number, escurosPct: number, area: number, jogador: number, fundo: number,
  *   contraste: number, cenarioMaisClaroPct: number }}
  */
-export function measurePoint({ withPlayer, withoutPlayer, w, h }, cfg) {
+export function measurePoint({ withPlayer, withoutPlayer, w, h, region = null }, cfg) {
   if (withPlayer.length !== w * h || withoutPlayer.length !== w * h) throw new Error('tamanho da imagem não bate com largura x altura');
-  const player = keepBlobs(diffMask(withPlayer, withoutPlayer, cfg.LIMIAR_DIFERENCA), w, h, cfg.MANCHA_MINIMA);
+  const changed = diffMask(withPlayer, withoutPlayer, cfg.LIMIAR_DIFERENCA);
+  if (region) keepInside(changed, w, h, region);
+  const player = keepBlobs(changed, w, h, cfg.MANCHA_MINIMA);
   const area = countOn(player);
   const brilhoMedio = meanGray(withoutPlayer);
   const escurosPct = shareBelow(withoutPlayer, cfg.ESCURO);

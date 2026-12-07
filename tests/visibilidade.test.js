@@ -154,3 +154,35 @@ test('boneco de teste: à frente da câmera, parado, e o outro falso some', () =
   d.show(true);
   assert.equal(players[0].dead, false);
 });
+
+test('medição: com a região do boneco, o que pisca longe dele não conta', () => {
+  const w = 40;
+  const h = 20;
+  const without = new Uint8Array(w * h).fill(20);
+  const withP = new Uint8Array(without);
+  // Boneco claro em x 5..9, y 5..14; um letreiro piscando longe dele (x 30..37, y 2..9).
+  for (let y = 5; y < 15; y++) for (let x = 5; x < 10; x++) withP[y * w + x] = 120;
+  for (let y = 2; y < 10; y++) for (let x = 30; x < 38; x++) withP[y * w + x] = 200;
+  const cfg = { LIMIAR_DIFERENCA: 10, MANCHA_MINIMA: 4, ANEL_PX: 2, ESCURO: 32 };
+  const sem = measurePoint({ withPlayer: withP, withoutPlayer: without, w, h }, cfg);
+  const com = measurePoint({ withPlayer: withP, withoutPlayer: without, w, h, region: { x0: 2, y0: 2, x1: 13, y1: 18 } }, cfg);
+  assert.equal(sem.area, 50 + 64);
+  assert.equal(com.area, 50);
+  assert.equal(com.jogador, 120);
+  assert.equal(com.fundo, 20);
+});
+
+test('boneco de teste: retângulo na tela em volta dele (0 a 1, de cima à esquerda)', async () => {
+  const { PerspectiveCamera } = await import('three');
+  const camera = new PerspectiveCamera(75, 16 / 9, 0.1, 100);
+  camera.position.set(0, 1.6, 0);
+  camera.updateMatrixWorld();
+  const players = [{ pos: { x: 0, y: 0, z: 0 }, dead: false }];
+  const me = { yaw: 0, player: { pos: { x: 0, y: 0, z: 0 } } };
+  const d = testDummy(players, me, camera);
+  d.place(6, 0);
+  const b = d.screenBox();
+  assert.ok(b.x0 < 0.5 && b.x1 > 0.5, 'centrado na horizontal');
+  assert.ok(b.y0 < 0.5 && b.y1 > 0.5 && b.y1 < 1, 'pés abaixo do meio e cabeça acima');
+  assert.equal(testDummy(players, me).screenBox(), null);
+});

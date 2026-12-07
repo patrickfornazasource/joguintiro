@@ -625,6 +625,7 @@ const loop = createLoop({
     // No desenho por software o jogo fica pronto no primeiro quadro, sem esperar as armas .glb (que
     // terminam de carregar depois); quem precisa delas espera window.__ARMAS_PRONTAS.
     window.__ARMAS_PRONTAS = viewmodel.loaded;
+    if (remotePlayers) window.__CORREDOR_PRONTO = remotePlayers.modelReady; // npm run visibilidade (F5-11)
     if (!window.__READY && (viewmodel.loaded || softwareGpu)) window.__READY = true;
     window.__FRAMES = (window.__FRAMES ?? 0) + 1; // quadros completos (npm run shot confere que o jogo segue)
   },

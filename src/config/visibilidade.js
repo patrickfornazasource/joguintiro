@@ -9,7 +9,8 @@
 // cinza. No cenário final do Artista (art/neon-1 em 6b0db79) os mínimos ficaram iguais: 12 pontos passam,
 // e treino 1 e treino 10 falham com 41,1% e 39,4% do cenário mais claro que o jogador (chão claro da faixa
 // de largada). No main com o PR #92 mesclado (de70a4a) os 14 pontos passam (pior contraste 47,5, pior
-// brilho 14,0, pior mais claro 7,9%). Não afrouxar além de contraste 25 ou 35% mais claro: aí o problema é do cenário.
+// brilho 14,0, pior mais claro 7,9%). No main com o #93 (506ca92, WebGPU com pós, corredor novo) 11 passam e
+// sandbox 3, treino 3 e treino 9 falham por contraste (22, 29 e 28): visual do corredor, não da medição. Não afrouxar além de contraste 25 ou 35% mais claro: aí o problema é do cenário.
 // Os números de cada ponto e a margem de cada mínimo estão em docs/tarefas/F5-11.md.
 
 export const VISIBILIDADE = Object.freeze({
@@ -37,6 +38,11 @@ export const VISIBILIDADE = Object.freeze({
   LIMIAR_DIFERENCA: 10,
   /** Manchas soltas menores que isto (pixels) não contam como boneco (algo que piscou entre as fotos). */
   MANCHA_MINIMA: 60,
+  /**
+   * Folga (pixels) em volta do retângulo onde o boneco aparece na tela: só o que muda ali dentro conta
+   * como boneco (o cenário animado pisca e solta vapor longe dele). A folga cobre o brilho em volta.
+   */
+  REGIAO_FOLGA_PX: 30,
   /** Largura do anel de fundo em volta do boneco (pixels). */
   ANEL_PX: 14,
   /** Pixel abaixo disto conta como escuro (só para a tabela, como no teste do Artista). */
