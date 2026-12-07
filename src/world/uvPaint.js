@@ -12,19 +12,21 @@
 //   brilho (`level`) que ela devolve.
 // A cintilação só tira brilho; a frente do acender puxa para a cor CORE_GLOW por um instante.
 //
-// Cores e brilhos vêm do contrato de arte do Artista (artPalette.js, lido por
-// src/config/paletaFonte.js): UV_PAINT_COLORS e BLOOM_SCALE.UV_PAINT_ACTIVE (aceso, acima do limiar
+// Cores e brilhos vêm do contrato de arte do Artista (src/config/artPalette.js): UV_PAINT_COLORS e BLOOM_SCALE.UV_PAINT_ACTIVE (aceso, acima do limiar
 // do bloom) e UV_PAINT_WARN_DIM (parte fraca do piscar, abaixo). Na qualidade baixa, sem a
 // cintilação em pontinhos.
 //
 // Tudo é criado ao abrir o jogo (uma peça e dois materiais por bloco) e só muda de visibilidade e de
 // números (uniforms) depois: nada de objeto, forma ou programa de desenho novo no meio da partida.
 // Todos os blocos usam o mesmo programa de desenho (mesmo customProgramCacheKey).
+// F5-10: o efeito é feito de nós (TSL), que rodam no WebGPU e na reserva WebGL2.
 import * as THREE from 'three';
+import { MeshStandardNodeMaterial, LineBasicNodeMaterial } from 'three/webgpu';
+import { uniform, positionWorld, distance, smoothstep, floor, fract, sin, dot, vec3, vec4, float, mix, length, materialColor, materialEmissive } from 'three/tsl';
 import { UV } from '../../shared/constants.js';
 import { uvWarnState, uvContactPoint, farthestCornerDistance } from '../../shared/uv/paint.js';
 import { UV_LIT_VIEW, UV_LIT_FX } from '../config/uvPaint.js';
-import { getArtQuality } from '../config/paletaFonte.js';
+import { getArtQuality } from '../config/artPalette.js';
 
 const TAU = Math.PI * 2;
 
@@ -60,71 +62,56 @@ export function uvFlicker(time, seed = 0, fx = UV_LIT_FX) {
   return 1 - fx.FLICKER_DEPTH * (0.5 + 0.25 * a + 0.25 * b);
 }
 
-// Trechos de shader somados aos materiais padrão do Three.js (onBeforeCompile).
-const VERT_HEAD = '#include <common>\nvarying vec3 vUvWorld;';
-const VERT_BODY = '#include <project_vertex>\nvUvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;';
-const FRAG_HEAD = `#include <common>
-varying vec3 vUvWorld;
-uniform vec3 uUvContact;
-uniform float uUvReveal;
-uniform float uUvFront;
-uniform float uUvFrontWidth;
-uniform float uUvFrontMix;
-uniform vec3 uUvCore;
-uniform vec3 uUvTint;
-uniform float uUvLevel;
-uniform float uUvFlicker;
-uniform float uUvTime;
-uniform float uUvSeed;
-uniform float uUvSparkleCell;
-uniform float uUvSparkleDepth;
-uniform float uUvSparkleRate;
-`;
-const FRAG_REVEAL = `#include <clipping_planes_fragment>
-float uvDist = distance(vUvWorld, uUvContact);
-if (uvDist > uUvReveal) discard;
-float uvFrontK = uUvFront * smoothstep(uUvReveal - uUvFrontWidth, uUvReveal, uvDist) * uUvFrontMix;
-vec3 uvCell = floor(vUvWorld / uUvSparkleCell);
-float uvRnd = fract(sin(dot(uvCell, vec3(12.9898, 78.233, 37.719)) + uUvSeed) * 43758.5453);
-float uvSparkle = 1.0 - uUvSparkleDepth * (0.5 + 0.5 * sin(uUvTime * uUvSparkleRate * 6.2831853 + uvRnd * 6.2831853));
-float uvBright = uUvLevel * uUvFlicker * uvSparkle;`;
-const FRAG_COLOR = `#include <color_fragment>
-diffuseColor.rgb = mix(diffuseColor.rgb * uUvTint, uUvCore, uvFrontK) * uvBright;`;
-const FRAG_EMISSIVE = `#include <emissivemap_fragment>
-totalEmissiveRadiance = mix(totalEmissiveRadiance * uUvTint, uUvCore * length(emissive), uvFrontK) * uvBright;`;
-
-/** Números do efeito de um bloco (uniforms). `time` é o mesmo objeto para todos os blocos. */
+/** Números do efeito de um bloco (uniforms de nós). `time` é o mesmo nó para todos os blocos. */
 function blockUniforms(time, seed, sparkle, core) {
   return {
-    uUvContact: { value: new THREE.Vector3() },
-    uUvReveal: { value: 1e6 },
-    uUvFront: { value: 0 },
-    uUvFrontWidth: { value: UV_LIT_FX.FRONT_WIDTH },
-    uUvFrontMix: { value: UV_LIT_FX.FRONT_MIX },
-    uUvCore: { value: core },
-    uUvTint: { value: new THREE.Vector3(1, 1, 1) },
-    uUvLevel: { value: 1 },
-    uUvFlicker: { value: 1 },
+    uUvContact: uniform(new THREE.Vector3()),
+    uUvReveal: uniform(1e6),
+    uUvFront: uniform(0),
+    uUvFrontWidth: uniform(UV_LIT_FX.FRONT_WIDTH),
+    uUvFrontMix: uniform(UV_LIT_FX.FRONT_MIX),
+    uUvCore: uniform(core),
+    uUvTint: uniform(new THREE.Vector3(1, 1, 1)),
+    uUvLevel: uniform(1),
+    uUvFlicker: uniform(1),
     uUvTime: time,
-    uUvSeed: { value: seed },
-    uUvSparkleCell: { value: UV_LIT_FX.SPARKLE_CELL },
-    uUvSparkleDepth: { value: sparkle ? UV_LIT_FX.SPARKLE_DEPTH : 0 },
-    uUvSparkleRate: { value: UV_LIT_FX.SPARKLE_RATE },
+    uUvSeed: uniform(seed),
+    uUvSparkleCell: uniform(UV_LIT_FX.SPARKLE_CELL),
+    uUvSparkleDepth: uniform(sparkle ? UV_LIT_FX.SPARKLE_DEPTH : 0),
+    uUvSparkleRate: uniform(UV_LIT_FX.SPARKLE_RATE),
   };
 }
 
-/** Põe o efeito da Tinta UV num material padrão (malha ou contorno), com os números `uniforms`. */
+/**
+ * Nós do efeito (F5-06 portado para TSL na F5-10, mesma conta do shader antigo): o que já acendeu
+ * (`mask`, o resto é descartado), quanto a frente do acender puxa para CORE (`frontK`) e o brilho
+ * de agora com cintilação em pontinhos (`bright`).
+ */
+export function uvEffectNodes(u) {
+  const dist = distance(positionWorld, u.uUvContact);
+  const mask = dist.lessThanEqual(u.uUvReveal);
+  const frontK = u.uUvFront.mul(smoothstep(u.uUvReveal.sub(u.uUvFrontWidth), u.uUvReveal, dist)).mul(u.uUvFrontMix);
+  const cell = floor(positionWorld.div(u.uUvSparkleCell));
+  const rnd = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719)).add(u.uUvSeed)).mul(43758.5453));
+  const tau = Math.PI * 2;
+  const sparkle = float(1).sub(u.uUvSparkleDepth.mul(sin(u.uUvTime.mul(u.uUvSparkleRate).mul(tau).add(rnd.mul(tau))).mul(0.5).add(0.5)));
+  const bright = u.uUvLevel.mul(u.uUvFlicker).mul(sparkle);
+  return { mask, frontK, bright };
+}
+
+/**
+ * Põe o efeito da Tinta UV num material de nós (malha ou contorno), com os números `uniforms`:
+ * cor = mix(cor x tom, CORE, frente) x brilho; brilho próprio (só a malha) igual, com CORE na
+ * força do emissivo.
+ */
 function withUvEffect(material, uniforms) {
   material.userData.uv = uniforms;
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', VERT_HEAD).replace('#include <project_vertex>', VERT_BODY);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', FRAG_HEAD)
-      .replace('#include <clipping_planes_fragment>', FRAG_REVEAL)
-      .replace('#include <color_fragment>', FRAG_COLOR)
-      .replace('#include <emissivemap_fragment>', FRAG_EMISSIVE);
-  };
+  const { mask, frontK, bright } = uvEffectNodes(uniforms);
+  material.maskNode = mask;
+  material.colorNode = vec4(mix(materialColor.mul(uniforms.uUvTint), uniforms.uUvCore, frontK).mul(bright), 1);
+  if (material.isMeshStandardNodeMaterial) {
+    material.emissiveNode = mix(materialEmissive.mul(uniforms.uUvTint), uniforms.uUvCore.mul(length(materialEmissive)), frontK).mul(bright);
+  }
   // Mesmo programa de desenho para todos os blocos (só os números mudam).
   material.customProgramCacheKey = () => 'tinta-uv-f5-06';
   return material;
@@ -141,7 +128,7 @@ export function createUvPaintLayer(scene, state, { quality = getArtQuality() } =
   group.name = 'tinta-uv';
   const geometry = new THREE.BoxGeometry(1, 1, 1);
   const edges = new THREE.EdgesGeometry(geometry);
-  const time = { value: 0 }; // relógio da cintilação, o mesmo para todos os blocos
+  const time = uniform(0); // relógio da cintilação, o mesmo para todos os blocos
   let sparkle = quality !== 'baixa' || UV_LIT_FX.LOW_QUALITY_SPARKLE;
   const core = new THREE.Color(UV_LIT_VIEW.CORE);
   const dimTint = uvWarnTint();
@@ -155,7 +142,7 @@ export function createUvPaintLayer(scene, state, { quality = getArtQuality() } =
     part.position.set((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
     const size = [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z];
     const uniforms = blockUniforms(time, i * 1.618, sparkle, core);
-    const material = withUvEffect(new THREE.MeshStandardMaterial({
+    const material = withUvEffect(new MeshStandardNodeMaterial({
       color: UV_LIT_VIEW.COLOR,
       emissive: UV_LIT_VIEW.EMISSIVE,
       emissiveIntensity: UV_LIT_VIEW.EMISSIVE_INTENSITY,
@@ -163,7 +150,7 @@ export function createUvPaintLayer(scene, state, { quality = getArtQuality() } =
     const mesh = new THREE.Mesh(geometry, material);
     mesh.scale.set(...size);
     mesh.userData.boxType = 'uv-aceso';
-    const outline = new THREE.LineSegments(edges, withUvEffect(new THREE.LineBasicMaterial({ color: UV_LIT_VIEW.EDGE }), uniforms));
+    const outline = new THREE.LineSegments(edges, withUvEffect(new LineBasicNodeMaterial({ color: UV_LIT_VIEW.EDGE }), uniforms));
     outline.scale.set(...size);
     part.add(mesh, outline);
     part.visible = false;

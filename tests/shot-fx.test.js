@@ -13,7 +13,7 @@ import { boxHitNormal, impactMark, sparkVelocities, sparkPosition, fadeAt, creat
 import { createTracers } from '../src/world/tracers.js';
 import { iniciarEfeitosVisuais } from '../src/world/visualFx.js';
 import { SHOT_FX } from '../src/config/shotFx.js';
-import { SHOT_COLORS, BLOOM_LIMIAR, BLOOM_SCALE, HIERARCHY, setArtQuality } from '../src/config/paletaFonte.js';
+import { SHOT_COLORS, BLOOM_LIMIAR, BLOOM_SCALE, HIERARCHY, setArtQuality } from '../src/config/artPalette.js';
 
 const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
 const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
@@ -324,7 +324,7 @@ test('main.js: os tiros passam o evento inteiro (lado e caixa) e os efeitos entr
   const code = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.match(code, /tracers\.add\(e\.origin, e\.dir, e\.point, e\.weapon, e\)/);
   assert.equal(code.split('\n').filter((l) => /iniciarEfeitosVisuais\(/.test(l)).length, 1);
-  assert.match(code, /iniciarEfeitosVisuais\(\{[^}]*tracers, netClient \}\)/);
+  assert.match(code, /iniciarEfeitosVisuais\(\{[^}]*tracers, netClient[^}]*\}\)/);
 });
 
 // ---- Captura automática (backlog do #90) ----
@@ -350,8 +350,8 @@ test('captura: --conferir-uv e --conferir-acender-uv vão para a estação 11 do
   assert.match(ci, /--conferir-tiro --out tiro\.png/, 'captura dos efeitos de tiro no CI');
 });
 
-test('espelho do contrato de arte: padrões do Artista (qualidade média, brilho 1, bloom 0,36) e efeitos inteiros na média', async () => {
-  const { artSettings } = await import('../src/config/paletaFonte.js');
+test('contrato de arte do Artista (artPalette.js): padrões (qualidade média, brilho 1, bloom 0,36) e efeitos inteiros na média', async () => {
+  const { artSettings } = await import('../src/config/artPalette.js');
   assert.equal(artSettings.brightness, 1);
   assert.equal(artSettings.bloomStrength, 0.36);
   const fx = createTracers(new THREE.Scene());

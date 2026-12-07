@@ -14,11 +14,12 @@
     "build": "vite build",
     "test": "node --test \"tests/*.test.js\"",
     "shot": "node scripts/shot.js",
-    "loadtest": "node scripts/loadtest.js"
+    "loadtest": "node scripts/loadtest.js",
+    "desempenho": "node scripts/desempenho.js"
   },
   "dependencies": {
     "lil-gui": "^0.20.0",
-    "three": "^0.170.0",
+    "three": "^0.187.0",
     "ws": "^8.23.1"
   },
   "devDependencies": {

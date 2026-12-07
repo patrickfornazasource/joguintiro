@@ -1,7 +1,7 @@
 // Constantes visuais da câmera e do HUD (F1-18). Só imagem: não mudam a física.
 // Os números de balanceamento do jogo continuam em shared/constants.js.
 import { VIEW } from '../../shared/constants.js';
-import { SHOT_COLORS, BLOOM_SCALE } from './paletaFonte.js';
+import { SHOT_COLORS, BLOOM_SCALE } from './artPalette.js';
 
 const DEG = Math.PI / 180;
 
