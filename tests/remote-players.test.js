@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ghostPlayers, resolveAnimState, detectWallSide, RUNNER_CLIPS } from '../src/world/remotePlayers.js';
+import { ghostPlayers, resolveAnimState, detectWallSide, detectWallContact, detectRailRide, computeLandingStrength, RUNNER_CLIPS } from '../src/world/remotePlayers.js';
 import { WEAPON_IDS, WEAPON_POSES, STATE_WEAPON_OFFSETS, remoteSwapPose, normalizeWeaponId } from '../src/world/remoteWeapons.js';
 import { PLAYER } from '../shared/constants.js';
 import { playerBox } from '../shared/combat/playerBox.js';
@@ -112,4 +112,23 @@ test('Armas remotas: remoteSwapPose guarda na primeira metade, troca no meio e s
   assert.ok(draw.swapped && draw.y < 0, 'sacando traz arma nova de baixo');
   assert.equal(end.y, 0);
   assert.equal(end.leftFactor, 1);
+});
+
+test('Movimento 3p: detectWallContact retorna ponto na superficie da parede, detectRailRide e computeLandingStrength funcionam', () => {
+  const map = {
+    boxes: [
+      { min: { x: -2.0, y: 0, z: -5 }, max: { x: -0.5, y: 4, z: 5 } },
+      { type: 'rail', min: { x: 4.9, y: 1.0, z: -4 }, max: { x: 5.1, y: 1.1, z: 4 } },
+    ],
+  };
+  const wc = detectWallContact({ pos: { x: 0, y: 0, z: 0 }, yaw: 0 }, map);
+  assert.equal(wc.side, 'L');
+  assert.ok(wc.point && Math.abs(wc.point.x - (-0.5)) < 1e-4, 'ponto de contato deve ficar na face da parede');
+
+  assert.equal(detectRailRide({ pos: { x: 5.0, y: 1.15, z: 0 }, vel: { x: 0, y: 0, z: -9 }, onGround: false, wallrun: false, dead: false }, map), true);
+  assert.equal(detectRailRide({ pos: { x: 5.0, y: 1.15, z: 0 }, vel: { x: 0, y: 0, z: -9 }, onGround: true, wallrun: false, dead: false }, map), false);
+
+  assert.equal(computeLandingStrength(2.0), 0);
+  assert.ok(computeLandingStrength(7.0) > 0.2 && computeLandingStrength(7.0) < 0.6);
+  assert.equal(computeLandingStrength(20.0), 1.0);
 });

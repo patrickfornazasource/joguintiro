@@ -14,6 +14,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { NET, PLAYER, REMOTE_VIEW } from '../../shared/constants.js';
 import { playerBox } from '../../shared/combat/playerBox.js';
+import { BOX_TYPES, railSegment } from '../../shared/maps/format.js';
 import { colorOf } from '../../shared/net/colors.js';
 import { BLOOM_SCALE, getArtQuality } from '../config/artPalette.js';
 import { limitarTexturas } from './limitarTexturas.js';
@@ -54,6 +55,9 @@ const FADE_TIME = Object.freeze({
 
 const DIE_HIDE_AFTER_S = 1.85;
 const SHOOT_RECOIL_DECAY = 9.5;
+const LAND_SQUAT_DURATION = 0.28;
+const WALL_PUSH_DURATION = 0.24;
+const DASH_LUNGE_DURATION = 0.22;
 const SHOOT_TRACK_BONES = new Set(['Chest', 'UpperArmR', 'ForearmR']);
 
 /** Caixa unitária usada apenas enquanto o .glb ainda carrega nos primeiros milissegundos. */
@@ -194,44 +198,103 @@ export function resolveAnimState(p, { wallSide = 'R', prevState = 'Idle' } = {})
 }
 
 /**
- * Descobre se a parede da corrida na parede está à esquerda ('L') ou direita ('R') do jogador
+ * Descobre o lado ('L'/'R') e o ponto de contato real da mão na superfície da parede mais próxima
  * usando as caixas do mapa (sem mudar protocolo de rede).
  */
-export function detectWallSide(p, map) {
-  if (p?.wallSide === 'L' || p?.wallSide === 'R') return p.wallSide;
+export function detectWallContact(p, map) {
+  const forcedSide = (p?.wallSide === 'L' || p?.wallSide === 'R') ? p.wallSide : null;
   const boxes = map?.boxes;
-  if (!boxes || !p?.pos) return 'R';
+  if (!boxes || !p?.pos) return { side: forcedSide ?? 'R', point: null, dist: Infinity };
 
   const yaw = Number.isFinite(p.yaw) ? p.yaw : 0;
+  const fx = -Math.sin(yaw);
+  const fz = -Math.cos(yaw);
   const rx = Math.cos(yaw);
   const rz = -Math.sin(yaw);
-  const midY = p.pos.y + PLAYER.HEIGHT * 0.5;
-  const probe = PLAYER.RADIUS + 0.55;
+  const handY = p.pos.y + PLAYER.HEIGHT * 0.68;
+  const probe = PLAYER.RADIUS + 0.58;
 
   let bestLeft = Infinity;
   let bestRight = Infinity;
+  let leftPt = null;
+  let rightPt = null;
 
   for (let i = 0; i < boxes.length; i++) {
     const b = boxes[i];
     if (b.uv && !b.solid) continue;
-    if (midY < b.min.y || midY > b.max.y) continue;
+    if (handY < b.min.y || handY > b.max.y) continue;
 
-    // Ponto mais próximo da caixa ao jogador no plano XZ
-    const cx = clamp(p.pos.x, b.min.x, b.max.x);
-    const cz = clamp(p.pos.z, b.min.z, b.max.z);
-    const dx = cx - p.pos.x;
-    const dz = cz - p.pos.z;
+    // Ponto mais próximo da parede ligeiramente à frente do ombro (para a mão deslizar na frente).
+    const px = p.pos.x + fx * 0.14;
+    const pz = p.pos.z + fz * 0.14;
+    const cx = clamp(px, b.min.x, b.max.x);
+    const cz = clamp(pz, b.min.z, b.max.z);
+    const dx = cx - px;
+    const dz = cz - pz;
     const dist = Math.hypot(dx, dz);
     if (dist > probe || dist < 1e-4) continue;
 
     const sideDot = (dx * rx + dz * rz) / dist;
-    if (sideDot > 0.35 && dist < bestRight) bestRight = dist;
-    else if (sideDot < -0.35 && dist < bestLeft) bestLeft = dist;
+    if (sideDot > 0.35 && dist < bestRight) {
+      bestRight = dist;
+      rightPt = { x: cx, y: handY, z: cz };
+    } else if (sideDot < -0.35 && dist < bestLeft) {
+      bestLeft = dist;
+      leftPt = { x: cx, y: handY, z: cz };
+    }
   }
 
-  if (bestLeft < bestRight) return 'L';
-  if (bestRight < bestLeft) return 'R';
-  return 'R';
+  if (forcedSide === 'L') return { side: 'L', point: leftPt, dist: bestLeft };
+  if (forcedSide === 'R') return { side: 'R', point: rightPt, dist: bestRight };
+  if (bestLeft < bestRight) return { side: 'L', point: leftPt, dist: bestLeft };
+  if (bestRight < bestLeft) return { side: 'R', point: rightPt, dist: bestRight };
+  return { side: 'R', point: null, dist: Infinity };
+}
+
+/** Compatibilidade: devolve apenas o lado ('L' ou 'R') da parede na corrida na parede. */
+export function detectWallSide(p, map) {
+  return detectWallContact(p, map).side;
+}
+
+/**
+ * Deduz se o jogador remoto está deslizando num corrimão do mapa (não há flag de corrimão no
+ * protocolo de rede): fora do chão, fora da parede, pés perto de um trilho e velocidade alinhada.
+ */
+export function detectRailRide(p, map) {
+  const boxes = map?.boxes;
+  if (!boxes || !p?.pos || !p?.vel || p.onGround || p.wallrun || p.dead) return false;
+  const speed = Math.hypot(p.vel.x, p.vel.y, p.vel.z);
+  if (speed < 3.5) return false;
+
+  for (let i = 0; i < boxes.length; i++) {
+    const b = boxes[i];
+    if (b.type !== BOX_TYPES.RAIL) continue;
+    const seg = railSegment(b);
+    if (!seg) continue;
+    const dx = seg.to.x - seg.from.x;
+    const dy = seg.to.y - seg.from.y;
+    const dz = seg.to.z - seg.from.z;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 1e-4) continue;
+    const tx = dx / len;
+    const ty = dy / len;
+    const tz = dz / len;
+    const proj = clamp((p.pos.x - seg.from.x) * tx + (p.pos.y - seg.from.y) * ty + (p.pos.z - seg.from.z) * tz, 0, len);
+    const cx = seg.from.x + tx * proj;
+    const cy = seg.from.y + ty * proj;
+    const cz = seg.from.z + tz * proj;
+    const dist = Math.hypot(p.pos.x - cx, p.pos.y - cy, p.pos.z - cz);
+    if (dist > 0.48) continue;
+    const align = Math.abs(p.vel.x * tx + p.vel.y * ty + p.vel.z * tz) / speed;
+    if (align > 0.75) return true;
+  }
+  return false;
+}
+
+/** Força de agachamento ao pousar (0..1) proporcional à velocidade vertical da queda (m/s). */
+export function computeLandingStrength(fallSpeed) {
+  if (!(fallSpeed > 3.5)) return 0;
+  return clamp((fallSpeed - 3.5) / 13.0, 0.18, 1.0);
 }
 
 /**
@@ -315,7 +378,11 @@ function createAvatar() {
   let rigScene = null;
   let mixer = null;
   const actions = new Map();
-  const bones = { Head: null, Chest: null, UpperArmR: null, ForearmR: null, UpperArmL: null, ForearmL: null };
+  const bones = {
+    Head: null, Chest: null,
+    UpperArmR: null, ForearmR: null, UpperArmL: null, ForearmL: null,
+    ThighL: null, ShinL: null, ThighR: null, ShinR: null,
+  };
   const weaponRig = createRemoteWeaponRig(rigHolder, root);
   let currentState = null;
   let currentAction = null;
@@ -329,6 +396,17 @@ function createAvatar() {
   let shootRecoil = 0;
   let smoothedPitch = 0;
   let smoothedLeanZ = 0;
+  // Estados dinâmicos deduzidos da velocidade/transições já replicadas (pouso, pulo na parede, impulso).
+  let prevOnGround = true;
+  let prevWallrun = false;
+  let prevSpeed = 0;
+  let prevVy = 0;
+  let peakFallSpeed = 0;
+  let landTimer = LAND_SQUAT_DURATION;
+  let landStrength = 0;
+  let wallPushTimer = 0;
+  let wallPushSide = 'L';
+  let dashTimer = 0;
 
   function applyPlayerColor(colorHex) {
     _tmpColor.set(colorHex);
@@ -538,6 +616,7 @@ function createAvatar() {
         const yaw = Number.isFinite(p.yaw) ? p.yaw : 0;
         const rawPitch = clamp(Number.isFinite(p.pitch) ? p.pitch : 0, -1.05, 1.05);
         const vx = p.vel?.x ?? 0;
+        const vy = p.vel?.y ?? 0;
         const vz = p.vel?.z ?? 0;
         const speed = Math.hypot(vx, vz);
         const fx = -Math.sin(yaw);
@@ -547,11 +626,66 @@ function createAvatar() {
         const fwdSpeed = vx * fx + vz * fz;
         const sideSpeed = vx * rx + vz * rz;
 
-        const wallSide = p.wallrun ? detectWallSide(p, map) : 'R';
-        const nextState = resolveAnimState(p, { wallSide, prevState: currentState ?? 'Idle' });
+        const wallContact = (p.wallrun || p.wallSide) ? detectWallContact(p, map) : null;
+        const wallSide = wallContact?.side ?? 'R';
+        const onRail = detectRailRide(p, map);
+        const nextState = onRail
+          ? 'Crouch'
+          : resolveAnimState(p, { wallSide, prevState: currentState ?? 'Idle' });
         transitionTo(nextState, justRespawned || Number.isFinite(p.animTime));
 
-        // Velocidade de reprodução casada à velocidade no chão (evita deslize de pés).
+        // Dedução de pouso proporcional à queda, pulo na parede e impulso/dash pelo estado replicado.
+        const onGroundNow = p.onGround !== false;
+        if (!Number.isFinite(p.animTime)) {
+          if (!onGroundNow && !p.wallrun && !onRail) {
+            peakFallSpeed = Math.max(peakFallSpeed, -vy);
+          } else if (onGroundNow && !prevOnGround) {
+            const strength = computeLandingStrength(peakFallSpeed);
+            if (strength > 0) {
+              landStrength = strength;
+              landTimer = 0;
+            }
+            peakFallSpeed = 0;
+          } else if (p.wallrun || onRail) {
+            peakFallSpeed = 0;
+          }
+
+          if (prevWallrun && !p.wallrun && vy > 1.5) {
+            wallPushTimer = WALL_PUSH_DURATION;
+          } else if (!onGroundNow && !p.wallrun && (vy - prevVy) > 4.5) {
+            const nearWall = detectWallContact(p, map);
+            if (nearWall.dist < 0.7) {
+              wallPushSide = nearWall.side;
+              wallPushTimer = WALL_PUSH_DURATION;
+            }
+          }
+          if (p.wallrun) wallPushSide = wallSide;
+
+          if (!p.low && (speed - prevSpeed) > 4.8 && speed > 10.5) {
+            dashTimer = DASH_LUNGE_DURATION;
+          }
+
+          if (landTimer < LAND_SQUAT_DURATION) landTimer = Math.min(LAND_SQUAT_DURATION, landTimer + stepDt);
+          if (wallPushTimer > 0) wallPushTimer = Math.max(0, wallPushTimer - stepDt);
+          if (dashTimer > 0) dashTimer = Math.max(0, dashTimer - stepDt);
+        }
+        prevOnGround = onGroundNow;
+        prevWallrun = !!p.wallrun;
+        prevSpeed = speed;
+        prevVy = vy;
+
+        const landDip = Number.isFinite(p.landImpact)
+          ? clamp(p.landImpact, 0, 1)
+          : (landTimer < LAND_SQUAT_DURATION ? landStrength * Math.sin(Math.PI * (landTimer / LAND_SQUAT_DURATION)) : 0);
+        const wallPush = Number.isFinite(p.wallPushImpact)
+          ? clamp(p.wallPushImpact, 0, 1)
+          : (wallPushTimer > 0 ? wallPushTimer / WALL_PUSH_DURATION : 0);
+        const activePushSide = (p.wallSide === 'L' || p.wallSide === 'R') ? p.wallSide : wallPushSide;
+        const dashAmount = Number.isFinite(p.dashImpact)
+          ? clamp(p.dashImpact, 0, 1)
+          : (dashTimer > 0 ? Math.sin(Math.PI * (dashTimer / DASH_LUNGE_DURATION)) : 0);
+
+        // Velocidade de reprodução casada à velocidade no chão/parede (evita deslize de pés).
         if (currentAction) {
           const baseSpeed = STRIDE_SPEED[nextState];
           if (baseSpeed) {
@@ -570,13 +704,15 @@ function createAvatar() {
         }
         shootRecoil = Math.max(0, shootRecoil - stepDt * SHOOT_RECOIL_DECAY);
 
-        // Inclinação lateral sutil ao strafar (corrida na parede já traz sua própria inclinação no clipe).
-        const targetLeanZ = p.wallrun ? 0 : clamp(-sideSpeed * 0.007, -0.10, 0.10);
+        // Inclinação lateral sutil ao strafar + impulso para fora ao pular da parede + lean no dash.
+        const pushKickZ = wallPush > 0 ? (activePushSide === 'L' ? 0.16 : -0.16) * wallPush : 0;
+        const targetLeanZ = p.wallrun ? 0 : (clamp(-sideSpeed * 0.007, -0.10, 0.10) + pushKickZ);
         const smooth = 1 - Math.exp(-16 * stepDt);
         smoothedLeanZ += (targetLeanZ - smoothedLeanZ) * smooth;
         smoothedPitch += (rawPitch - smoothedPitch) * smooth;
 
-        rigHolder.rotation.set(0, yaw, smoothedLeanZ);
+        rigHolder.position.set(0, -landDip * 0.28, 0);
+        rigHolder.rotation.set(-dashAmount * 0.20 - landDip * 0.14, yaw, smoothedLeanZ);
 
         // Avança o AnimationMixer (ou fixa o instante em capturas determinísticas com animTime).
         if (Number.isFinite(p.animTime) && currentAction) {
@@ -587,16 +723,27 @@ function createAvatar() {
           mixer.update(stepDt);
         }
 
-        // Atualiza matrizes do esqueleto para aplicar a mira no braço da arma e na cabeça.
+        // Atualiza matrizes do esqueleto para aplicar pouso proporcional e mira.
         rigHolder.updateMatrixWorld(true);
+
+        // Agachamento proporcional ao pouso nos joelhos/coxas (sem interromper o clipe atual).
+        if (landDip > 0.01) {
+          applyCharacterPitch(bones.ThighL, rigHolder, landDip * 0.62);
+          applyCharacterPitch(bones.ThighR, rigHolder, landDip * 0.56);
+          bones.ThighL?.updateMatrixWorld(true);
+          bones.ThighR?.updateMatrixWorld(true);
+          applyCharacterPitch(bones.ShinL, rigHolder, -landDip * 1.15);
+          applyCharacterPitch(bones.ShinR, rigHolder, -landDip * 1.05);
+        }
 
         const aimPitch = Number.isFinite(p.animTime) ? rawPitch : smoothedPitch;
         const recoilKick = shootRecoil * shootRecoil;
-        applyCharacterPitch(bones.Chest, rigHolder, aimPitch * 0.18 + recoilKick * 0.05);
+        applyCharacterPitch(bones.Chest, rigHolder, aimPitch * 0.18 + recoilKick * 0.05 - landDip * 0.18 - dashAmount * 0.16);
         bones.Chest?.updateMatrixWorld(true);
-        applyCharacterPitch(bones.Head, rigHolder, aimPitch * 0.62);
+        applyCharacterPitch(bones.Head, rigHolder, aimPitch * 0.62 + landDip * 0.16 + dashAmount * 0.14);
 
-        // Arma 3D na mão com pose por arma, troca (~0,25 s), coice, clarão e IK de 2 ossos nas duas mãos.
+        // Arma 3D na mão com pose por arma, troca (~0,25 s), coice, clarão e IK de 2 ossos
+        // (mão livre no chão no deslize, mão na superfície da parede no wallrun, empurrão ao pular).
         weaponRig.updateAlive({
           weaponId: p.weapon,
           state: nextState,
@@ -605,6 +752,11 @@ function createAvatar() {
           bones,
           frozen: Number.isFinite(p.animTime),
           firing: !!p.firing,
+          wallContact,
+          wallPush,
+          wallPushSide: activePushSide,
+          landDip,
+          dashAmount,
         });
 
         // Engrossa o contorno de forma discreta com a distância via morph target ThickOutline
@@ -754,6 +906,62 @@ export function ghostPlayers(spawn) {
     z: spawn.z + fz * (d + extraD) + fx * side,
   });
   const base = { vel: { x: 0, y: 0, z: 0 }, yaw: spawn.yaw + Math.PI, pitch: 0, weapon: 'rifle', onGround: true, wallrun: false, dead: false };
+
+  // Vitrines de movimento avançado (?anim=mov-deslize | mov-parede | mov-pouso).
+  if (animShowcase === 'mov-deslize') {
+    const faceYaw = spawn.yaw + Math.PI - 0.65;
+    const runFx = -Math.sin(faceYaw);
+    const runFz = -Math.cos(faceYaw);
+    return {
+      players: [
+        { ...base, id: 'mov-s1', pos: at(-1.6, 0.1), yaw: faceYaw + 0.15, pitch: 0.05, weapon: 'rifle', low: true, vel: { x: runFx * 11, y: 0, z: runFz * 11 }, animTime: 0.15 },
+        { ...base, id: 'mov-s2', pos: at(0.0, -0.1), yaw: faceYaw - 0.25, pitch: 0.08, weapon: 'spray', low: true, firing: true, vel: { x: runFx * 12, y: 0, z: runFz * 12 }, animTime: 0.25 },
+        { ...base, id: 'mov-s3', pos: at(1.6, 0.1), yaw: faceYaw - 0.9, pitch: 0.02, weapon: 'sniper', low: true, vel: { x: runFx * 11, y: 0, z: runFz * 11 }, animTime: 0.35 },
+      ],
+      roster: [
+        { id: 'mov-s1', name: 'Deslize Frente', color: 0 },
+        { id: 'mov-s2', name: 'Deslize+Tiro', color: 1 },
+        { id: 'mov-s3', name: 'Deslize Perfil', color: 3 },
+      ],
+    };
+  }
+
+  if (animShowcase === 'mov-parede') {
+    const faceYaw = spawn.yaw + Math.PI - 0.45;
+    const runFx = -Math.sin(faceYaw);
+    const runFz = -Math.cos(faceYaw);
+    const vWall = { x: runFx * 10.5, y: 0, z: runFz * 10.5 };
+    return {
+      players: [
+        { ...base, id: 'mov-wl', pos: at(-1.6, 0.1, 0.55), yaw: faceYaw, pitch: 0.04, weapon: 'rifle', onGround: false, wallrun: true, wallSide: 'L', vel: vWall, animTime: 0.18 },
+        { ...base, id: 'mov-wr', pos: at(0.0, 0.0, 0.55), yaw: faceYaw + 0.35, pitch: 0.04, weapon: 'spray', onGround: false, wallrun: true, wallSide: 'R', vel: vWall, animTime: 0.26 },
+        { ...base, id: 'mov-wp', pos: at(1.6, 0.1, 0.72), yaw: faceYaw + 0.15, pitch: -0.05, weapon: 'rifle', onGround: false, wallSide: 'L', wallPushImpact: 0.92, vel: { x: runFx * 8, y: 5.5, z: runFz * 8 }, animTime: 0.18 },
+      ],
+      roster: [
+        { id: 'mov-wl', name: 'Parede Esq', color: 3 },
+        { id: 'mov-wr', name: 'Parede Dir', color: 0 },
+        { id: 'mov-wp', name: 'Empurrao Pulo', color: 1 },
+      ],
+    };
+  }
+
+  if (animShowcase === 'mov-pouso') {
+    const faceYaw = spawn.yaw + Math.PI - 0.55;
+    const runFx = -Math.sin(faceYaw);
+    const runFz = -Math.cos(faceYaw);
+    return {
+      players: [
+        { ...base, id: 'mov-fall', pos: at(-1.6, 0.1, 0.55), yaw: faceYaw, pitch: -0.25, weapon: 'rifle', onGround: false, vel: { x: runFx * 4, y: -9.5, z: runFz * 4 }, animTime: 0.25 },
+        { ...base, id: 'mov-land', pos: at(0.0, 0.0), yaw: faceYaw, pitch: -0.05, weapon: 'spray', onGround: true, landImpact: 0.92, vel: { x: runFx * 3, y: 0, z: runFz * 3 }, animTime: 0.10 },
+        { ...base, id: 'mov-dash', pos: at(1.6, 0.1), yaw: faceYaw, pitch: 0.02, weapon: 'can', onGround: true, dashImpact: 0.95, vel: { x: runFx * 16, y: 0, z: runFz * 16 }, animTime: 0.18 },
+      ],
+      roster: [
+        { id: 'mov-fall', name: 'Queda', color: 2 },
+        { id: 'mov-land', name: 'Pouso Forte', color: 0 },
+        { id: 'mov-dash', name: 'Impulso Dash', color: 3 },
+      ],
+    };
+  }
 
   // Vitrine de armas parado: as 4 armas seguradas com as duas mãos (com clarão de tiro no Rifle).
   if (animShowcase === 'armas-parado') {

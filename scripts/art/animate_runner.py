@@ -525,25 +525,26 @@ def pose_crouch_walk(t):
 
 def pose_slide(t):
     s = math.sin(t * 2.0 * math.pi)
-    # Deslize estilo Titanfall 2: quadril baixo, tronco levemente reclinado, perna esquerda estendida
-    # a frente, joelho direito dobrado por baixo, cabeca nivelada e braco direito mirando a frente.
+    # Deslize baixo de verdade: quadril bem perto do chao (-0.64 m), perna esquerda esticada
+    # a frente com calcanhar rente ao piso, joelho direito recolhido por baixo, mao esquerda
+    # estendida para baixo rocando o chao e braco direito apontado para frente.
     rot = {
-        'Hips':      (14.0, -5.0, -10.0),
-        'Spine':     (6.0 + s * 1.2, 3.0, 4.0),
-        'Chest':     (2.0, 2.0, 8.0),
-        'Head':      (-18.0, 0.0, -2.0),
-        'UpperArmR': (AIM_ARM_R['UpperArmR'][0] - 10.0, -5.0, 10.0),
+        'Hips':      (12.0, -7.0, -14.0),
+        'Spine':     (6.0 + s * 1.0, 4.0, 6.0),
+        'Chest':     (2.0, 3.0, 10.0),
+        'Head':      (-16.0, 0.0, -4.0),
+        'UpperArmR': (AIM_ARM_R['UpperArmR'][0] - 8.0, -5.0, 10.0),
         'ForearmR':  (AIM_ARM_R['ForearmR'][0] + 6.0, 0.0, 10.0),
-        'UpperArmL': (-22.0 + s * 3.0, 22.0, -14.0),
-        'ForearmL':  (20.0, 0.0, -10.0),
-        'ThighL':    (68.0 + s * 2.0, -4.0, 4.0),
-        'ShinL':     (-12.0, 0.0, 0.0),
-        'FootL':     (-18.0, 0.0, 0.0),
-        'ThighR':    (18.0, 14.0, -16.0),
-        'ShinR':     (-112.0, 0.0, 0.0),
-        'FootR':     (-24.0, 0.0, 0.0),
+        'UpperArmL': (-18.0 + s * 2.0, 32.0, -16.0),
+        'ForearmL':  (10.0, 0.0, -8.0),
+        'ThighL':    (78.0 + s * 1.5, -5.0, 4.0),
+        'ShinL':     (-6.0, 0.0, 0.0),
+        'FootL':     (-22.0, 0.0, 0.0),
+        'ThighR':    (26.0, 18.0, -20.0),
+        'ShinR':     (-122.0, 0.0, 0.0),
+        'FootR':     (-26.0, 0.0, 0.0),
     }
-    return rot, (0.0, -0.04, -0.54 + s * 0.01)
+    return rot, (0.0, -0.05, -0.64 + s * 0.008)
 
 
 def make_wallrun_pose(wall_side):
@@ -552,19 +553,19 @@ def make_wallrun_pose(wall_side):
 
     def fn(t):
         ph = t * 2.0 * math.pi
-        tl, kl, fl = leg_cycle(ph, 46.0, 30.0, 84.0, 20.0, 22.0)
-        tr, kr, fr = leg_cycle(ph + math.pi, 46.0, 30.0, 84.0, 20.0, 22.0)
-        bob = abs(math.cos(ph)) * 0.042 - 0.04
-        twist = math.sin(ph) * 10.0
+        tl, kl, fl = leg_cycle(ph, 48.0, 32.0, 86.0, 22.0, 24.0)
+        tr, kr, fr = leg_cycle(ph + math.pi, 48.0, 32.0, 86.0, 22.0, 24.0)
+        bob = abs(math.cos(ph)) * 0.044 - 0.045
+        twist = math.sin(ph) * 11.0
         rot = {
-            'Hips':      (-8.0, tilt_sign * 24.0, twist),
+            'Hips':      (-9.0, tilt_sign * 28.0, twist),
             'Spine':     (-6.0, -tilt_sign * 4.0, -twist * 0.6),
             'Chest':     (-5.0, -tilt_sign * 4.0, -twist * 0.6 + 4.0),
-            'Head':      (12.0, -tilt_sign * 10.0, -4.0),
-            'UpperArmR': (AIM_ARM_R['UpperArmR'][0] + 6.0 - math.sin(ph) * 5.0, -tilt_sign * 6.0, 10.0),
+            'Head':      (13.0, -tilt_sign * 14.0, -4.0),
+            'UpperArmR': (AIM_ARM_R['UpperArmR'][0] + 6.0 - math.sin(ph) * 5.0, -tilt_sign * 8.0, 10.0),
             'ForearmR':  (AIM_ARM_R['ForearmR'][0] + 4.0, 0.0, 12.0),
-            'UpperArmL': (16.0 - math.sin(ph) * 28.0, 28.0 if wall_side == 'L' else 14.0, -10.0),
-            'ForearmL':  (34.0 + max(0.0, -math.sin(ph)) * 20.0, 0.0, -12.0),
+            'UpperArmL': (18.0 - math.sin(ph) * 24.0, 34.0 if wall_side == 'L' else 14.0, -10.0),
+            'ForearmL':  (32.0 + max(0.0, -math.sin(ph)) * 18.0, 0.0, -12.0),
             'ThighL':    (tl, -3.0, 3.0),
             'ShinL':     (kl, 0.0, 0.0),
             'FootL':     (fl, 0.0, 0.0),
@@ -572,7 +573,7 @@ def make_wallrun_pose(wall_side):
             'ShinR':     (kr, 0.0, 0.0),
             'FootR':     (fr, 0.0, 0.0),
         }
-        return rot, (tilt_sign * 0.08, 0.02, bob)
+        return rot, (tilt_sign * 0.10, 0.02, bob)
 
     return fn
 

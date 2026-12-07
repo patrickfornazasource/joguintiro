@@ -87,9 +87,9 @@ export const STATE_WEAPON_OFFSETS = Object.freeze({
   Fall:       Object.freeze({ pos: [0.01,  0.01,  0.00], rot: [-0.06, 0.08,  0.04], leftScale: 0.82 }),
   Crouch:     Object.freeze({ pos: [0.00, -0.02, -0.03], rot: [ 0.02, 0.04,  0.00], leftScale: 0.96 }),
   CrouchWalk: Object.freeze({ pos: [0.00, -0.02, -0.03], rot: [ 0.00, 0.08,  0.00], leftScale: 0.94 }),
-  Slide:      Object.freeze({ pos: [0.02,  0.04, -0.04], rot: [ 0.04, 0.06, -0.08], leftScale: 0.90 }),
-  WallrunL:   Object.freeze({ pos: [0.01,  0.00, -0.02], rot: [-0.03, 0.14,  0.14], leftScale: 0.55 }),
-  WallrunR:   Object.freeze({ pos: [-0.01, 0.00, -0.02], rot: [-0.03, 0.14, -0.14], leftScale: 0.65 }),
+  Slide:      Object.freeze({ pos: [0.04,  0.04, -0.05], rot: [ 0.04, 0.04, -0.06], leftScale: 0.0 }),
+  WallrunL:   Object.freeze({ pos: [0.03,  0.02, -0.02], rot: [-0.02, 0.08,  0.12], leftScale: 0.0 }),
+  WallrunR:   Object.freeze({ pos: [-0.03, 0.02, -0.02], rot: [-0.02, -0.08, -0.12], leftScale: 0.0 }),
 });
 
 /** Normaliza qualquer id de arma vindo da rede para uma das 4 armas válidas. */
@@ -301,6 +301,7 @@ export function solveTwoBoneArmIK(upperBone, lowerBone, targetWorld, poleWorld, 
 /** Temporários para update da arma remota (zero alocação por quadro). */
 const _gripWorld = new THREE.Vector3();
 const _forendWorld = new THREE.Vector3();
+const _freeHandWorld = new THREE.Vector3();
 const _poleR = new THREE.Vector3();
 const _poleL = new THREE.Vector3();
 const _chestWorldPos = new THREE.Vector3();
@@ -453,10 +454,26 @@ export function createRemoteWeaponRig(rigHolder, root) {
       mount.visible = true;
     },
     /**
-     * Atualiza posição da arma, troca (~0,25 s), coice, clarão e aplica IK nos dois braços.
-     * Deve ser chamado após `mixer.update()` e `applyCharacterPitch(Chest/Head)`.
+     * Atualiza posição da arma, troca (~0,25 s), coice, clarão e aplica IK nos dois braços:
+     * - Normal: mão direita no punho, esquerda no guarda-mão.
+     * - Deslize: mão direita segura/mira a arma, mão esquerda livre roça o chão por IK.
+     * - Corrida na parede: mão do lado da parede toca/desliza na superfície por IK, arma na outra mão.
+     * - Empurrão ao pular da parede: braço do lado da parede estende para fora num empurrão dinâmico.
      */
-    updateAlive({ weaponId, state, aimPitch, dt, bones, frozen = false, firing = false }) {
+    updateAlive({
+      weaponId,
+      state,
+      aimPitch,
+      dt,
+      bones,
+      frozen = false,
+      firing = false,
+      wallContact = null,
+      wallPush = 0,
+      wallPushSide = 'L',
+      landDip = 0,
+      dashAmount = 0,
+    }) {
       if (dropped) this.onRespawn();
       mount.visible = true;
 
@@ -500,6 +517,10 @@ export function createRemoteWeaponRig(rigHolder, root) {
 
       const cfg = WEAPON_POSES[currentWeapon];
       const stOff = STATE_WEAPON_OFFSETS[state] ?? STATE_WEAPON_OFFSETS.Idle;
+      // Na corrida na parede à direita (ou empurrão da parede direita), a arma passa para a mão esquerda
+      // enquanto a mão direita toca/empurra a parede.
+      const useLeftWeaponHand = state === 'WallrunR' || (wallPush > 0.15 && wallPushSide === 'R');
+      const sideSign = useLeftWeaponHand ? -1 : 1;
 
       // Posiciona o mount relativo à posição atual do Chest no espaço do rigHolder.
       rigHolder.updateMatrixWorld(true);
@@ -511,15 +532,15 @@ export function createRemoteWeaponRig(rigHolder, root) {
         _localChestPos.set(0, 1.22, 0);
       }
 
-      // Acompanha a altura e inclinação do peito + mira vertical (aimPitch).
+      // Acompanha a altura e inclinação do peito + mira vertical (aimPitch) + inércia de pouso/dash.
       mount.position.set(
-        _localChestPos.x + cfg.pos[0] + stOff.pos[0],
-        _localChestPos.y + cfg.pos[1] + stOff.pos[1] + swap.y,
-        _localChestPos.z + cfg.pos[2] + stOff.pos[2] + swap.z,
+        _localChestPos.x + sideSign * cfg.pos[0] + stOff.pos[0],
+        _localChestPos.y + cfg.pos[1] + stOff.pos[1] + swap.y - landDip * 0.06 - dashAmount * 0.03,
+        _localChestPos.z + cfg.pos[2] + stOff.pos[2] + swap.z + dashAmount * 0.04,
       );
       mount.rotation.set(
-        aimPitch * 0.88 + cfg.rot[0] + stOff.rot[0] + swap.pitch,
-        cfg.rot[1] + stOff.rot[1],
+        aimPitch * 0.88 + cfg.rot[0] + stOff.rot[0] + swap.pitch - landDip * 0.08 - dashAmount * 0.12,
+        sideSign * cfg.rot[1] + stOff.rot[1],
         cfg.rot[2] + stOff.rot[2] + swap.roll,
       );
 
@@ -539,7 +560,7 @@ export function createRemoteWeaponRig(rigHolder, root) {
         flashMat.opacity = Math.min(1, t * 1.4);
       }
 
-      // IK de 2 ossos: mão direita no punho da arma, mão esquerda no guarda-mão.
+      // Pontos de pega na arma em espaço mundo.
       weaponPivot.updateMatrixWorld(true);
       _gripWorld.set(cfg.grip[0], cfg.grip[1], cfg.grip[2]).applyMatrix4(weaponPivot.matrixWorld);
       _forendWorld.set(cfg.forend[0], cfg.forend[1], cfg.forend[2]).applyMatrix4(weaponPivot.matrixWorld);
@@ -548,12 +569,49 @@ export function createRemoteWeaponRig(rigHolder, root) {
       _poleR.set(0.55, _localChestPos.y - 0.28, _localChestPos.z + 0.35).applyMatrix4(rigHolder.matrixWorld);
       _poleL.set(-0.55, _localChestPos.y - 0.32, _localChestPos.z + 0.25).applyMatrix4(rigHolder.matrixWorld);
 
-      if (bones.UpperArmR && bones.ForearmR) {
-        solveTwoBoneArmIK(bones.UpperArmR, bones.ForearmR, _gripWorld, _poleR, 1.0);
-      }
-      const leftBlend = cfg.leftBlend * stOff.leftScale * swap.leftFactor;
-      if (bones.UpperArmL && bones.ForearmL && leftBlend > 0.02) {
-        solveTwoBoneArmIK(bones.UpperArmL, bones.ForearmL, _forendWorld, _poleL, leftBlend);
+      if (useLeftWeaponHand) {
+        // Arma na mão esquerda; mão direita toca a parede direita ou empurra no pulo da parede.
+        if (bones.UpperArmL && bones.ForearmL) {
+          solveTwoBoneArmIK(bones.UpperArmL, bones.ForearmL, _gripWorld, _poleL, 1.0);
+        }
+        if (bones.UpperArmR && bones.ForearmR) {
+          if (state === 'WallrunR' && wallContact?.point) {
+            _freeHandWorld.set(wallContact.point.x, wallContact.point.y, wallContact.point.z);
+          } else {
+            const reachX = state === 'WallrunR' ? 0.44 : 0.50 + wallPush * 0.14;
+            _freeHandWorld.set(reachX, _localChestPos.y + 0.08, _localChestPos.z - 0.14).applyMatrix4(rigHolder.matrixWorld);
+          }
+          solveTwoBoneArmIK(bones.UpperArmR, bones.ForearmR, _freeHandWorld, _poleR, state === 'WallrunR' ? 0.95 : Math.min(1, wallPush * 1.2));
+        }
+      } else {
+        // Arma na mão direita.
+        if (bones.UpperArmR && bones.ForearmR) {
+          solveTwoBoneArmIK(bones.UpperArmR, bones.ForearmR, _gripWorld, _poleR, 1.0);
+        }
+        if (bones.UpperArmL && bones.ForearmL) {
+          if (state === 'Slide') {
+            // Deslize: mão esquerda livre estende para baixo roçando o chão!
+            _freeHandWorld.set(-0.36, 0.07, _localChestPos.z + 0.06).applyMatrix4(rigHolder.matrixWorld);
+            solveTwoBoneArmIK(bones.UpperArmL, bones.ForearmL, _freeHandWorld, _poleL, 0.92);
+          } else if (state === 'WallrunL') {
+            // Corrida na parede à esquerda: mão esquerda toca e desliza na parede!
+            if (wallContact?.point) {
+              _freeHandWorld.set(wallContact.point.x, wallContact.point.y, wallContact.point.z);
+            } else {
+              _freeHandWorld.set(-0.44, _localChestPos.y + 0.08, _localChestPos.z - 0.14).applyMatrix4(rigHolder.matrixWorld);
+            }
+            solveTwoBoneArmIK(bones.UpperArmL, bones.ForearmL, _freeHandWorld, _poleL, 0.95);
+          } else if (wallPush > 0.12 && wallPushSide === 'L') {
+            // Empurrão ao pular da parede esquerda!
+            _freeHandWorld.set(-0.52 - wallPush * 0.14, _localChestPos.y + 0.06, _localChestPos.z - 0.10).applyMatrix4(rigHolder.matrixWorld);
+            solveTwoBoneArmIK(bones.UpperArmL, bones.ForearmL, _freeHandWorld, _poleL, Math.min(1, wallPush * 1.2));
+          } else {
+            const leftBlend = cfg.leftBlend * stOff.leftScale * swap.leftFactor;
+            if (leftBlend > 0.02) {
+              solveTwoBoneArmIK(bones.UpperArmL, bones.ForearmL, _forendWorld, _poleL, leftBlend);
+            }
+          }
+        }
       }
     },
     dispose() {
