@@ -26,3 +26,12 @@ Materiais de dominio publico (CC0 1.0) usados como base de superficie no Blender
 | `metal_plate_02` | [Poly Haven: Metal Plate 02](https://polyhaven.com/a/metal_plate_02) | CC0 1.0 | Diffuse 2K, Roughness 2K | Assado em `public/models/rifle.glb`, `spray.glb`, `can.glb` e `sniper.glb` (liga de titanio escovada, chapas laterais, tanque pressurizado e variacao de rugosidade) |
 | `fabric_leather_02` | [Poly Haven: Fabric Leather 02](https://polyhaven.com/a/fabric_leather_02) | CC0 1.0 | Diffuse 1K, Roughness 1K | Assado em `public/models/rifle.glb`, `spray.glb`, `can.glb` e `sniper.glb` (luvas taticas fechadas e pontas aderentes dos dedos) |
 | `denim_fabric_06` | [Poly Haven: Denim Fabric 06](https://polyhaven.com/a/denim_fabric_06) | CC0 1.0 | Diffuse 1K, Roughness 1K | Assado em `public/models/rifle.glb`, `spray.glb`, `can.glb` e `sniper.glb` (mangas da jaqueta tecnica dos bracos em primeira pessoa) |
+
+### Redesenho das armas (Designer de Armas LUZ NEGRA, design 2)
+
+Os corpos das 4 armas foram refeitos por `scripts/art/design2_common.py` e `scripts/art/build_rifle.py`, `build_spray.py`, `build_can.py`, `build_sniper.py`. Os bracos e maos continuam os mesmos (materiais acima). Os grafites e adesivos sao as pecas do Artista LUZ NEGRA (`Shared/luz-negra/amostras-arte/pecas-webp`), as mesmas do cenario. Materiais de superficie novos, todos CC0 1.0 da ambientCG:
+
+| Recurso | Origem | Licenca | Mapas usados | Onde entra no projeto |
+| --- | --- | --- | --- | --- |
+| `Metal009` | [ambientCG: Metal 009](https://ambientcg.com/view?id=Metal009) | CC0 1.0 | Roughness 2K | Assado em `rifle.glb`, `spray.glb`, `can.glb` e `sniper.glb` (riscos finos do metal escovado no sentido do cano) |
+| `SurfaceImperfections003` | [ambientCG: Surface Imperfections 003](https://ambientcg.com/view?id=SurfaceImperfections003) | CC0 1.0 | Color 2K (como mascara) | Assado em `rifle.glb`, `spray.glb`, `can.glb` e `sniper.glb` (manchas e marcas de uso na rugosidade) |

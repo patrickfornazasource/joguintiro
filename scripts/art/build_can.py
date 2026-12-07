@@ -1,231 +1,182 @@
-# Gera a arma Lata (public/models/can.glb: lançador tubular com lata spray visível na janela!):
-# - Orientação correta garantida: +Y = boca do lançador para frente (longe da câmera), -Y = culatra/coronha.
-# - Tubo lançador oco 32 lados com recorte lateral/superior revelando a lata de tinta spray carregada dentro,
-#   boca alargada com aletas, empunhadura vertical frontal, mira lateral curva, bobina/cabo e grafites 2048.
-# Uso: blender -b --python scripts/art/build_can.py
-import math
+# Lata (lançador de latas de tinta), design 2 (Blender 5.3 headless).
+# Tubo lançador de calibre largo em cerakote grafite (frente pintada com spray laranja), janela lateral
+# recortada mostrando a lata de tinta carregada (rótulo do mascote), culatra com tampa serrilhada e trava,
+# boca alargada de aço queimado com coroa recortada, cartucho de CO2 com regulador de latão e mangueira,
+# chassi inferior, punho vertical, mira lateral e apoio de ombro esqueletado. Neon só no ponto da mira e
+# num filete de "armado" no chassi.
+# Braços/mãos: reaproveitados do public/models/can.glb atual (LeftArmPivot/RightArmPivot intactos).
+# Uso:
+#   blender -b --python scripts/art/build_can.py                  -> gera public/models/can.glb
+#   blender -b --python scripts/art/build_can.py -- --preview a.png [vista]
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from weapon_common import (
-    OUT_DIR,
-    clear_scene,
-    extrude_profile_xz,
-    extrude_profile_yz,
-    make_loft_y,
-    make_box,
-    make_cyl_axis,
-    make_lathe_y,
-    make_hollow_tube_y,
-    make_torus_y,
-    make_tube_curve,
-    make_socket_screw_x,
-    make_curved_connector,
-    make_weapon_materials,
-    build_decal_atlas_material,
-    make_projected_decal_card,
-    make_cylindrical_decal_wrap,
-    build_fps_hands,
-    join_objects,
-    bake_pbr_package,
-    export_glb,
+import design2_common as dc  # noqa: E402
+from design2_common import (  # noqa: E402
+    box, cut, cyl, fillet, finish, grip_group, lathe, loft_y, prism_x, prism_y, revolve, rrect, screw,
+    sharp_smooth, tube,
 )
 
-OUT_GLB = os.path.join(OUT_DIR, 'can.glb')
+TZ = 0.032      # eixo do tubo
+R_OUT = 0.056   # raio externo do tubo
+R_IN = 0.047    # raio interno
 
 
-def build_can_geometry():
-    M = make_weapon_materials(neon_rgb=(1.0, 0.56, 0.08))
-    body_objs = []
-    glass_objs = []
-    neon_objs = []
-
-    TUBE_Z = 0.032
-
-    # --- 1. TUBO LANÇADOR DE CALIBRE LARGO (32 LADOS, +Y = BOCA PARA FRENTE!) ---
-    # Seção traseira da culatra fechada (-0.165..-0.020) com tampa chanfrada e trava de latão
-    body_objs.append(make_hollow_tube_y('CanTubeRear', 0.056, 0.045, -0.162, -0.018, 32, (0.0, TUBE_Z), M['gunmetal'], bevel=0.0014))
-    body_objs.append(make_cyl_axis('CanBreechCap', 0.057, 0.052, 0.024, 32, (0.0, -0.172, TUBE_Z), M['alloy'], axis='Y', bevel=0.0022))
-    body_objs.append(make_cyl_axis('CanBreechLatch', 0.014, 0.014, 0.018, 24, (-0.056, -0.146, TUBE_Z + 0.008), M['brass'], axis='X', bevel=0.0012))
-
-    # Seção central com JANELA ABERTA no quadrante esquerdo-superior (115°..285° recortado -> mostra a LATA dentro!)
-    body_objs.append(
-        make_hollow_tube_y(
-            'CanTubeWindow',
-            0.056,
-            0.045,
-            -0.018,
-            0.178,
-            24,
-            (0.0, TUBE_Z),
-            M['gunmetal'],
-            ang_cut_deg=(-85.0, 112.0),
-            bevel=0.0014,
-        )
-    )
-    # Barras metálicas de reforço emoldurando a janela da lata (não tapam a lata!)
-    body_objs.append(make_cyl_axis('CanWindowRingBack', 0.060, 0.060, 0.016, 32, (0.0, -0.016, TUBE_Z), M['alloy'], axis='Y', bevel=0.0014))
-    body_objs.append(make_cyl_axis('CanWindowRingFront', 0.060, 0.060, 0.016, 32, (0.0, 0.178, TUBE_Z), M['alloy'], axis='Y', bevel=0.0014))
-
-    # Seção frontal do tubo lançador (+0.178..+0.425) + boca alargada com aletas defletoras!
-    body_objs.append(make_hollow_tube_y('CanTubeFront', 0.055, 0.045, 0.178, 0.420, 32, (0.0, TUBE_Z), M['gunmetal'], bevel=0.0014))
-    body_objs.append(make_cyl_axis('CanFrontBrassCollar', 0.059, 0.059, 0.016, 32, (0.0, 0.378, TUBE_Z), M['brass'], axis='Y', bevel=0.0012))
-    # Boca frontal alargada (+Y) com interior escuro profundo (impossível confundir frente e trás!)
-    muzzle_prof = [
-        (0.055, 0.000), (0.062, 0.012), (0.066, 0.036), (0.063, 0.048),
-        (0.050, 0.048), (0.046, 0.022),
+def make_materials():
+    dc.PAINT['decals'] = [
+        # Caveira coroada pintada na traseira do tubo (lado esquerdo)
+        dict(img=dc.art('09-caveira-coroa.webp'), side='L', c=(-0.106, 0.040), size=(0.066, 0.066), rot=-4,
+             x=(-0.070, -0.020), kind='spray', sat=0.9, val=0.95, group='body'),
+        # Rótulo da lata carregada (mascote da lata)
+        dict(img=dc.art('12-lata-spray.webp'), side='L', c=(0.060, TZ + 0.002), size=(0.074, 0.074), rot=0,
+             x=(-0.045, -0.005), kind='sticker', group='can'),
+        # Adesivo da coroa no apoio de ombro
+        dict(img=dc.art('13-coroa-neon.webp'), side='L', c=(-0.222, -0.012), size=(0.030, 0.030), rot=-6,
+             x=(-0.040, -0.016), kind='sticker', group='poly'),
     ]
-    body_objs.append(make_lathe_y('CanMuzzleBell', muzzle_prof, 32, (0.0, 0.412, TUBE_Z), M['alloy'], cap_front=False, cap_back=False))
-    body_objs.append(make_cyl_axis('CanInnerBore', 0.0445, 0.0445, 0.12, 28, (0.0, 0.365, TUBE_Z), M['bore'], axis='Y', bevel=0.0))
-    for ang_deg in (45, 135, 225, 315):
-        a = math.radians(ang_deg)
-        fx, fz = math.cos(a) * 0.062, TUBE_Z + math.sin(a) * 0.062
-        body_objs.append(make_box(f'CanMuzzleFin_{ang_deg}', (0.014, 0.048, 0.006), (fx, 0.426, fz), M['steel'], rot_xyz=(0.0, -a, 0.0), bevel=0.0012))
-
-    # --- 2. LATA DE SPRAY DE TINTA VISÍVEL CARREGADA DENTRO DA JANELA! ---
-    can_prof = [
-        (0.001, 0.000), (0.033, 0.002), (0.037, 0.008), (0.037, 0.132),
-        (0.035, 0.144), (0.024, 0.158), (0.014, 0.166), (0.014, 0.172),
+    dc.PAINT['fades'] = [
+        # Frente do tubo pintada com spray laranja esfumado
+        dict(group='body', axis='Y', a0=0.270, a1=0.360, color=(0.78, 0.17, 0.01), rough=0.46, noise=0.7, opacity=0.95),
     ]
-    body_objs.append(make_lathe_y('LoadedSprayCanBody', can_prof, 32, (0.0, -0.005, TUBE_Z), M['can_body']))
-    # Cúpula superior metálica prateada + bico/válvula spray da lata apontando para frente (+Y)
-    dome_prof = [(0.036, 0.000), (0.025, 0.016), (0.014, 0.024), (0.014, 0.030)]
-    body_objs.append(make_lathe_y('LoadedCanDome', dome_prof, 32, (0.0, 0.132, TUBE_Z), M['steel']))
-    body_objs.append(make_cyl_axis('LoadedCanNozzle', 0.0085, 0.0075, 0.014, 24, (0.0, 0.168, TUBE_Z), M['polymer'], axis='Y', bevel=0.0010))
-    body_objs.append(make_cyl_axis('LoadedCanBaseRim', 0.038, 0.038, 0.007, 32, (0.0, -0.002, TUBE_Z), M['steel'], axis='Y', bevel=0.0008))
-
-    # --- 3. CHASSI INFERIOR + EMPUNHADURA VERTICAL FRONTAL + CABO/GATILHO + CORONHA ---
-    chassis_sections = [
-        (-0.156, [(-0.024, -0.036), (-0.032, -0.016), (-0.030, 0.006), (0.030, 0.006), (0.032, -0.016), (0.024, -0.036)]),
-        (0.060,  [(-0.026, -0.040), (-0.034, -0.016), (-0.032, 0.006), (0.032, 0.006), (0.034, -0.016), (0.026, -0.040)]),
-        (0.285,  [(-0.022, -0.034), (-0.030, -0.014), (-0.028, 0.004), (0.028, 0.004), (0.030, -0.014), (0.022, -0.034)]),
-    ]
-    body_objs.append(make_loft_y('CanLowerChassis', chassis_sections, M['alloy'], bevel=0.0020, bevel_segs=3))
-
-    # Empunhadura vertical tática frontal (mão esquerda segura firme aqui!)
-    body_objs.append(make_cyl_axis('CanForegripMount', 0.022, 0.020, 0.018, 24, (0.0, 0.212, -0.034), M['gunmetal'], axis='Z', bevel=0.0016))
-    body_objs.append(make_cyl_axis('CanForegripPost', 0.017, 0.019, 0.092, 24, (0.0, 0.212, -0.082), M['rubber'], axis='Z', bevel=0.0026))
-    body_objs.append(make_cyl_axis('CanForegripCap', 0.020, 0.018, 0.012, 24, (0.0, 0.212, -0.128), M['alloy'], axis='Z', bevel=0.0014))
-
-    # Empunhadura traseira ergonômica + guarda-mato + gatilho curvo (mão direita)
-    body_objs.append(
-        extrude_profile_yz(
-            'CanPistolGrip',
-            [(-0.070, -0.028), (-0.114, -0.028), (-0.126, -0.060), (-0.144, -0.150), (-0.100, -0.156), (-0.088, -0.118), (-0.080, -0.080), (-0.074, -0.048)],
-            0.035,
-            M['polymer'],
-            bevel=0.0034,
-            bevel_segs=3,
-        )
-    )
-    body_objs.append(make_box('CanGripTape', (0.040, 0.044, 0.032), (0.0, -0.112, -0.098), M['hazard'], rot_xyz=(-0.24, 0.0, 0.0), bevel=0.0024, bevel_segs=3))
-    body_objs.append(make_tube_curve('CanTriggerGuard', [(0.0, -0.074, -0.032), (0.0, -0.064, -0.072), (0.0, -0.028, -0.076), (0.0, 0.002, -0.068), (0.0, 0.010, -0.034)], 0.0038, M['alloy'], res=18, bev_res=5))
-    body_objs.append(extrude_profile_yz('CanTrigger', [(-0.038, -0.032), (-0.033, -0.032), (-0.038, -0.048), (-0.037, -0.062), (-0.043, -0.063), (-0.045, -0.048)], 0.0065, M['steel'], bevel=0.0012))
-
-    # Apoio compacto de ombro atrás da culatra
-    body_objs.append(
-        extrude_profile_yz(
-            'CanRearBrace',
-            [(-0.160, 0.030), (-0.238, 0.024), (-0.246, -0.048), (-0.218, -0.056), (-0.194, -0.022), (-0.156, -0.024)],
-            0.042,
-            M['polymer'],
-            bevel=0.0030,
-            bevel_segs=3,
-        )
-    )
-    body_objs.append(make_box('CanButtpad', (0.047, 0.018, 0.082), (0.0, -0.248, -0.014), M['rubber'], bevel=0.0030, bevel_segs=3))
-    body_objs.append(make_box('CanRearTape', (0.047, 0.028, 0.044), (0.0, -0.214, -0.006), M['hazard'], rot_xyz=(-0.06, 0.04, 0.0), bevel=0.0024, bevel_segs=3))
-
-    # --- 4. MIRA LATERAL CURVA DE LANÇADOR + BOBINA DE IGNIÇÃO + CABO TRANÇADO ---
-    body_objs.append(make_box('CanSightArm', (0.038, 0.042, 0.010), (-0.046, -0.072, 0.066), M['alloy'], rot_xyz=(0.0, 0.35, 0.0), bevel=0.0016))
-    sight_arch = [
-        (-0.084, 0.064), (-0.086, 0.086), (-0.078, 0.102), (-0.064, 0.106), (-0.052, 0.102), (-0.044, 0.086), (-0.046, 0.064),
-        (-0.052, 0.064), (-0.050, 0.084), (-0.058, 0.096), (-0.072, 0.096), (-0.080, 0.084), (-0.078, 0.064),
-    ]
-    body_objs.append(extrude_profile_xz('CanSightArch', sight_arch, 0.032, M['gunmetal'], y_offset=-0.072, bevel=0.0014, bevel_segs=3))
-    body_objs.append(make_cyl_axis('CanSightDial', 0.0065, 0.0065, 0.008, 20, (-0.065, -0.072, 0.110), M['brass'], axis='Z', bevel=0.0008))
-    glass_objs.append(make_box('CanSightGlass', (0.028, 0.0022, 0.026), (-0.065, -0.072, 0.082), M['glass'], bevel=0.0))
-
-    # Bobina de ignição no topo traseiro + cabo curvo em conectores de latão
-    body_objs.append(make_box('CanCoilBase', (0.034, 0.078, 0.012), (0.0, -0.092, 0.092), M['alloy'], bevel=0.0016))
-    body_objs.append(make_cyl_axis('CanCoilCore', 0.009, 0.009, 0.072, 24, (0.0, -0.092, 0.104), M['gunmetal'], axis='Y', bevel=0.0010))
-    for i in range(5):
-        body_objs.append(make_torus_y(f'CanCopper_{i}', 0.014, 0.0038, 28, 12, (0.0, -0.116 + i * 0.012, 0.104), M['copper']))
-    body_objs.extend(make_curved_connector('CanConnA', (-0.018, -0.070, 0.102), M['brass'], M['steel'], axis='X', sign=-1))
-    body_objs.extend(make_curved_connector('CanConnB', (-0.032, 0.194, -0.012), M['brass'], M['steel'], axis='X', sign=-1))
-    body_objs.append(
-        make_tube_curve(
-            'CanIgnCable',
-            [(-0.026, -0.070, 0.102), (-0.062, -0.030, 0.088), (-0.066, 0.088, 0.014), (-0.056, 0.168, -0.014), (-0.041, 0.194, -0.012)],
-            0.0046,
-            M['rubber'],
-            res=20,
-            bev_res=5,
-        )
-    )
-
-    for idx, loc in enumerate([(-0.034, -0.120, -0.012), (-0.034, 0.040, -0.016), (-0.032, 0.165, -0.014), (-0.030, 0.252, -0.014)]):
-        body_objs.extend(make_socket_screw_x(f'CanScrew_{idx}', loc, M['steel'], M['bore']))
-
-    # --- 5. PEÇAS NEON DE CARGA (NeonCharge, EXPORTADO POR ÚLTIMO!) ---
-    neon_objs.append(make_cyl_axis('NeonCanTopRail', 0.0075, 0.0075, 0.225, 28, (0.0, 0.295, 0.094), M['neon'], axis='Y', bevel=0.0012))
-    neon_objs.append(make_torus_y('NeonCanMuzzleRing', 0.060, 0.0038, 32, 12, (0.0, 0.398, TUBE_Z), M['neon']))
-    neon_objs.append(make_box('NeonCanWindowEdge', (0.006, 0.180, 0.0065), (-0.049, 0.080, TUBE_Z - 0.032), M['neon'], bevel=0.0012))
-    neon_objs.append(make_cyl_axis('NeonCanReticle', 0.0024, 0.0024, 0.003, 20, (-0.065, -0.072, 0.082), M['neon'], axis='Y', bevel=0.0))
-
-    return body_objs, glass_objs, neon_objs
+    m = dc.standard_materials((1.0, 0.56, 0.08), heat=(0.40, 0.46))
+    m['can'] = dc.surface_mat('PaintCan', (0.015, 0.20, 0.24), rough=0.30, metal=0.5, sub=(0.70, 0.71, 0.73),
+                              sub_rough=0.2, wear=0.8, micro='paint', micro_amt=0.15, groups=('can',))
+    m['cap'] = dc.surface_mat('CanCap', (0.75, 0.74, 0.70), rough=0.45, metal=0.0, sub=(0.4, 0.4, 0.4), sub_metal=0.0,
+                              wear=0.3, micro='paint', micro_amt=0.1, cc0_set=None)
+    return m
 
 
-def build_can_decals(body_objs):
-    by_name = {o.name: o for o in body_objs}
-    TUBE_Z = 0.032
-    slots = {
-        'caveira':  ('09-caveira-coroa.webp',     8,    8, 660, 660),
-        'corre':    ('03-corre-wildstyle.webp', 684,    8, 1350, 560),
-        'boca':     ('14-boca-presas.webp',       8,  684, 660, 660),
-        'boombox':  ('23-boombox-raios.webp',   684,  684, 660, 660),
-        'semfreio': ('07-frase-sem-freio.webp', 1360, 684, 680, 660),
-        'subsolo':  ('02-subsolo-throwup.webp',   8, 1360, 1350, 660),
-    }
-    decal_mat, uv = build_decal_atlas_material('CanDecalMat', slots)
-    decal_objs = []
-    # Tubo frontal esquerdo: Caveira Coroa + CORRE! (envolvidos cilindricamente de baixo para cima, 100% em pé!)
-    decal_objs.append(make_cylindrical_decal_wrap('Decal_CanCaveira', (0.0, TUBE_Z), 0.0558, (0.355, 0.195), (215, 140), uv['caveira'], decal_mat, nu=18, nv=12))
-    decal_objs.append(make_cylindrical_decal_wrap('Decal_CanCorre', (0.0, TUBE_Z), 0.0568, (-0.032, -0.148), (212, 138), uv['corre'], decal_mat, nu=16, nv=12))
-    # LATA SPRAY VISÍVEL DENTRO DA JANELA: boca com presas neon em pé!
-    decal_objs.append(make_cylindrical_decal_wrap('Decal_LoadedCanMouth', (0.0, TUBE_Z), 0.0378, (0.122, 0.012), (215, 118), uv['boca'], decal_mat, nu=16, nv=12))
-    # Chassi inferior esquerdo: SEM FREIO + Boombox
-    decal_objs.append(make_projected_decal_card('Decal_CanSemFreio', by_name['CanLowerChassis'], 'left', (0.145, -0.025), (-0.032, -0.002), -0.040, uv['semfreio'], decal_mat, nx=14, ny=6))
-    decal_objs.append(make_projected_decal_card('Decal_CanBoombox', by_name['CanRearBrace'], 'left', (-0.162, -0.220), (-0.032, 0.022), -0.028, uv['boombox'], decal_mat, nx=10, ny=8))
-    # Lado direito do tubo: SUBSOLO
-    decal_objs.append(make_cylindrical_decal_wrap('Decal_CanSubsoloR', (0.0, TUBE_Z), 0.0558, (0.195, 0.365), (-35, 40), uv['subsolo'], decal_mat, nu=18, nv=12))
-    return decal_objs
+def build_can(m):
+    parts, glass, neon = [], [], []
+    A = parts.append
+
+    # ---------------- 1. TUBO LANÇADOR (oco) com anéis de resfriamento na frente ----------------
+    outer = [(R_OUT, -0.160), (R_OUT, 0.170), (0.059, 0.172), (0.059, 0.186), (R_OUT, 0.188)]
+    t = 0.200
+    while t < 0.350:
+        outer += [(R_OUT, t), (0.0545, t + 0.002), (0.0545, t + 0.010), (R_OUT, t + 0.012)]
+        t += 0.024
+    outer += [(R_OUT, 0.368), (0.0575, 0.370), (0.0575, 0.386), (R_OUT, 0.388), (R_OUT, 0.416)]
+    prof = outer + [(R_IN, 0.416), (R_IN, -0.160)]
+    tube_ob = revolve('LaunchTube', prof, 64, (0.0, 0.0, TZ), m['coat'])
+    cut(tube_ob, [
+        # janela lateral (esquerda) mostrando a lata
+        prism_x('win', rrect(-0.006, 0.166, TZ - 0.024, TZ + 0.040, 0.010), -0.09, -0.018, None),
+        # janela pequena do outro lado (luz atravessa a lata)
+        prism_x('win2', rrect(0.020, 0.140, TZ - 0.012, TZ + 0.020, 0.008), 0.018, 0.09, None),
+    ])
+    A(sharp_smooth(finish(tube_ob, 0.0012, 2, angle=40), 40))
+    A(finish(dc.revolve('FrontBrass', fillet([(0.0560, 0.372), (0.0590, 0.372), (0.0590, 0.384), (0.0560, 0.384)], 0.0008, 2),
+                        64, (0.0, 0.0, TZ), m['brass']), 0.0, 1))
+
+    # ---------------- 2. BOCA alargada com coroa recortada ----------------
+    bell = revolve('MuzzleBell', fillet([(0.0548, 0.412), (0.0590, 0.412), (0.0650, 0.440), (0.0650, 0.458), (0.0600, 0.460),
+                                         (0.0520, 0.446), (0.0490, 0.420)], [0.0, 0.002, 0.003, 0.002, 0.002, 0.003, 0.0], 3),
+                   64, (0.0, 0.0, TZ), m['burnt'])
+    cut(bell, [box(f'cr{k}', (0.012, 0.022, 0.16), (0.0, 0.462, TZ), None, rot=(0.0, k * 0.7854, 0.0)) for k in range(4)])
+    A(finish(bell, 0.0006, 2))
+
+    # ---------------- 3. LATA DE TINTA CARREGADA ----------------
+    can = lathe('LoadedCan', [(0.010, 0.000), (0.034, 0.001), (0.0375, 0.006), (0.0375, 0.132), (0.0355, 0.138), (0.0300, 0.146)],
+                56, (0.0, -0.006, TZ), m['can'])
+    A(finish(can, 0.0, 1))
+    A(sharp_smooth(lathe('CanDome', [(0.0300, 0.000), (0.0250, 0.008), (0.0150, 0.016), (0.0125, 0.020)], 48, (0.0, 0.140, TZ), m['bright']), 50))
+    A(finish(dc.revolve('CanRim', fillet([(0.0330, -0.002), (0.0378, -0.002), (0.0378, 0.004), (0.0330, 0.004)], 0.0008, 2),
+                        48, (0.0, -0.004, TZ), m['bright']), 0.0, 1))
+    A(finish(cyl('CanCap', 0.0090, 0.012, (0.0, 0.166, TZ), m['cap'], segs=32), 0.0010, 2))
+    A(finish(box('CanNozzle', (0.004, 0.006, 0.006), (0.0, 0.1745, TZ + 0.004), m['cap']), 0.0006, 1))
+
+    # ---------------- 4. CULATRA: tampa serrilhada, dobradiça e trava ----------------
+    cap_prof = [(0.0, -0.186), (0.050, -0.186), (0.056, -0.183)]
+    t = -0.181
+    while t < -0.164:
+        cap_prof += [(0.0585, t), (0.0585, t + 0.0022), (0.0570, t + 0.0030), (0.0570, t + 0.0040)]
+        t += 0.0045
+    cap_prof += [(0.0585, -0.161), (0.0560, -0.159), (0.0, -0.159)]
+    A(sharp_smooth(revolve('BreechCap', cap_prof, 64, (0.0, 0.0, TZ), m['coat_plain']), 35))
+    A(finish(box('HingeBlock', (0.016, 0.030, 0.016), (0.052, -0.168, TZ - 0.030), m['steel']), 0.0012, 2))
+    A(finish(cyl('HingePin', 0.0040, 0.020, (0.052, -0.168, TZ - 0.030), m['bright'], axis='Y', segs=16), 0.0004, 1))
+    A(finish(prism_x('BreechLatch', fillet([(-0.176, TZ + 0.020), (-0.140, TZ + 0.024), (-0.136, TZ + 0.034), (-0.172, TZ + 0.034)], 0.003),
+                     -0.0610, -0.0555, m['steel']), 0.0006, 1))
+    A(finish(cyl('LatchPivot', 0.0042, 0.006, (-0.0585, -0.170, TZ + 0.027), m['bright'], axis='X', segs=16), 0.0004, 1))
+
+    # ---------------- 5. CHASSI INFERIOR ----------------
+    def csec(wt, wb, zt, zb, c=0.006):
+        return [(-wb + c, zb), (wb - c, zb), (wb, zb + c), (wt, zt), (-wt, zt), (-wb, zb + c)]
+
+    chassis = loft_y('Chassis', [
+        (-0.156, csec(0.026, 0.022, 0.000, -0.034)),
+        (-0.148, csec(0.030, 0.026, 0.004, -0.040)),
+        (0.282, csec(0.030, 0.026, 0.004, -0.040)),
+        (0.292, csec(0.026, 0.022, 0.000, -0.034)),
+    ], m['coat'])
+    cc = [prism_x(f'cp{i}', rrect(yy - 0.020, yy + 0.020, -0.031, -0.017, 0.004), -0.05, -0.0275, None) for i, yy in enumerate((0.060, 0.110))]
+    cc += [prism_x(f'cq{i}', rrect(yy - 0.020, yy + 0.020, -0.031, -0.017, 0.004), 0.0275, 0.05, None) for i, yy in enumerate((0.060, 0.110))]
+    cc.append(prism_x('arm', rrect(0.246, 0.284, -0.0125, -0.0075, 0.0022), -0.05, -0.0285, None))
+    cut(chassis, cc)
+    A(finish(chassis, 0.0010, 2))
+    neon.append(sharp_smooth(prism_x('NeonArmed', rrect(0.2475, 0.2825, -0.0118, -0.0082, 0.0016), -0.0293, -0.0283, m['neon'])))
+    for i, yy in enumerate((-0.120, 0.150, 0.262)):
+        for s in (-1, 1):
+            A(screw(f'ChScrew{i}{s}', s * 0.0300, yy, -0.012, s, m))
+
+    # ---------------- 6. PUNHO VERTICAL (mão esquerda) ----------------
+    fy = 0.212
+    A(finish(prism_y('FgMount', fillet([(-0.020, -0.046), (0.020, -0.046), (0.020, -0.036), (-0.020, -0.036)], 0.003), fy - 0.022, fy + 0.022, m['coat_plain']), 0.0010, 2))
+    fg = [(0.0, -0.046), (0.0170, -0.046)]
+    z = -0.050
+    while z > -0.118:
+        fg += [(0.0185, z), (0.0185, z - 0.0080), (0.0172, z - 0.0095), (0.0172, z - 0.0125)]
+        z -= 0.0135
+    fg += [(0.0190, -0.120), (0.0205, -0.126), (0.0205, -0.132), (0.0150, -0.136), (0.0, -0.136)]
+    A(sharp_smooth(revolve('Foregrip', fg, 40, (0.0, fy, 0.0), m['rubber'], axis='Z'), 35))
+    A(finish(cyl('FgCap', 0.0195, 0.006, (0.0, fy, -0.137), m['coat_plain'], axis='Z', segs=40), 0.0008, 2))
+
+    # ---------------- 7. EMPUNHADURA + APOIO DE OMBRO ----------------
+    parts.extend(grip_group(m, dy=-0.008, dz=-0.008, guard_front=(0.020, -0.028)))
+    st = [(-0.150, -0.008), (-0.194, -0.010), (-0.200, 0.016), (-0.234, 0.022), (-0.244, 0.014), (-0.244, -0.050),
+          (-0.234, -0.058), (-0.220, -0.056), (-0.192, -0.024), (-0.150, -0.034)]
+    stock = prism_x('ShoulderBrace', fillet(st, [0.004, 0.006, 0.006, 0.006, 0.004, 0.004, 0.006, 0.008, 0.012, 0.004], 5), -0.0200, 0.0200, m['poly'])
+    cut(stock, prism_x('sh', fillet([(-0.234, 0.004), (-0.234, -0.044), (-0.224, -0.044), (-0.206, -0.016), (-0.210, 0.004)], 0.004, 4), -0.05, 0.05, None))
+    A(finish(stock, 0.0018, 2))
+    pad = prism_x('ButtPad', fillet([(-0.243, 0.020), (-0.253, 0.018), (-0.254, -0.052), (-0.243, -0.057)], [0.002, 0.004, 0.004, 0.002]),
+                  -0.0210, 0.0210, m['rubber'])
+    cut(pad, [box(f'bp{i}', (0.05, 0.004, 0.0024), (0.0, -0.2545, -0.044 + i * 0.0125), None) for i in range(5)])
+    A(finish(pad, 0.0006, 1))
+
+    # ---------------- 8. MIRA LATERAL (esquerda, por cima do tubo) ----------------
+    sx, sy = -0.065, -0.072
+    A(finish(prism_y('SightArm', fillet([(-0.030, TZ + 0.040), (-0.012, TZ + 0.050), (-0.016, TZ + 0.058), (-0.050, TZ + 0.054), (-0.058, TZ + 0.046)], 0.003),
+                     sy - 0.012, sy + 0.012, m['coat_plain']), 0.0008, 2))
+
+    def osec(cx, w, z0, z1, r):
+        return [(x + cx, z) for x, z in fillet([(-w, z0), (w, z0), (w, z1), (-w, z1)], r, 5)]
+
+    hood = prism_y('SightHood', osec(sx, 0.0150, TZ + 0.040, TZ + 0.068, 0.006), sy - 0.010, sy + 0.010, m['coat_plain'])
+    cut(hood, prism_y('sw', osec(sx, 0.0118, TZ + 0.0435, TZ + 0.0650, 0.004), sy - 0.05, sy + 0.05, None))
+    A(finish(hood, 0.0007, 2))
+    glass.append(sharp_smooth(prism_y('SightGlass', osec(sx, 0.0118, TZ + 0.0435, TZ + 0.0650, 0.004), sy + 0.0015, sy + 0.0025, m['glass'])))
+    neon.append(cyl('NeonReticle', 0.0011, 0.0008, (sx, sy + 0.0005, TZ + 0.0545), m['neon'], axis='Y', segs=12))
+    A(finish(cyl('SightDial', 0.0050, 0.005, (sx, sy, TZ + 0.0705), m['brass'], axis='Z', segs=24), 0.0004, 1))
+
+    # ---------------- 9. CARTUCHO DE CO2 + REGULADOR + MANGUEIRA ----------------
+    cx, cz = -0.050, -0.012
+    A(sharp_smooth(lathe('CO2Bottle', [(0.004, 0.0), (0.0090, 0.004), (0.0110, 0.012), (0.0110, 0.074), (0.0095, 0.082), (0.0060, 0.088)],
+                         40, (cx, -0.150, cz), m['alu']), 40))
+    A(finish(lathe('Regulator', [(0.0070, 0.0), (0.0080, 0.002), (0.0080, 0.014), (0.0060, 0.016), (0.0060, 0.022), (0.0045, 0.024)],
+                   6, (cx, -0.064, cz), m['brass']), 0.0005, 1))
+    for i, yy in enumerate((-0.130, -0.088)):
+        A(finish(dc.revolve(f'CO2Clamp{i}', [(0.0110, -0.003), (0.0125, -0.003), (0.0125, 0.003), (0.0110, 0.003)], 40, (cx, yy, cz), m['steel']), 0.0, 1))
+        A(finish(box(f'CO2Strap{i}', (0.024, 0.006, 0.006), (-0.036, yy, cz), m['steel']), 0.0006, 1))
+    A(tube('CO2Hose', [(cx, -0.040, cz), (-0.054, -0.030, 0.002), (-0.052, -0.050, 0.030), (-0.050, -0.110, 0.040), (-0.054, -0.146, 0.040)],
+           0.0032, m['rubber'], res=14, bev_res=3))
+
+    return parts, glass, neon
 
 
 def main():
-    clear_scene()
-    body_objs, glass_objs, neon_objs = build_can_geometry()
-    decal_objs = build_can_decals(body_objs)
-    # Mão esquerda na empunhadura vertical frontal, mão direita no cabo traseiro
-    hand_objs, hand_led_objs, hand_glow_objs = build_fps_hands(l_offset=(0.0, -0.006, -0.028), r_offset=(0.0, -0.008, -0.008), vertical_foregrip=True)
-
-    body_mesh = join_objects(body_objs, 'CanBody')
-    decal_mesh = join_objects(decal_objs, 'CanDecals')
-    hands_mesh = join_objects(hand_objs, 'CanHands')
-    glass_mesh = join_objects(glass_objs, 'CanGlass')
-    arm_led_mesh = join_objects(hand_led_objs, 'CyberArmLED')
-    arm_glow_mesh = join_objects(hand_glow_objs, 'CyberArmGlow')
-    neon_mesh = join_objects(neon_objs, 'CanNeon')
-
-    tri_count = sum(len(p.vertices) - 2 for o in (body_mesh, decal_mesh, hands_mesh, glass_mesh, arm_led_mesh, arm_glow_mesh, neon_mesh) for p in o.data.polygons)
-    print(f'Lata modelada: {tri_count} triangulos', flush=True)
-
-    bake_pbr_package(body_mesh, 'Can', col_size=2048, map_size=1024, ao_samples=10)
-    bake_pbr_package(hands_mesh, 'CanHands', col_size=1024, map_size=512, ao_samples=8)
-
-    export_glb([body_mesh, decal_mesh, hands_mesh, glass_mesh, arm_led_mesh, arm_glow_mesh, neon_mesh], OUT_GLB, image_quality=88)
-    print(f'GLB Lata exportado em {OUT_GLB} ({os.path.getsize(OUT_GLB) / 1024.0:.1f} KB)', flush=True)
+    dc.run_weapon('Can', 'can.glb', make_materials, build_can)
 
 
 if __name__ == '__main__':
