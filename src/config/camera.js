@@ -226,30 +226,99 @@ export const VIEWMODEL = Object.freeze({
     /** Reflexo do ambiente no braço (baixo: a manga e a luva reagem à luz da cena, sem brilho de plástico). */
     ENV_INTENSITY: 0.3,
     /**
-     * Luva: multiplicador da cor da textura (média ~0,0064 linear, vezes 4,5 = albedo ~0,03, preto de
-     * verdade) e da rugosidade (o mapa tem média 0,64; vezes 1,35 = couro fosco, limitado a 1).
+     * Luva: multiplicador da cor da textura (média ~0,02 linear, vezes 1,7 = albedo ~0,035, couro preto)
+     * e da rugosidade (o mapa vai de 0,3 a 0,8: couro usado, liso onde gasta, que pega o reflexo do neon).
      */
-    LUVA_COR: 4.5,
-    LUVA_ROUGHNESS: 1.35,
+    LUVA_COR: 1.7,
+    LUVA_ROUGHNESS: 1.0,
+    /**
+     * Brilho de borda (rim) do braço: COR neutra puxada TINGE para a cor do céu da zona; FORCA no
+     * contorno e POTENCIA (maior = mais fino). Fraco de propósito: mostra a forma da luva preta contra o
+     * fundo escuro, sem cara de desenho.
+     */
+    BORDA: Object.freeze({ COR: Object.freeze([0.5, 0.52, 0.58]), TINGE: 0.4, FORCA: 0.16, POTENCIA: 3.0 }),
+    /** Por material do .glb: reflexo do ambiente (ENV) e fator do brilho de borda (BORDA). */
+    MATERIAIS: Object.freeze({
+      BracoLuva: Object.freeze({ ENV: 0.55 }),
+      BracoBorracha: Object.freeze({ ENV: 0.2, BORDA: 0.8 }),
+      BracoPalma: Object.freeze({ ENV: 0.15 }),
+      BracoSola: Object.freeze({ ENV: 0.25 }),
+      BracoManga: Object.freeze({ ENV: 0.3 }),
+      BracoPlaca: Object.freeze({ ENV: 0.9 }),
+      BracoMetal: Object.freeze({ ENV: 1.1 }),
+      BracoPele: Object.freeze({ ENV: 0.3, BORDA: 0.45 }),
+      BracoUnha: Object.freeze({ ENV: 0.5, BORDA: 0.45 }),
+      BracoCostura: Object.freeze({ ENV: 0.2, BORDA: 0.6 }),
+    }),
     /**
      * Luzes do braço: as pontuais da cena vezes PONTO (a arma usa 1,55) e com a cor puxada para o
      * branco em DESSATURA; a ambiente sem o tingimento da zona. Luz a menos de DIST_MIN (m) da câmera
      * é afastada até DIST_MIN. Luva sólida, neon só nas bordas.
      */
     LUZ: Object.freeze({ PONTO: 0.5, DESSATURA: 0.35, DIST_MIN: 2.5 }),
+    /**
+     * Pegada por arma. POS/DEDOS/DORSO ajustados com a palma encostada na arma; CURL medido com
+     * raios contra a malha da arma (cada falange fecha até encostar), depois revisto à mão.
+     */
     GRIP: Object.freeze({
+      // Rifle: mão esquerda por baixo do guarda-mão, polegar ao longo da lateral; direita fechada na empunhadura e indicador no gatilho.
       rifle: Object.freeze({
         right: Object.freeze({
-          POS: Object.freeze([0.02, 0, 0]),
-          DEDOS: Object.freeze([-0.25, -0.5, -0.83]),
-          DORSO: Object.freeze([0.95, 0.2, -0.1]),
-          CURL: Object.freeze({ Indicador: [0.45, 1.1, 0.6], Medio: [1.45, 1.5, 0.9], Anelar: [1.5, 1.5, 0.9], Minimo: [1.5, 1.45, 0.9], Polegar: [0.6, 0.8, 0.5, 1.0] }),
+          POS: Object.freeze([0.0046, -0.007, 0.0279]),
+          DEDOS: Object.freeze([-0.2, -0.22, -0.95]),
+          DORSO: Object.freeze([1.0, 0.05, 0.1]),
+          CURL: Object.freeze({ Indicador: [0.35, 0.95, 0.55], Medio: [1.32, 1.44, 0.28], Anelar: [1.24, 1.28, 0.56], Minimo: [0.32, 1.64, 0.2], Polegar: [0.35, 0.5, 0.35, 0.9] }),
         }),
         left: Object.freeze({
-          POS: Object.freeze([-0.03, -0.005, 0.03]),
+          POS: Object.freeze([-0.0157, 0.0026, 0.0258]),
           DEDOS: Object.freeze([0.25, -0.55, -0.8]),
           DORSO: Object.freeze([-0.85, -0.45, 0.25]),
-          CURL: Object.freeze({ Indicador: [0.9, 1.2, 0.7], Medio: [1.0, 1.25, 0.75], Anelar: [1.05, 1.25, 0.75], Minimo: [1.1, 1.2, 0.7], Polegar: [0.1, 0.3, 0.2, -0.2] }),
+          CURL: Object.freeze({ Indicador: [0.4, 0.3, 0.4], Medio: [1.16, 0.3, 1.35], Anelar: [1.6, 0.3, 1.35], Minimo: [1.7, 0.4, 0.2], Polegar: [0.15, 0.2, 0.15, -0.2] }),
+        }),
+      }),
+      // Spray: mão esquerda aberta por baixo do tanque de tinta (dedos abraçando o cilindro), indicador direito apertando o gatilho.
+      spray: Object.freeze({
+        right: Object.freeze({
+          POS: Object.freeze([0.0053, -0.007, 0.0279]),
+          DEDOS: Object.freeze([-0.2, -0.22, -0.95]),
+          DORSO: Object.freeze([1.0, 0.05, 0.1]),
+          CURL: Object.freeze({ Indicador: [0.45, 1.1, 0.6], Medio: [1.32, 1.44, 0.28], Anelar: [1.24, 1.24, 0.64], Minimo: [0.32, 1.6, 0.2], Polegar: [0.35, 0.5, 0.35, 0.9] }),
+        }),
+        left: Object.freeze({
+          POS: Object.freeze([0.002, -0.0387, -0.0003]),
+          DEDOS: Object.freeze([0.6, 0.1, -0.8]),
+          DORSO: Object.freeze([-0.3, -0.95, 0.05]),
+          CURL: Object.freeze({ Indicador: [0.48, 1.0, 0.2], Medio: [0.4, 1.28, 0.2], Anelar: [0.96, 0.44, 0.84], Minimo: [1.32, 0.3, 0.32], Polegar: [0.25, 0.35, 0.25, 0.35] }),
+        }),
+      }),
+      // Lata: mão esquerda fechada no punho vertical da frente, polegar por cima.
+      can: Object.freeze({
+        right: Object.freeze({
+          POS: Object.freeze([0.0053, -0.007, 0.0279]),
+          DEDOS: Object.freeze([-0.2, -0.22, -0.95]),
+          DORSO: Object.freeze([1.0, 0.05, 0.1]),
+          CURL: Object.freeze({ Indicador: [0.35, 0.95, 0.55], Medio: [1.32, 1.48, 0.2], Anelar: [1.2, 1.32, 0.6], Minimo: [0.36, 1.56, 0.2], Polegar: [0.35, 0.5, 0.35, 0.9] }),
+        }),
+        left: Object.freeze({
+          POS: Object.freeze([-0.0058, -0.02, 0.012]),
+          DEDOS: Object.freeze([0.2, -0.2, -0.96]),
+          DORSO: Object.freeze([-1.0, 0.05, 0.0]),
+          CURL: Object.freeze({ Indicador: [1.6, 0.72, 1.2], Medio: [1.56, 1.12, 0.92], Anelar: [1.32, 1.24, 0.52], Minimo: [0.64, 1.36, 0.2], Polegar: [0.35, 0.6, 0.45, 0.6] }),
+        }),
+      }),
+      // Sniper: mão esquerda espalmada apoiando por baixo, dedos soltos; direita com o polegar ao lado (sem abraçar) e indicador leve.
+      sniper: Object.freeze({
+        right: Object.freeze({
+          POS: Object.freeze([0.0052, -0.007, 0.0279]),
+          DEDOS: Object.freeze([-0.2, -0.22, -0.95]),
+          DORSO: Object.freeze([1.0, 0.05, 0.1]),
+          CURL: Object.freeze({ Indicador: [0.3, 0.8, 0.45], Medio: [1.32, 1.44, 0.28], Anelar: [1.2, 1.36, 0.52], Minimo: [0.36, 1.6, 0.2], Polegar: [0.15, 0.2, 0.1, 0.2] }),
+        }),
+        left: Object.freeze({
+          POS: Object.freeze([0.0074, -0.0002, 0.0088]),
+          DEDOS: Object.freeze([0.35, 0.0, -0.94]),
+          DORSO: Object.freeze([-0.2, -0.97, 0.1]),
+          CURL: Object.freeze({ Indicador: [0.12, 0.3, 0.2], Medio: [0.28, 0.55, 0.35], Anelar: [0.55, 0.55, 0.35], Minimo: [0.6, 0.6, 0.4], Polegar: [0.3, 0.35, 0.2, 0.2] }),
         }),
       }),
     }),

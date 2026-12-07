@@ -5,7 +5,7 @@
 // Só imagem: não muda o tiro. Nada é alocado por quadro.
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { lights } from 'three/tsl';
+import { lights, uniform, normalViewGeometry, positionViewDirection, dot, pow, float, clamp } from 'three/tsl';
 import { VIEWMODEL } from '../config/camera.js';
 
 const SIDES = Object.freeze({ left: 'E_', right: 'D_' });
@@ -28,13 +28,19 @@ const COPY_KEYS = ['name', 'color', 'map', 'normalMap', 'normalScale', 'roughnes
 
 /**
  * Material do braço com luzes escolhidas: copia o PBR do .glb e liga só `armLights` (as luzes que
- * espelham a cena), sem o contorno e o rebote extras que o viewmodel usa na arma.
+ * espelham a cena), sem o contorno e o rebote extras que o viewmodel usa na arma. `rim` põe um brilho
+ * de borda fraco (mais forte onde a superfície fica de lado para a câmera): a luva preta mostra a
+ * forma contra o fundo escuro sem virar silhueta.
  */
-function armMaterial(src, armLights) {
+function armMaterial(src, armLights, rim = null) {
   const params = {};
   for (const k of COPY_KEYS) if (src[k] !== undefined) params[k] = src[k];
   const m = new MeshStandardNodeMaterial(params);
   if (armLights) m.lightsNode = lights(armLights);
+  if (rim && rim.strength > 0) {
+    const ndv = clamp(dot(normalViewGeometry, positionViewDirection), 0, 1);
+    m.emissiveNode = rim.color.mul(pow(float(1).sub(ndv), rim.power).mul(rim.strength));
+  }
   return m;
 }
 
@@ -72,6 +78,11 @@ export function createBracos(cfg = VIEWMODEL) {
   root.visible = false;
   const arms = {};
   let ready = false;
+  // Cor do brilho de borda: neutra, puxada um pouco para a cor do céu da zona (segue o neon da cena).
+  const borda = bc.BORDA ?? null;
+  const rimColor = uniform(new THREE.Color(...(borda ? borda.COR : [0, 0, 0])));
+  const rimNeutral = new THREE.Color(...(borda ? borda.COR : [0, 0, 0]));
+  let rimSky = null;
 
   function setupSide(scene, key) {
     const P = SIDES[key];
@@ -237,10 +248,12 @@ export function createBracos(cfg = VIEWMODEL) {
                   tex.needsUpdate = true;
                 }
               }
-              m = armMaterial(o.material, armLights);
-              m.envMapIntensity = bc.ENV_INTENSITY;
-              // Luva: couro preto de verdade (albedo ~0,04) e fosco, sem cara de plástico.
-              if (mn.includes('Luva')) {
+              const mc = bc.MATERIAIS?.[mn] ?? null;
+              const rimK = borda ? borda.FORCA * (mc?.BORDA ?? 1) : 0;
+              m = armMaterial(o.material, armLights, rimK > 0 ? { color: rimColor, strength: rimK, power: borda.POTENCIA } : null);
+              m.envMapIntensity = mc?.ENV ?? bc.ENV_INTENSITY;
+              // Luva: couro preto (albedo ~0,03) com rugosidade de couro usado, que pega o reflexo do neon.
+              if (mn === 'BracoLuva') {
                 m.color.setScalar(bc.LUVA_COR);
                 m.roughness = bc.LUVA_ROUGHNESS;
               }
@@ -251,6 +264,7 @@ export function createBracos(cfg = VIEWMODEL) {
           }
         }
       });
+      rimSky = armLights?.find((l) => l.isHemisphereLight) ?? null;
       root.add(gltfScene);
       root.updateMatrixWorld(true);
       arms.left = setupSide(gltfScene, 'left');
@@ -269,6 +283,7 @@ export function createBracos(cfg = VIEWMODEL) {
         return;
       }
       root.visible = true;
+      if (borda && rimSky) rimColor.value.copy(rimNeutral).lerp(rimSky.color, borda.TINGE);
       const grips = bc.GRIP[weaponId] ?? bc.GRIP.rifle;
       for (const key of ['left', 'right']) {
         const arm = arms[key];
