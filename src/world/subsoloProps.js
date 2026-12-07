@@ -382,14 +382,25 @@ export function createSubsoloProps(map, mats) {
 
   if (!isTreino) {
     // SANDBOX: vigas transversais em X, canos longitudinais em Z, luminarias 3D modeladas no teto
+    let rowIdx = 0;
     for (let z = innerMinZ + 6; z <= innerMaxZ - 6; z += beamStep) {
+      rowIdx++;
       beamBoxes.push({ x: 0, y: beamY, z, sx: spanX, sy: 0.75, sz: 0.48 });
       beamBoxes.push({ x: 0, y: beamY - 0.38, z, sx: spanX, sy: 0.14, sz: 0.85 });
       const zone = z < -8 ? 'cyan' : z > 8 ? 'amber' : 'cyan';
       const altZone = z < -8 ? 'blue' : z > 8 ? 'purple' : 'pink';
-      neonBuilder.addCeilingLamp({ x: -13.5, y: ledY, z: z + 0.6, length: 10.5, rotY: 0.16, color: zone, ceilY });
-      neonBuilder.addCeilingLamp({ x: 13.5, y: ledY, z: z - 0.6, length: 10.5, rotY: -0.16, color: altZone, ceilY });
-      neonBuilder.addCeilingLamp({ x: 0, y: ledY - 0.14, z, length: 7.5, rotY: 0, color: z < 0 ? 'pink' : 'cyan', ceilY });
+      neonBuilder.addCeilingLamp({
+        x: -13.5, y: ledY, z: z + 0.6, length: 10.5, rotY: 0.16, color: zone, ceilY,
+        flicker: rowIdx === 1, flickerSeed: 101,
+      });
+      neonBuilder.addCeilingLamp({
+        x: 13.5, y: ledY, z: z - 0.6, length: 10.5, rotY: -0.16, color: altZone, ceilY,
+        flicker: rowIdx === 3, flickerSeed: 313,
+      });
+      neonBuilder.addCeilingLamp({
+        x: 0, y: ledY - 0.14, z, length: 7.5, rotY: 0, color: z < 0 ? 'pink' : 'cyan', ceilY,
+        flicker: rowIdx === 2, flickerSeed: 207,
+      });
     }
     // 3 linhas de canos industriais correndo ao longo de Z no teto (livres das luminarias centrais)
     for (const px of [-20, 5.2, 20]) {
@@ -404,10 +415,18 @@ export function createSubsoloProps(map, mats) {
     for (const zBand of [77.5, -77.5]) {
       const zoneColor = zBand > 0 ? 'cyan' : 'pink';
       const zoneAlt = zBand > 0 ? 'blue' : 'purple';
+      let bandIdx = 0;
       for (let x = -88; x <= 88; x += beamStep) {
+        bandIdx++;
         beamBoxes.push({ x, y: beamY, z: zBand, sx: 0.55, sy: 0.85, sz: 44 });
-        neonBuilder.addCeilingLamp({ x: x + 2, y: ledY, z: zBand - 8, length: 10.0, rotY: Math.PI / 2 + 0.15, color: zoneColor, ceilY });
-        neonBuilder.addCeilingLamp({ x: x - 2, y: ledY, z: zBand + 8, length: 10.0, rotY: Math.PI / 2 - 0.15, color: zoneAlt, ceilY });
+        neonBuilder.addCeilingLamp({
+          x: x + 2, y: ledY, z: zBand - 8, length: 10.0, rotY: Math.PI / 2 + 0.15, color: zoneColor, ceilY,
+          flicker: bandIdx === 3, flickerSeed: zBand > 0 ? 401 : 419,
+        });
+        neonBuilder.addCeilingLamp({
+          x: x - 2, y: ledY, z: zBand + 8, length: 10.0, rotY: Math.PI / 2 - 0.15, color: zoneAlt, ceilY,
+          flicker: bandIdx === 7, flickerSeed: zBand > 0 ? 433 : 449,
+        });
       }
       pipeCyls.push({ x: 0, y: ceilY - 1.2, z: zBand - 14, rz: Math.PI / 2, sx: 0.24, sy: 196, sz: 0.24 });
       pipeCyls.push({ x: 0, y: ceilY - 1.2, z: zBand + 14, rz: Math.PI / 2, sx: 0.16, sy: 196, sz: 0.16 });
@@ -415,9 +434,14 @@ export function createSubsoloProps(map, mats) {
     for (const xBand of [77.5, -77.5]) {
       const zoneColor = xBand > 0 ? 'purple' : 'amber';
       const zoneAlt = xBand > 0 ? 'pink' : 'purple';
+      let bandIdx = 0;
       for (let z = -50; z <= 50; z += beamStep) {
+        bandIdx++;
         beamBoxes.push({ x: xBand, y: beamY, z, sx: 44, sy: 0.85, sz: 0.55 });
-        neonBuilder.addCeilingLamp({ x: xBand - 7, y: ledY, z: z + 2, length: 10.0, rotY: 0.15, color: zoneColor, ceilY });
+        neonBuilder.addCeilingLamp({
+          x: xBand - 7, y: ledY, z: z + 2, length: 10.0, rotY: 0.15, color: zoneColor, ceilY,
+          flicker: bandIdx === 2, flickerSeed: xBand > 0 ? 461 : 479,
+        });
         neonBuilder.addCeilingLamp({ x: xBand + 7, y: ledY, z: z - 2, length: 10.0, rotY: -0.15, color: zoneAlt, ceilY });
       }
       pipeCyls.push({ x: xBand - 14, y: ceilY - 1.2, z: 0, rx: Math.PI / 2, sx: 0.24, sy: 196, sz: 0.24 });
@@ -512,7 +536,12 @@ export function createSubsoloProps(map, mats) {
       const nZ = side.axis === 'x' ? side.normal : 0;
       const colPalette = ['cyan', 'pink', 'purple', 'amber', 'blue'];
       const barCol = colPalette[(bay + sideIdx * 2) % colPalette.length];
-      neonBuilder.addVerticalWallBar({ x: lx, y: 5.2, z: lz, height: 4.8, normalX: nX, normalZ: nZ, color: barCol });
+      const barFlicker = (!isTreino && bay === 1 && (sideIdx === 3 || sideIdx === 4))
+        || (isTreino && bay === 2 && (sideIdx === 1 || sideIdx === 3));
+      neonBuilder.addVerticalWallBar({
+        x: lx, y: 5.2, z: lz, height: 4.8, normalX: nX, normalZ: nZ, color: barCol,
+        flicker: barFlicker, flickerSeed: sideIdx * 97 + bay * 13,
+      });
       if ((bay + sideIdx) % 2 === 0) {
         neonBuilder.addVerticalWallBar({ x: lx, y: 2.3, z: lz, height: 0.45, normalX: nX, normalZ: nZ, color: 'amber' });
       }
@@ -693,21 +722,21 @@ export function createSubsoloProps(map, mats) {
   // =========================================================================
   const neonSigns = isTreino
     ? [
-        { text: 'SUBSOLO', color: ESTETICA_PALETTE.pink, x: 0, y: 8.2, z: innerMaxZ - 0.12, ry: Math.PI },
-        { text: 'ZONA UV', color: ESTETICA_PALETTE.cyan, x: innerMaxX - 0.12, y: 8.2, z: 25, ry: -Math.PI / 2 },
+        { text: 'SUBSOLO', color: ESTETICA_PALETTE.pink, x: 0, y: 8.2, z: innerMaxZ - 0.12, ry: Math.PI, flicker: true, flickerSeed: 701 },
+        { text: 'ZONA UV', color: ESTETICA_PALETTE.cyan, x: innerMaxX - 0.12, y: 8.2, z: 25, ry: -Math.PI / 2, flicker: true, flickerSeed: 733 },
         { text: 'CORRE!', color: ESTETICA_PALETTE.pink, x: 55.12, y: 9.8, z: 12, ry: Math.PI / 2 },
-        { text: 'SAIDA', color: ESTETICA_PALETTE.amber, x: innerMinX + 0.12, y: 8.2, z: -25, ry: Math.PI / 2 },
+        { text: 'SAIDA', color: ESTETICA_PALETTE.amber, x: innerMinX + 0.12, y: 8.2, z: -25, ry: Math.PI / 2, flicker: true, flickerSeed: 769 },
         { text: 'LUZ NEGRA', color: ESTETICA_PALETTE.cyan, x: -55.12, y: 10.2, z: -24, ry: -Math.PI / 2 },
         { text: 'NIVEL -2', color: ESTETICA_PALETTE.lime, x: 0, y: 8.2, z: innerMinZ + 0.12, ry: 0 },
         { text: 'ARENA UV', color: ESTETICA_PALETTE.pink, x: 40, y: 8.5, z: innerMinZ + 0.12, ry: 0 },
       ]
     : [
         { text: 'SUBSOLO', color: ESTETICA_PALETTE.pink, x: 0, y: 12.7, z: innerMinZ + 0.12, ry: 0 },
-        { text: 'LUZ NEGRA', color: ESTETICA_PALETTE.cyan, x: -16, y: 11.4, z: innerMinZ + 0.12, ry: 0 },
+        { text: 'LUZ NEGRA', color: ESTETICA_PALETTE.cyan, x: -16, y: 11.4, z: innerMinZ + 0.12, ry: 0, flicker: true, flickerSeed: 601 },
         { text: 'CORRE!', color: ESTETICA_PALETTE.lime, x: 16, y: 11.4, z: innerMinZ + 0.12, ry: 0 },
         { text: 'ZONA UV', color: ESTETICA_PALETTE.cyan, x: innerMaxX - 0.12, y: 9.8, z: -4, ry: -Math.PI / 2 },
-        { text: 'SAIDA', color: ESTETICA_PALETTE.amber, x: innerMinX + 0.12, y: 9.8, z: 6, ry: Math.PI / 2 },
-        { text: 'PERIGO', color: ESTETICA_PALETTE.pink, x: innerMaxX - 0.12, y: 9.8, z: 14, ry: -Math.PI / 2 },
+        { text: 'SAIDA', color: ESTETICA_PALETTE.amber, x: innerMinX + 0.12, y: 9.8, z: 6, ry: Math.PI / 2, flicker: true, flickerSeed: 643 },
+        { text: 'PERIGO', color: ESTETICA_PALETTE.pink, x: innerMaxX - 0.12, y: 9.8, z: 14, ry: -Math.PI / 2, flicker: true, flickerSeed: 683 },
       ];
   // Textura radial suave compartilhada para o glow dos letreiros neon 3D
   let signGlowTex = null;

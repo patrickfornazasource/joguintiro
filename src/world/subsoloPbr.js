@@ -10,6 +10,49 @@ import * as THREE from 'three';
 const MIP_FACTOR = 1.34;
 const bytesForTex = (size) => Math.round(size * size * 4 * MIP_FACTOR);
 
+/**
+ * Blocos de cobertura (conteineres e caixotes, src/world/coverDressing.js): chapa corrugada
+ * pintada com ferrugem (tinta neutra tingida em 3 cores), tabuas envelhecidas e ferragens
+ * enferrujadas (CC0 Poly Haven).
+ */
+function coverProfile(quality) {
+  const S = '/art/superficies/';
+  if (quality === 'baixa') {
+    return Object.freeze({
+      conteinerCor: `${S}conteiner-cor-cinza-512.webp`,
+      conteinerNormal: null,
+      conteinerRugosidade: null,
+      caixoteCor: `${S}caixote-cor-512.webp`,
+      caixoteNormal: null,
+      ferrugemCor: `${S}ferrugem-cor-512.webp`,
+      ferrugemNormal: null,
+      bytes: bytesForTex(512) * 3,
+    });
+  }
+  if (quality === 'media') {
+    return Object.freeze({
+      conteinerCor: `${S}conteiner-cor-cinza-512.webp`,
+      conteinerNormal: `${S}conteiner-normal-512.webp`,
+      conteinerRugosidade: null,
+      caixoteCor: `${S}caixote-cor-512.webp`,
+      caixoteNormal: `${S}caixote-normal-512.webp`,
+      ferrugemCor: null, // reaproveita metal base para manter media < 78.5 MB
+      ferrugemNormal: null,
+      bytes: bytesForTex(512) * 4,
+    });
+  }
+  return Object.freeze({
+    conteinerCor: `${S}conteiner-cor-cinza-1024.webp`,
+    conteinerNormal: `${S}conteiner-normal-1024.webp`,
+    conteinerRugosidade: `${S}conteiner-rugosidade-512.webp`,
+    caixoteCor: `${S}caixote-cor-1024.webp`,
+    caixoteNormal: `${S}caixote-normal-512.webp`,
+    ferrugemCor: `${S}ferrugem-cor-512.webp`,
+    ferrugemNormal: null,
+    bytes: bytesForTex(1024) * 3 + bytesForTex(512) * 3,
+  });
+}
+
 /** Catalogo de texturas PBR WebP em public/art/superficies/ por perfil de qualidade. */
 export const PBR_PROFILES = Object.freeze({
   baixa: Object.freeze({
@@ -39,6 +82,7 @@ export const PBR_PROFILES = Object.freeze({
       rugosidade: null,
       bytes: bytesForTex(512),
     }),
+    cobertura: coverProfile('baixa'),
   }),
   media: Object.freeze({
     baseSize: 1024,
@@ -66,6 +110,7 @@ export const PBR_PROFILES = Object.freeze({
       rugosidade: '/art/superficies/metal-rugosidade-512.webp',
       bytes: bytesForTex(512) * 3,
     }),
+    cobertura: coverProfile('media'),
   }),
   alta: Object.freeze({
     baseSize: 2048,
@@ -93,6 +138,7 @@ export const PBR_PROFILES = Object.freeze({
       rugosidade: '/art/superficies/metal-rugosidade-512.webp',
       bytes: bytesForTex(1024) + bytesForTex(512) + bytesForTex(512),
     }),
+    cobertura: coverProfile('alta'),
   }),
 });
 
@@ -105,6 +151,9 @@ export const ALL_PBR_ASSET_URLS = Object.freeze([
         p.concreto.cor, p.concreto.normal, p.concreto.rugosidade,
         p.teto.cor, p.teto.normal, p.teto.rugosidade,
         p.metal.cor, p.metal.normal, p.metal.rugosidade,
+        p.cobertura.conteinerCor, p.cobertura.conteinerNormal, p.cobertura.conteinerRugosidade,
+        p.cobertura.caixoteCor, p.cobertura.caixoteNormal,
+        p.cobertura.ferrugemCor, p.cobertura.ferrugemNormal,
       ])
       .filter(Boolean),
   ),
@@ -113,7 +162,7 @@ export const ALL_PBR_ASSET_URLS = Object.freeze([
 /** Memoria estimada de GPU (RGBA8 + mipmaps) para os materiais PBR base do perfil. */
 export function getPbrBaseBytes(quality = 'media') {
   const p = PBR_PROFILES[quality] ?? PBR_PROFILES.media;
-  return p.tijolo.bytes + p.concreto.bytes + p.teto.bytes + p.metal.bytes;
+  return p.tijolo.bytes + p.concreto.bytes + p.teto.bytes + p.metal.bytes + p.cobertura.bytes;
 }
 
 let sharedLoader = null;
@@ -178,6 +227,15 @@ export function getPbrTextureSet(quality = 'media') {
       cor: loadPbrTex(p.metal.cor, { isColor: true, channel: 0, kind: 'color' }),
       normal: loadPbrTex(p.metal.normal, { isColor: false, channel: 0, kind: 'normal' }),
       rugosidade: loadPbrTex(p.metal.rugosidade, { isColor: false, channel: 0, kind: 'roughness' }),
+    },
+    cobertura: {
+      conteinerCor: loadPbrTex(p.cobertura.conteinerCor, { isColor: true, channel: 0, kind: 'color' }),
+      conteinerNormal: loadPbrTex(p.cobertura.conteinerNormal, { isColor: false, channel: 0, kind: 'normal' }),
+      conteinerRugosidade: loadPbrTex(p.cobertura.conteinerRugosidade, { isColor: false, channel: 0, kind: 'roughness' }),
+      caixoteCor: loadPbrTex(p.cobertura.caixoteCor, { isColor: true, channel: 0, kind: 'color' }),
+      caixoteNormal: loadPbrTex(p.cobertura.caixoteNormal, { isColor: false, channel: 0, kind: 'normal' }),
+      ferrugemCor: loadPbrTex(p.cobertura.ferrugemCor, { isColor: true, channel: 0, kind: 'color' }),
+      ferrugemNormal: loadPbrTex(p.cobertura.ferrugemNormal, { isColor: false, channel: 0, kind: 'normal' }),
     },
   };
 

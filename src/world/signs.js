@@ -68,22 +68,37 @@ export function createSigns(map, doc = document) {
 export function createFloorMarks(map) {
   const group = new THREE.Group();
   group.name = 'marcas';
-  const zones = [...(map.marks ?? [])];
+  const zones = (map.marks ?? []).map((z) => ({ ...z, fill: 0.34, edge: 0 }));
   if (map.timer) {
-    // Tons mais fechados para continuar legivel sem ficar mais claro que os jogadores no teste em cinza (F5-11)
-    zones.push({ ...map.timer.start, color: '#1b6e26' });
-    zones.push({ ...map.timer.finish, color: '#9c2424' });
+    // Faixas do cronômetro: miolo bem fraco (o chão perto da arma não fica verde) e contorno fino um
+    // pouco mais forte, que mantém a leitura de onde a faixa começa e termina. Tons fechados para não
+    // ficar mais claro que os jogadores no teste em cinza (F5-11).
+    zones.push({ ...map.timer.start, color: '#1b6e26', fill: 0.12, edge: 0.85 });
+    zones.push({ ...map.timer.finish, color: '#9c2424', fill: 0.14, edge: 0.85 });
   }
-  for (const z of zones) {
-    const w = z.maxX - z.minX;
-    const d = z.maxZ - z.minZ;
+  const EDGE = 0.2; // largura do contorno, em metros
+  const addPlane = (color, opacity, w, d, x, z, y) => {
     const plane = new THREE.Mesh(
       new THREE.PlaneGeometry(w, d),
-      new THREE.MeshBasicMaterial({ color: z.color ?? '#ffffff', transparent: true, opacity: 0.34 }),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }),
     );
     plane.rotation.x = -Math.PI / 2;
-    plane.position.set((z.minX + z.maxX) / 2, 0.02, (z.minZ + z.maxZ) / 2);
+    plane.position.set(x, y, z);
     group.add(plane);
+  };
+  for (const z of zones) {
+    const color = z.color ?? '#ffffff';
+    const w = z.maxX - z.minX;
+    const d = z.maxZ - z.minZ;
+    const cx = (z.minX + z.maxX) / 2;
+    const cz = (z.minZ + z.maxZ) / 2;
+    addPlane(color, z.fill, w, d, cx, cz, 0.02);
+    if (z.edge > 0) {
+      addPlane(color, z.edge, w, EDGE, cx, z.minZ + EDGE / 2, 0.021);
+      addPlane(color, z.edge, w, EDGE, cx, z.maxZ - EDGE / 2, 0.021);
+      addPlane(color, z.edge, EDGE, d - 2 * EDGE, z.minX + EDGE / 2, cz, 0.021);
+      addPlane(color, z.edge, EDGE, d - 2 * EDGE, z.maxX - EDGE / 2, cz, 0.021);
+    }
   }
   return group;
 }

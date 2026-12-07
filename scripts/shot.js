@@ -8,6 +8,8 @@
 // --navegador firefox: usa o Firefox do Playwright ("npx playwright install firefox") em vez do Chromium.
 // --modo-dev: abre o jogo pelo Vite de desenvolvimento (como no npm run dev), com cada arquivo carregado
 // separado, em vez do jogo montado pelo build. Pega arquivo que não carrega só no modo dev.
+// --webgpu: liga o WebGPU no Chromium sem janela (sem esta opção ele não tem WebGPU e o jogo usa a
+// reserva WebGL2, como no CI). Em Windows usa a placa de vídeo de verdade (ANGLE D3D11).
 // --sem-webgl: abre o navegador sem placa de vídeo (WebGL) e confere que aparece o aviso na tela
 // ("O navegador não deixou o jogo usar a placa de vídeo"), e não uma tela preta.
 // --bloquear-arquivo CAMINHO: finge um bloqueador de anúncios barrando esse arquivo (ex.:
@@ -44,7 +46,8 @@
 // aparecerem ou o campo de visão não abrir. Com ?reduzir-efeitos=1 no endereço, confere o contrário:
 // sem linhas e com o campo de visão parado. Usa ?teste=1.
 // 1. Faz o build. 2. Sobe o vite preview numa porta livre.
-// 3. Abre a página em 1280x720 e espera window.__READY === true (até 10 s).
+// 3. Abre a página em 1280x720 e espera window.__READY === true (até 30 s). No desenho por software o
+//    jogo fica pronto antes das armas .glb; depois espera window.__ARMAS_PRONTAS (até 90 s, à parte).
 // 4. Salva a imagem em artifacts/ e encerra tudo.
 // Sai com código 1 se a página tiver erro no console ou exceção.
 import fs from 'node:fs';
@@ -59,16 +62,26 @@ import { TREINO_UV } from '../shared/maps/treino.js';
 import { withDefaultParams } from './shotDefaults.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const READY_TIMEOUT_MS = 10_000;
+// F5-10: sem placa de vídeo (CI) o WebGPURenderer cai na reserva WebGL2 por software e monta os
+// programas de desenho em JavaScript ao abrir: leva mais que os 10 s de antes. Com placa de vídeo abre
+// em 1 a 4 s (WebGPU em 1,5 s).
+const READY_TIMEOUT_MS = 30_000;
+const WEAPONS_TIMEOUT_MS = 90_000; // armas .glb terminando de carregar depois do __READY (desenho por software)
 const BLOCKED_WARNING_MS = 3000; // arquivo barrado: o aviso precisa sair bem antes do prazo genérico do index.html
 const VIEWPORT = { width: 1280, height: 720 };
 const FIRE_SETTLE_MS = 1500; // depois de cada tiro: a lata voa, explode e a explosão some
 const CLICK_SETTLE_MS = 400; // depois do clique, tempo para a tela inicial sumir e a imagem assentar
-const RESPAWN_SETTLE_MS = 700; // depois do tempo de renascer, margem para o jogo assentar
-const RESPAWN_SLOW_EXTRA_MS = 5000; // máquina lenta (CI com poucos quadros por segundo): espera a mais até renascer
+// --morrer: espera pelo estado do jogo (morte contada, jogador vivo de novo), não por tempo fixo.
+// O prazo só serve para não ficar preso: no desenho por software (CI) o jogo faz menos de 1 quadro
+// por segundo e o relógio do jogo anda bem mais devagar que o da parede.
+const DEATH_COUNT_TIMEOUT_MS = 10_000; // com placa de vídeo: até o jogo contar a morte
+const DEATH_COUNT_TIMEOUT_SOFTWARE_MS = 60_000; // desenho por software
+const RESPAWN_TIMEOUT_MS = Math.ceil(HEALTH.RESPAWN_DELAY * 1000) + 10_000; // com placa: até renascer
+const RESPAWN_TIMEOUT_SOFTWARE_MS = 180_000; // desenho por software
+const RESPAWN_SETTLE_FRAMES = 3; // quadros do jogo depois de renascer, para as contagens assentarem
 
 function parseArgs(argv) {
-  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], hold: [], texts: [], fireAll: false, deaths: 0, noWebgl: false, browser: 'chromium', dev: false, block: '', aura: false, uv: false, uvWarn: false, paintTrail: false, uvReveal: false, speedFx: false, shotFx: false };
+  const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], hold: [], texts: [], fireAll: false, deaths: 0, noWebgl: false, browser: 'chromium', dev: false, block: '', webgpu: false, aura: false, uv: false, uvWarn: false, paintTrail: false, uvReveal: false, speedFx: false, shotFx: false };
   for (let i = 0; i < argv.length; i++) {
     const [key, inline] = argv[i].split(/=(.*)/s);
     const value = () => (inline !== undefined ? inline : argv[++i]);
@@ -88,6 +101,7 @@ function parseArgs(argv) {
     else if (key === '--conferir-velocidade') opts.speedFx = true;
     else if (key === '--conferir-tiro') opts.shotFx = true;
     else if (key === '--sem-webgl') opts.noWebgl = true;
+    else if (key === '--webgpu') opts.webgpu = true;
     else if (key === '--modo-dev') opts.dev = true;
     else if (key === '--bloquear-arquivo') opts.block = value() ?? '';
     else if (key === '--navegador') {
@@ -126,10 +140,16 @@ function freePort() {
   });
 }
 
+/** Opções do Chromium para ter WebGPU sem janela (F5-10). */
+function webgpuArgs(platform = process.platform) {
+  return platform === 'win32' ? ['--enable-unsafe-webgpu', '--use-angle=d3d11', '--disable-dawn-features=use_dxc'] : ['--enable-unsafe-webgpu'];
+}
+
 async function launchBrowser(args = [], engine = 'chromium') {
   if (engine === 'firefox') {
     // Sem placa de vídeo no Firefox: desliga o WebGL pelas preferências.
-    const firefoxUserPrefs = args.length ? { 'webgl.disabled': true } : {};
+    // F5-10: sem WebGPU também (o jogo tentaria o WebGPU antes da reserva WebGL2).
+    const firefoxUserPrefs = args.length ? { 'webgl.disabled': true, 'dom.webgpu.enabled': false } : {};
     return firefox.launch({ headless: true, firefoxUserPrefs });
   }
   // Primeiro o Chromium do Playwright; se não estiver instalado, Chrome ou Edge do computador.
@@ -158,19 +178,32 @@ async function dieRepeatedly(page, n) {
   const stats = () => page.evaluate(() => window.__teste?.stats() ?? null);
   const start = await stats();
   if (!start) return ['window.__teste não existe (o jogo não abriu com ?teste=1)'];
+  const software = await page.evaluate(() => window.__SOFTWARE === true).catch(() => false);
+  const countTimeout = software ? DEATH_COUNT_TIMEOUT_SOFTWARE_MS : DEATH_COUNT_TIMEOUT_MS;
+  const respawnTimeout = software ? RESPAWN_TIMEOUT_SOFTWARE_MS : RESPAWN_TIMEOUT_MS;
+  const waitState = (fn, arg, timeout) =>
+    page.waitForFunction(fn, arg, { timeout, polling: 100 }).then(() => true, () => false);
   let ref = null;
   for (let k = 1; k <= n; k++) {
     // Atira um pouco nesta vida (traços e marcador), como numa partida.
     await page.mouse.down();
     await page.waitForTimeout(150);
     await page.mouse.up();
+    const t0 = Date.now();
     await page.evaluate(() => window.__teste.kill());
-    await page.waitForTimeout(Math.ceil(HEALTH.RESPAWN_DELAY * 1000) + RESPAWN_SETTLE_MS);
-    // Numa máquina lenta o relógio do jogo anda menos que o da parede: espera o renascer de verdade.
-    await page
-      .waitForFunction((k) => { const t = window.__teste?.stats(); return t && !t.dead && t.deaths >= k; }, k, { timeout: RESPAWN_SLOW_EXTRA_MS })
-      .catch(() => {});
+    // 1. Espera o jogo contar esta morte (não segue adiante antes).
+    const counted = await waitState((k) => (window.__teste?.stats()?.deaths ?? 0) >= k, k, countTimeout);
+    const tCount = Date.now() - t0;
+    // 2. Espera o jogador estar vivo de novo, pelo estado do jogo (não por tempo fixo de relógio).
+    const alive = counted && (await waitState((k) => { const t = window.__teste?.stats(); return t && !t.dead && t.deaths >= k; }, k, respawnTimeout));
+    const tAlive = Date.now() - t0;
+    // 3. Alguns quadros do jogo depois de renascer, para as contagens assentarem.
+    if (alive) {
+      const f0 = await page.evaluate(() => window.__FRAMES ?? 0);
+      await waitState(({ f0, m }) => (window.__FRAMES ?? 0) >= f0 + m, { f0, m: RESPAWN_SETTLE_FRAMES }, respawnTimeout);
+    }
     const s = await stats();
+    console.log(`Morte ${k}: contada em ${(tCount / 1000).toFixed(1)} s, ${alive ? `renasceu em ${(tAlive / 1000).toFixed(1)} s` : 'não renasceu no prazo'} (quadro ${s.frames}${software ? ', desenho por software' : ''})`);
     if (s.dead) errors.push(`morte ${k}: o jogador não renasceu`);
     if (s.deaths !== k) errors.push(`morte ${k}: o jogo contou ${s.deaths} morte(s)`);
     if (k === 1) ref = s;
@@ -192,28 +225,44 @@ async function dieRepeatedly(page, n) {
 }
 
 /**
- * Tela preta: lê um quadrado do meio do desenho do jogo logo depois de um quadro (o fundo da cena já
- * não é preto puro) e falha se tudo estiver apagado ou se não houver desenho.
+ * Tela preta: fotografa um quadrado do meio do desenho do jogo (com o resto da página escondido por
+ * um instante, para o texto da tela não contar) e falha se tudo estiver apagado ou se não houver
+ * desenho. F5-10: funciona com WebGPU e com a reserva WebGL2 (a foto vem da tela, não do WebGL).
  */
 async function checkNotBlack(page) {
-  const lit = await page.evaluate(
-    () =>
-      new Promise((resolve) => {
-        requestAnimationFrame(() => {
-          const c = document.getElementById('game');
-          const gl = c && (c.getContext('webgl2') || c.getContext('webgl'));
-          if (!gl || gl.drawingBufferWidth === 0) return resolve(-1);
-          const w = 64;
-          const h = 64;
-          const buf = new Uint8Array(w * h * 4);
-          gl.readPixels((gl.drawingBufferWidth - w) >> 1, (gl.drawingBufferHeight - h) >> 1, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
-          let n = 0;
-          for (let i = 0; i < buf.length; i += 4) if (buf[i] + buf[i + 1] + buf[i + 2] > 30) n++;
-          resolve(n);
-        });
-      }),
-  );
-  if (lit < 0) return ['tela preta: o jogo não tem desenho (sem canvas ou sem WebGL)'];
+  const size = 64;
+  const ok = await page.evaluate(() => {
+    const c = document.getElementById('game');
+    if (!c || c.width === 0 || !window.__RENDERIZADOR) return false;
+    for (const el of document.body.children) {
+      if (el === c) continue;
+      el.dataset.shotHidden = el.style.visibility || '-';
+      el.style.visibility = 'hidden';
+    }
+    return true;
+  });
+  if (!ok) return ['tela preta: o jogo não tem desenho (sem canvas ou sem WebGPU/WebGL2)'];
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const png = await page.screenshot({ clip: { x: (VIEWPORT.width - size) / 2, y: (VIEWPORT.height - size) / 2, width: size, height: size } });
+  const lit = await page.evaluate(async ({ b64, size }) => {
+    for (const el of document.body.children) {
+      if (el.dataset.shotHidden === undefined) continue;
+      el.style.visibility = el.dataset.shotHidden === '-' ? '' : el.dataset.shotHidden;
+      delete el.dataset.shotHidden;
+    }
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const buf = ctx.getImageData(0, 0, size, size).data;
+    let n = 0;
+    for (let i = 0; i < buf.length; i += 4) if (buf[i] + buf[i + 1] + buf[i + 2] > 30) n++;
+    return n;
+  }, { b64: png.toString('base64'), size });
   if (lit === 0) return ['tela preta: o meio do desenho do jogo saiu todo preto'];
   return [];
 }
@@ -295,9 +344,16 @@ async function playAndShoot(page, opts, errors) {
   } catch {
     errors.push(`o jogo não ficou pronto em ${READY_TIMEOUT_MS / 1000} s (window.__READY): tela preta ou travada ao abrir`);
   }
+  // As fotos, os tiros e as contagens de --morrer precisam das armas .glb já montadas.
+  try {
+    await page.waitForFunction(() => window.__ARMAS_PRONTAS !== false, null, { timeout: WEAPONS_TIMEOUT_MS });
+  } catch {
+    errors.push(`as armas .glb não terminaram de carregar em ${WEAPONS_TIMEOUT_MS / 1000} s (window.__ARMAS_PRONTAS)`);
+  }
   // Aguarda o envio inicial das texturas WebP para a GPU antes de tirar foto ou medir a linha de base de --morrer.
   await page.waitForFunction(() => !(window.__artPending > 0), null, { timeout: 5000 }).catch(() => {});
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))).catch(() => {});
+  console.log(`Desenho: ${await page.evaluate(() => window.__RENDERIZADOR ?? '?')}`);
   errors.push(...(await checkNotBlack(page)));
   if (!(await page.locator('text=Clique para jogar').isVisible().catch(() => false))) {
     errors.push('a tela inicial ("Clique para jogar") não apareceu');
@@ -495,7 +551,7 @@ async function main() {
     const url = `http://127.0.0.1:${port}/${opts.urlParams}`;
     console.log(`Abrindo ${url}`);
 
-    browser = await launchBrowser(opts.noWebgl ? ['--disable-webgl', '--disable-3d-apis'] : [], opts.browser);
+    browser = await launchBrowser(opts.noWebgl ? ['--disable-webgl', '--disable-3d-apis'] : opts.webgpu ? webgpuArgs() : [], opts.browser);
     console.log(`Navegador: ${opts.browser}${opts.dev ? ' (modo dev)' : ''}`);
     const page = await browser.newPage({ viewport: VIEWPORT });
     const expectFailure = opts.noWebgl || Boolean(opts.block);

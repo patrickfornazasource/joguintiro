@@ -127,17 +127,17 @@ Objetivo: correr, pular, deslizar e correr na parede precisa ser gostoso **antes
 
 Seguir [`ESTETICA.md`](ESTETICA.md).
 
-- [ ] **F5-01 Pós-processamento.** Bloom, aberração cromática leve, granulação. Opção de qualidade.
+- [x] **[F5-01](tarefas/F5-01.md) Pós-processamento.** Bloom, aberração cromática leve, granulação. Opção de qualidade.
 - [x] **F5-02 Gerador de pichação procedural.** Texturas de tags, letras, escorridos e respingos em Canvas 2D com semente (combinado com 24 peças ilustradas limpas em WebP).
 - [x] **F5-03 Frases nos degraus.** Texto pintado em escadas (referência 3).
 - [x] **F5-04 Materiais de subsolo.** Tijolo, concreto, metal escuro, com pichação emissiva por cima.
 - [x] **F5-05 Tubos de LED e lâmpadas pontuais.**
 - [x] **[F5-06](tarefas/F5-06.md) Shader da Tinta UV.** Acende a partir do ponto de contato, cintila, pisca antes de apagar.
 - [x] **[F5-07](tarefas/F5-07.md) Efeitos de tiro.** Rastro de tinta, faíscas, marcas de impacto como decalque.
-- [ ] **F5-08 Visual dos jogadores.** Silhueta legível com contorno de alto contraste, cor por jogador/time.
+- [x] **F5-08 Visual dos jogadores.** Silhueta legível com contorno de alto contraste, cor por jogador/time.
 - [x] **[F5-09](tarefas/F5-09.md) Linhas de velocidade e efeitos de câmera.**
-- [ ] **F5-10 Desempenho.** 60 FPS em vídeo integrado na qualidade baixa.
-  Pronto quando: script de benchmark com Playwright registra FPS médio em cena cheia.
+- [x] **[F5-10](tarefas/F5-10.md) Migração para WebGPU.** Desenho com o WebGPURenderer do Three.js e reserva automática em WebGL2 quando o navegador não tem WebGPU; shaders portados para nós (TSL). A meta de 60 FPS em vídeo integrado saiu por decisão do dono (06/12/2026).
+  Pronto quando: script de desempenho com Playwright registra o FPS médio e o desenhista usado (WebGPU ou WebGL2), sem reprovar.
 
 - [ ] **F5-11 Testes de visibilidade automáticos.** Script que tira capturas em vários pontos do mapa, converte para cinza, mede brilho médio e contraste do jogador contra o fundo. Falha se algum ponto ficar abaixo do mínimo.
 

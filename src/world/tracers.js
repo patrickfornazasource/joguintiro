@@ -7,8 +7,10 @@
 // desenho novo, e nada de objeto novo a cada quadro.
 //
 // Regras puras (lado da parede, onde fica a marca, voo das faíscas, anel) em shared/combat/impact.js;
-// números só de imagem em src/config/shotFx.js; cores e brilho do contrato de arte (paletaFonte.js).
+// números só de imagem em src/config/shotFx.js; cores e brilho do contrato de arte (artPalette.js).
 import * as THREE from 'three';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+import { semTonsDeFilme } from './semTonsDeFilme.js';
 import { SHOT_FX } from '../config/shotFx.js';
 import { impactMark, sparkVelocities, sparkPosition, fadeAt, createRing, ringTake, ringSetLimit, sparkCountFor, boxHitNormal } from '../../shared/combat/impact.js';
 
@@ -32,13 +34,21 @@ function markTexture(size, alphaAt) {
   tex.needsUpdate = true;
   return tex;
 }
-/** Miolo escuro com borda irregular (respingo). */
+/** Miolo escuro com borda irregular de respingo e gotas sutis ao redor. */
 const coreAlpha = (r, a) => {
-  const edge = 0.62 + 0.12 * Math.sin(a * 5) + 0.06 * Math.sin(a * 11 + 1.3);
-  return r < edge ? 0.92 : Math.max(0, 0.92 - (r - edge) * 6);
+  const edge = 0.56 + 0.11 * Math.sin(a * 5) + 0.06 * Math.sin(a * 11 + 1.3) + 0.04 * Math.cos(a * 7 - 0.6);
+  let alpha = r < edge ? 0.94 : Math.max(0, 0.94 - (r - edge) * 7.5);
+  // Pequenas gotas de respingo perto da borda
+  const drop = Math.max(0, Math.sin(a * 7 + 0.4) - 0.82) * 5.5 * Math.max(0, 1 - Math.abs(r - 0.80) / 0.09);
+  return Math.min(1, alpha + drop * 0.55);
 };
-/** Anel fino em volta do miolo. */
-const ringAlpha = (r) => Math.max(0, 1 - Math.abs(r - 0.72) / 0.14);
+/** Anel fino e nítido em volta do miolo, com respingos neon discretos. */
+const ringAlpha = (r, a) => {
+  const edge = 0.68 + 0.05 * Math.sin(a * 5);
+  const ring = Math.max(0, 1 - Math.abs(r - edge) / 0.10);
+  const sparks = Math.max(0, Math.sin(a * 9 + 0.9) - 0.84) * 6.2 * Math.max(0, 1 - Math.abs(r - 0.86) / 0.08);
+  return Math.min(1, ring + sparks * 0.7);
+};
 
 function instanced(geometry, material, count) {
   const mesh = new THREE.InstancedMesh(geometry, material, count);
@@ -51,7 +61,8 @@ function instanced(geometry, material, count) {
   for (let i = 0; i < count; i++) mesh.setMatrixAt(i, zero);
   return mesh;
 }
-const glowMaterial = () => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+// F5-10: sem a curva de tons de filme do quadro (como toneMapped: false no WebGL antigo).
+const glowMaterial = () => semTonsDeFilme(new MeshBasicNodeMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
 
 export function createTracers(scene) {
   const group = new THREE.Group();
@@ -73,8 +84,8 @@ export function createTracers(scene) {
   const coreTex = markTexture(64, coreAlpha);
   const ringTex = markTexture(64, ringAlpha);
   const decalBase = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, toneMapped: false };
-  const coreMesh = instanced(quad, new THREE.MeshBasicMaterial({ ...decalBase, color: 0xffffff, map: coreTex }), DECAL.MAX);
-  const ringMesh = instanced(quad, new THREE.MeshBasicMaterial({ ...decalBase, color: 0xffffff, map: ringTex, blending: THREE.AdditiveBlending }), DECAL.MAX);
+  const coreMesh = instanced(quad, semTonsDeFilme(new MeshBasicNodeMaterial({ ...decalBase, color: 0xffffff, map: coreTex })), DECAL.MAX);
+  const ringMesh = instanced(quad, semTonsDeFilme(new MeshBasicNodeMaterial({ ...decalBase, color: 0xffffff, map: ringTex, blending: THREE.AdditiveBlending })), DECAL.MAX);
   tracerMesh.name = 'rastros de tinta';
   sparkMesh.name = 'faíscas';
   coreMesh.name = 'marcas de impacto';
@@ -87,14 +98,19 @@ export function createTracers(scene) {
 
   const tracerColor = new THREE.Color(TRACER.COLOR);
   const sparkColor = new THREE.Color(SPARK.COLOR);
+  const hotWhite = new THREE.Color(0xfff6e6);
   const ringColor = new THREE.Color(DECAL.RING_COLOR);
   const coreColor = new THREE.Color(DECAL.CORE_COLOR);
+  const ownerScratch = new THREE.Color();
+  const sparkScratch = new THREE.Color();
+  let selfColorHex = null;
+  let onTargetHit = null;
 
   // ---- Estado de cada lugar (criado uma vez) ----
   const slots = (n, make) => Array.from({ length: n }, make);
   const tracers = slots(TRACER.MAX, () => ({ live: false, age: 0, width: 0, start: new THREE.Vector3(), end: new THREE.Vector3() }));
-  const sparks = slots(SPARK.MAX, () => ({ live: false, age: 0, p0: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 } }));
-  const decals = slots(DECAL.MAX, () => ({ used: false, age: 0, matrix: new THREE.Matrix4() }));
+  const sparks = slots(SPARK.MAX, () => ({ live: false, age: 0, p0: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, color: new THREE.Color(SPARK.COLOR), tinted: false, gain: 1 }));
+  const decals = slots(DECAL.MAX, () => ({ used: false, age: 0, matrix: new THREE.Matrix4(), color: new THREE.Color(DECAL.RING_COLOR) }));
   const tracerRing = createRing(TRACER.MAX);
   const sparkRing = createRing(SPARK.MAX);
   const decalRing = createRing(DECAL.MAX);
@@ -144,22 +160,29 @@ export function createTracers(scene) {
     t.end.copy(end);
   }
 
-  function addSparks(point, dir, normal, weapon) {
+  const zipStart = new THREE.Vector3();
+
+  function addSparks(point, dir, normal, weapon, ownerColor = null) {
     const n = sparkCountFor(pick(SPARK.PER_HIT, weapon), sparkScale);
     seed = (seed + 1) | 0;
     const made = sparkVelocities(dir, normal, n, { speed: SPARK.SPEED, speedJitter: SPARK.SPEED_JITTER, spread: SPARK.SPREAD }, seed, velScratch);
+    const hasOwner = ownerColor !== null && ownerColor !== undefined;
+    if (hasOwner) ownerScratch.set(ownerColor);
     for (let k = 0; k < made; k++) {
       const i = ringTake(sparkRing);
       const sp = sparks[i];
       if (!sp.live) liveSparks++;
       sp.live = true;
       sp.age = 0;
+      sp.tinted = hasOwner;
+      sp.color.copy(hasOwner ? ownerScratch : sparkColor);
+      sp.gain = 0.78 + 0.22 * ((k * 37 + seed) % 11) / 10;
       Object.assign(sp.p0, point);
       Object.assign(sp.v, velScratch[k]);
     }
   }
 
-  function addDecal(point, normal, box, weapon) {
+  function addDecal(point, normal, box, weapon, ownerColor = null) {
     const radius = pick(DECAL.RADIUS, weapon);
     const mark = impactMark(point, normal, box, { radius, offset: DECAL.OFFSET });
     const i = ringTake(decalRing);
@@ -167,6 +190,8 @@ export function createTracers(scene) {
     if (!d.used) usedDecals++;
     d.used = true;
     d.age = 0;
+    if (ownerColor !== null && ownerColor !== undefined) d.color.set(ownerColor);
+    else d.color.copy(ringColor);
     nV.set(mark.normal.x, mark.normal.y, mark.normal.z);
     q.setFromUnitVectors(Z_AXIS, nV);
     // Giro aleatório em volta da normal: marcas vizinhas não ficam iguais.
@@ -209,7 +234,7 @@ export function createTracers(scene) {
      * @param {string} [weapon]
      * @param {{ hit?: 'box'|'target'|'none', normal?: {x,y,z}|null, box?: object|null }} [impact]
      */
-    add(origin, dir, point, weapon = 'rifle', impact = null) {
+    add(origin, dir, point, weapon = 'rifle', impact = null, ownerColor = null) {
       // Direita no plano, a partir da direção do tiro.
       const h = Math.hypot(dir.x, dir.z) || 1;
       muzzle.set(origin.x + (-dir.z / h) * TRACER.MUZZLE_RIGHT, origin.y - TRACER.MUZZLE_DOWN, origin.z + (dir.x / h) * TRACER.MUZZLE_RIGHT);
@@ -221,9 +246,11 @@ export function createTracers(scene) {
       addTracer(muzzle, hitPoint, weapon);
       const kind = impact?.hit ?? 'none';
       if (kind === 'none') return;
+      const resolvedColor = ownerColor ?? impact?.color ?? selfColorHex;
       const normal = impact.normal ?? (impact.box ? boxHitNormal(point, dir, impact.box) : { x: -dir.x, y: -dir.y, z: -dir.z });
-      addSparks(point, dir, normal, weapon);
-      if (kind === 'box') addDecal(point, normal, impact.box ?? null, weapon);
+      addSparks(point, dir, normal, weapon, resolvedColor);
+      if (kind === 'box') addDecal(point, normal, impact.box ?? null, weapon, resolvedColor);
+      else if (kind === 'target' && onTargetHit) onTargetHit(point, normal, resolvedColor ?? DECAL.RING_COLOR, impact?.part === 'head');
     },
     /**
      * Tiro de outro jogador que me acertou (sala online, F5-07): rastro de onde ele está até perto do
@@ -245,7 +272,9 @@ export function createTracers(scene) {
     /** Avança os efeitos (some aos poucos). Chamar a cada quadro. Não cria nada. */
     update(frameDt) {
       const dt = Math.max(0, frameDt);
+      const flashScale = reduced ? 0.62 : 1;
       if (liveTracers > 0) {
+        const zipFrac = TRACER.ZIP_FRACTION ?? 0;
         for (let i = 0; i < tracers.length; i++) {
           const t = tracers[i];
           if (!t.live) continue;
@@ -257,8 +286,10 @@ export function createTracers(scene) {
             tracerMesh.setMatrixAt(i, zero);
             continue;
           }
-          placeStick(tracerMesh, i, t.start, t.end, t.width * (0.4 + 0.6 * f));
-          s.set(tracerColor.r, tracerColor.g, tracerColor.b).multiplyScalar(TRACER.BRIGHTNESS * f);
+          // A cauda desliza em direção ao ponto de impacto enquanto o rastro afina e some.
+          zipStart.lerpVectors(t.start, t.end, (1 - f) * zipFrac);
+          placeStick(tracerMesh, i, zipStart, t.end, t.width * (0.28 + 0.72 * f));
+          s.set(tracerColor.r, tracerColor.g, tracerColor.b).multiplyScalar(TRACER.BRIGHTNESS * flashScale * f);
           tracerMesh.instanceColor.setXYZ(i, s.x, s.y, s.z);
         }
         tracerMesh.instanceMatrix.needsUpdate = true;
@@ -282,24 +313,28 @@ export function createTracers(scene) {
           pos.set(tmpP.x, tmpP.y, tmpP.z);
           sparkPosition(sp.p0, sp.v, Math.max(0, age - SPARK.STREAK_TIME), SPARK.GRAVITY, tmpP);
           muzzle.set(tmpP.x, tmpP.y, tmpP.z);
-          placeStick(sparkMesh, i, muzzle, pos, SPARK.WIDTH);
-          s.set(sparkColor.r, sparkColor.g, sparkColor.b).multiplyScalar(SPARK.BRIGHTNESS * f);
-          sparkMesh.instanceColor.setXYZ(i, s.x, s.y, s.z);
+          placeStick(sparkMesh, i, muzzle, pos, SPARK.WIDTH * (0.45 + 0.55 * f));
+          // Faísca com cor do dono nasce quente (miolo branco-âmbar) e esfria na cor neon do dono.
+          sparkScratch.copy(sp.color);
+          if (sp.tinted) sparkScratch.lerp(hotWhite, 0.35 * f);
+          const lum = SPARK.BRIGHTNESS * flashScale * sp.gain * f;
+          sparkMesh.instanceColor.setXYZ(i, sparkScratch.r * lum, sparkScratch.g * lum, sparkScratch.b * lum);
         }
         sparkMesh.instanceMatrix.needsUpdate = true;
         sparkMesh.instanceColor.needsUpdate = true;
       }
       sparkMesh.visible = liveSparks > 0;
-      // Anel das marcas: do quente ao resto fraco (só as que ainda esfriam mudam).
+      // Anel das marcas: do quente ao resto fraco na cor do dono do tiro (só as que ainda esfriam mudam).
       let changed = false;
+      const ringHot = reduced ? Math.min(DECAL.RING_HOT, 0.72) : DECAL.RING_HOT;
       for (let i = 0; i < decals.length; i++) {
         const d = decals[i];
         if (!d.used) continue;
         if (d.age > DECAL.RING_COOL_TIME && hold === null) continue;
         d.age += dt;
         const f = fadeAt(d.age, DECAL.RING_COOL_TIME, hold);
-        const b = DECAL.RING_REST + (DECAL.RING_HOT - DECAL.RING_REST) * f;
-        ringMesh.instanceColor.setXYZ(i, ringColor.r * b, ringColor.g * b, ringColor.b * b);
+        const b = DECAL.RING_REST + (ringHot - DECAL.RING_REST) * f;
+        ringMesh.instanceColor.setXYZ(i, d.color.r * b, d.color.g * b, d.color.b * b);
         changed = true;
       }
       if (changed) ringMesh.instanceColor.needsUpdate = true;
@@ -322,6 +357,14 @@ export function createTracers(scene) {
     /** Limites de agora: rastros, faíscas, marcas (a qualidade baixa usa menos marcas). */
     get limits() {
       return { tracers: tracerRing.limit, sparks: sparkRing.limit, decals: decalRing.limit, sparkScale };
+    },
+    /** Cor do jogador local para faíscas e anéis de impacto (null = cor neutra da paleta). */
+    setSelfColor(hex) {
+      selfColorHex = hex ?? null;
+    },
+    /** Gancho chamado quando um tiro acerta um jogador ou alvo (marca de impacto no alvo). */
+    setTargetHitHandler(fn) {
+      onTargetHit = typeof fn === 'function' ? fn : null;
     },
     /** Qualidade gráfica ('baixa' solta menos faíscas e guarda menos marcas). Não cria nada. */
     setQuality(qv) {

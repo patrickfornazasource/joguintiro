@@ -40,6 +40,8 @@ jobs:
       - name: Instalar Chromium e Firefox do Playwright
         run: npx playwright install --with-deps chromium firefox
       - run: npm run shot
+      - name: Pós-processamento ligado mesmo no desenho por software (?pos=1)
+        run: npm run shot -- --url-params "?pos=1" --out pos-software.png
       - run: npm run shot -- --url-params "?mapa=treino" --atirar-todas --out armas.png
       - name: Morrer várias vezes sem acumular nada (bug do FPS ao morrer)
         run: npm run shot -- --url-params "?mapa=treino" --morrer 5 --out mortes.png
@@ -61,10 +63,10 @@ jobs:
         run: npm run shot -- --conferir-acender-uv --out tinta-uv-acendendo.png
       - name: Efeitos de tiro, com rastro de tinta, faíscas e marcas de impacto parados no meio (F5-07)
         run: npm run shot -- --conferir-tiro --out tiro.png
-      - name: Linhas de velocidade e campo de visão aberto em alta velocidade (F5-09)
-        run: npm run shot -- --conferir-velocidade --out velocidade.png
+      - name: Linhas de velocidade e campo de visão aberto em alta velocidade (F5-09, qualidade média; na baixa as linhas ficam desligadas)
+        run: npm run shot -- --url-params "?qualidade=media" --conferir-velocidade --out velocidade.png
       - name: Alta velocidade com a opção de reduzir efeitos de câmera ligada, sem linhas nem campo de visão aberto (F5-09)
-        run: npm run shot -- --url-params "?reduzir-efeitos=1" --conferir-velocidade --out velocidade-reduzida.png
+        run: npm run shot -- --url-params "?reduzir-efeitos=1&qualidade=media" --conferir-velocidade --out velocidade-reduzida.png
       - name: Sem placa de vídeo aparece o aviso, e não tela preta
         run: npm run shot -- --sem-webgl --out sem-webgl.png
       # O Firefox sem tela do CI não tem WebGL: o aviso de erro ao abrir só aparece se todos os arquivos
