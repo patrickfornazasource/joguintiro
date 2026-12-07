@@ -80,13 +80,24 @@ export const SPEED_LINES = Object.freeze({
 // Arma na tela (F2-10). Só imagem: não muda o tiro. Distâncias em metros na frente do olho.
 export const VIEWMODEL = Object.freeze({
   /** Campo de visão fixo da arma (graus): ela não estica quando o FOV abre com a velocidade. */
-  FOV: 70,
+  FOV: 54,
   /** Posição da arma: direita, baixo e frente do olho (m). Longe da mira e do texto de Carga. */
-  POS_X: 0.25,
-  POS_Y: -0.29,
-  POS_Z: -0.8,
+  POS_X: 0.24,
+  POS_Y: -0.16,
+  POS_Z: -0.45,
   /** Giro leve para a arma apontar um pouco para o centro (rad). */
-  YAW: 0.05,
+  YAW: 0.06,
+  /**
+   * Enquadramento por arma, como num FPS moderno: grande no canto inferior direito, cortada pelas
+   * bordas de baixo e da direita, quase paralela ao olhar e com o cano perto da mira.
+   * POS (m: direita, baixo, frente), ROT (rad: x, y, z) e ESCALA. Sem entrada, vale POS_* e YAW.
+   */
+  ENQUADRAMENTO: Object.freeze({
+    rifle: Object.freeze({ POS: Object.freeze([0.24, -0.16, -0.45]), ROT: Object.freeze([0, 0.06, 0]), ESCALA: 1 }),
+    spray: Object.freeze({ POS: Object.freeze([0.25, -0.175, -0.55]), ROT: Object.freeze([0, 0.06, 0]), ESCALA: 1 }),
+    can: Object.freeze({ POS: Object.freeze([0.25, -0.19, -0.58]), ROT: Object.freeze([0, 0.07, 0]), ESCALA: 1 }),
+    sniper: Object.freeze({ POS: Object.freeze([0.24, -0.175, -0.5]), ROT: Object.freeze([0, 0.05, 0]), ESCALA: 1 }),
+  }),
   /** Coice por arma: recuo (m), subida da ponta (rad), leve giro lateral (rad), queda (m) e duração (s). */
   RECOIL: Object.freeze({
     rifle: Object.freeze({ BACK: 0.04, LIFT: 0.055, ROLL: -0.022, DROP: 0.004, TIME: 0.13 }),
@@ -110,13 +121,8 @@ export const VIEWMODEL = Object.freeze({
   BOB_MAX_FREQ_SPEED: 20,
   /** Rapidez com que o balanço começa e some (1/s). */
   BOB_SMOOTH_RATE: 8,
-  /** Quanto do afundamento ao pousar (F1-18) também desce a arma (0 a 1). */
-  LAND_FACTOR: 0.6,
-  /** Movimento da arma ao deslizar, pular e cair (só visual; zerado em ?reduzir=1 / ?reduzir-efeitos=1). */
+  /** Arma no ar (sobe/desce com a velocidade vertical; só visual, zerado em ?reduzir=1). */
   MOVE_ANIM: Object.freeze({
-    SLIDE_X: -0.022,
-    SLIDE_Y: -0.028,
-    SLIDE_ROLL: 0.15,
     AIR_Y_SCALE: 0.0016,
     AIR_Y_MAX: 0.022,
     AIR_PITCH_SCALE: 0.0024,
@@ -137,31 +143,300 @@ export const VIEWMODEL = Object.freeze({
     MAX_ROLL: 0.03,
     SMOOTH_RATE: 13,
   }),
-  /** Troca de arma (tirar a antiga e pôr a nova) em ~0,25 s. Só visual: não muda WEAPON_SWITCH_TIME. */
+  /** Troca de arma (sacar/guardar com as mãos pegando a arma) em ~0,30 s. Só visual: não muda WEAPON_SWITCH_TIME. */
   SWITCH: Object.freeze({
-    TIME: 0.25,
-    STOW_RATIO: 0.4,
-    DROP_Y: 0.24,
-    BACK_Z: 0.04,
-    STOW_PITCH: -0.35,
-    STOW_ROLL: -0.18,
-    DRAW_PITCH: -0.28,
+    TIME: 0.3,
+    STOW_RATIO: 0.38,
+    DROP_Y: 0.22,
+    BACK_Z: 0.045,
+    STOW_PITCH: -0.34,
+    STOW_ROLL: -0.16,
+    DRAW_PITCH: -0.26,
     DRAW_ROLL: 0.14,
   }),
-  /** Pulso de brilho da mão neon ao atirar (sem criar luzes reais: só emissivo + halo aditivo). */
+  /** Articulação independente das mãos (LeftArmPivot / RightArmPivot): sacar, apoio no guarda-mão, ajuste de pegada e corrimão. */
+  HANDS: Object.freeze({
+    /** Movimento da mão direita entrando para agarrar a empunhadura ao sacar e soltar ao guardar. */
+    DRAW_RIGHT_X: 0.075,
+    DRAW_RIGHT_Y: -0.11,
+    DRAW_RIGHT_Z: 0.095,
+    DRAW_RIGHT_PITCH: -0.24,
+    DRAW_RIGHT_ROLL: -0.2,
+    /** Movimento da mão esquerda (apoio) entrando para segurar o guarda-mão ao sacar e soltando primeiro ao guardar. */
+    DRAW_LEFT_X: -0.14,
+    DRAW_LEFT_Y: -0.17,
+    DRAW_LEFT_Z: 0.1,
+    DRAW_LEFT_PITCH: -0.42,
+    DRAW_LEFT_YAW: 0.24,
+    DRAW_LEFT_ROLL: 0.32,
+    /** Absorção do recuo pela mão de apoio no guarda-mão (mais forte no Rifle e Sniper). */
+    SUPPORT_RECOIL: Object.freeze({
+      rifle: Object.freeze({ Y: -0.008, Z: 0.014, PITCH: 0.045, ROLL: 0.032 }),
+      sniper: Object.freeze({ Y: -0.014, Z: 0.022, PITCH: 0.075, ROLL: 0.052 }),
+      spray: Object.freeze({ Y: -0.006, Z: 0.01, PITCH: 0.03, ROLL: 0.024 }),
+      can: Object.freeze({ Y: -0.006, Z: 0.01, PITCH: 0.028, ROLL: 0.02 }),
+      discharge: Object.freeze({ Y: -0.01, Z: 0.016, PITCH: 0.05, ROLL: 0.036 }),
+    }),
+    /** Pequeno ajuste raro de pegada depois de uma rajada ou disparo pesado. */
+    REGRIP: Object.freeze({
+      TIME: 0.36,
+      DELAY_AFTER_SHOT: 0.22,
+      MIN_COOLDOWN: 4.5,
+      EVERY_N_SHOTS: 3,
+      LIFT_Y: 0.011,
+      SHIFT_Z: -0.009,
+      ROLL: 0.11,
+      WEAPON_ROLL: -0.014,
+    }),
+    // Parede, deslize, pouso, pulo e dash: MOVIMENTO_FP (molas em src/world/movimentoFp.js).
+    /** Corrimão: mão livre desliza sobre o trilho com leve vibração e arma equilibra do outro lado. */
+    RAIL: Object.freeze({
+      SMOOTH_RATE: 11,
+      WEAPON_X: 0.032,
+      WEAPON_Y: 0.014,
+      WEAPON_ROLL: -0.07,
+      LEFT_X: -0.135,
+      LEFT_Y: -0.125,
+      LEFT_Z: -0.04,
+      LEFT_PITCH: -0.34,
+      LEFT_YAW: 0.26,
+      LEFT_ROLL: 0.4,
+      GRIND_AMP: 0.0022,
+      GRIND_FREQ: 52,
+    }),
+  }),
+  /**
+   * Braços com esqueleto (public/models/bracos.glb): ombros fora da tela, cotovelo por IK de 2 ossos,
+   * palma encaixada no ponto de pegada de cada arma (LeftArmPivot/RightArmPivot). Posições no espaço
+   * da câmera da arma (m); na pegada, POS (m), DEDOS (para onde apontam os dedos) e DORSO (para onde
+   * olha o dorso da mão) no espaço do ponto de pegada (frente da arma = -Z, cima = +Y).
+   * CURL: quanto cada falange fecha (rad); no polegar o 4º valor é a oposição (para baixo da palma).
+   */
+  BRACOS: Object.freeze({
+    URL: '/models/bracos.glb',
+    SHOULDER_L: Object.freeze([0.05, -0.53, -0.2]),
+    SHOULDER_R: Object.freeze([0.3, -0.42, 0.1]),
+    /** Para onde o cotovelo aponta: para fora e para baixo. */
+    POLE_L: Object.freeze([-1, -0.45, 0.2]),
+    POLE_R: Object.freeze([1, -0.3, 0.3]),
+    /** Quanto o ombro acompanha o balanço/coice da arma (0 a 1). */
+    SHOULDER_FOLLOW: 0.7,
+    /** Parte da torção do antebraço que segue a mão (o resto segue o braço). */
+    TWIST_HAND: 0.65,
+    /** Reflexo do ambiente no braço (baixo: a manga e a luva reagem à luz da cena, sem brilho de plástico). */
+    ENV_INTENSITY: 0.3,
+    /**
+     * Luva: multiplicador da cor da textura (média ~0,02 linear, vezes 1,7 = albedo ~0,035, couro preto)
+     * e da rugosidade (o mapa vai de 0,3 a 0,8: couro usado, liso onde gasta, que pega o reflexo do neon).
+     */
+    LUVA_COR: 1.7,
+    LUVA_ROUGHNESS: 1.0,
+    /**
+     * Brilho de borda (rim) do braço: COR neutra puxada TINGE para a cor do céu da zona; FORCA no
+     * contorno e POTENCIA (maior = mais fino). Fraco de propósito: mostra a forma da luva preta contra o
+     * fundo escuro, sem cara de desenho.
+     */
+    BORDA: Object.freeze({ COR: Object.freeze([0.5, 0.52, 0.58]), TINGE: 0.4, FORCA: 0.16, POTENCIA: 3.0 }),
+    /** Por material do .glb: reflexo do ambiente (ENV) e fator do brilho de borda (BORDA). */
+    MATERIAIS: Object.freeze({
+      BracoLuva: Object.freeze({ ENV: 0.55 }),
+      BracoBorracha: Object.freeze({ ENV: 0.2, BORDA: 0.8 }),
+      BracoPalma: Object.freeze({ ENV: 0.15 }),
+      BracoSola: Object.freeze({ ENV: 0.25 }),
+      BracoManga: Object.freeze({ ENV: 0.3 }),
+      BracoPlaca: Object.freeze({ ENV: 0.9 }),
+      BracoMetal: Object.freeze({ ENV: 1.1 }),
+      BracoPele: Object.freeze({ ENV: 0.3, BORDA: 0.45 }),
+      BracoUnha: Object.freeze({ ENV: 0.5, BORDA: 0.45 }),
+      BracoCostura: Object.freeze({ ENV: 0.2, BORDA: 0.6 }),
+    }),
+    /**
+     * Luzes do braço: as pontuais da cena vezes PONTO (a arma usa 1,55) e com a cor puxada para o
+     * branco em DESSATURA; a ambiente sem o tingimento da zona. Luz a menos de DIST_MIN (m) da câmera
+     * é afastada até DIST_MIN. Luva sólida, neon só nas bordas.
+     */
+    LUZ: Object.freeze({ PONTO: 0.8, DESSATURA: 0.35, DIST_MIN: 2.5 }),
+    /**
+     * Pegada por arma. POS/DEDOS/DORSO ajustados com a palma encostada na arma; CURL medido com
+     * raios contra a malha da arma (cada falange fecha até encostar), depois revisto à mão.
+     */
+    GRIP: Object.freeze({
+      // Rifle: mão esquerda por baixo do guarda-mão, polegar ao longo da lateral; direita fechada na empunhadura e indicador no gatilho.
+      rifle: Object.freeze({
+        right: Object.freeze({
+          POS: Object.freeze([0.0046, -0.007, 0.0279]),
+          DEDOS: Object.freeze([-0.2, -0.22, -0.95]),
+          DORSO: Object.freeze([1.0, 0.05, 0.1]),
+          CURL: Object.freeze({ Indicador: [0.35, 0.95, 0.55], Medio: [1.32, 1.44, 0.28], Anelar: [1.24, 1.28, 0.56], Minimo: [0.32, 1.64, 0.2], Polegar: [0.35, 0.5, 0.35, 0.9] }),
+        }),
+        left: Object.freeze({
+          POS: Object.freeze([-0.0157, 0.0026, 0.0258]),
+          DEDOS: Object.freeze([0.25, -0.55, -0.8]),
+          DORSO: Object.freeze([-0.85, -0.45, 0.25]),
+          CURL: Object.freeze({ Indicador: [0.4, 0.3, 0.4], Medio: [1.16, 0.3, 1.35], Anelar: [1.6, 0.3, 1.35], Minimo: [1.7, 0.4, 0.2], Polegar: [0.15, 0.2, 0.15, -0.2] }),
+        }),
+      }),
+      // Spray: mão esquerda aberta por baixo do tanque de tinta (dedos abraçando o cilindro), indicador direito apertando o gatilho.
+      spray: Object.freeze({
+        right: Object.freeze({
+          POS: Object.freeze([0.0053, -0.007, 0.0279]),
+          DEDOS: Object.freeze([-0.2, -0.22, -0.95]),
+          DORSO: Object.freeze([1.0, 0.05, 0.1]),
+          CURL: Object.freeze({ Indicador: [0.45, 1.1, 0.6], Medio: [1.32, 1.44, 0.28], Anelar: [1.24, 1.24, 0.64], Minimo: [0.32, 1.6, 0.2], Polegar: [0.35, 0.5, 0.35, 0.9] }),
+        }),
+        left: Object.freeze({
+          POS: Object.freeze([0.002, -0.0387, -0.0003]),
+          DEDOS: Object.freeze([0.6, 0.1, -0.8]),
+          DORSO: Object.freeze([-0.3, -0.95, 0.05]),
+          CURL: Object.freeze({ Indicador: [0.48, 1.0, 0.2], Medio: [0.4, 1.28, 0.2], Anelar: [0.96, 0.44, 0.84], Minimo: [1.32, 0.3, 0.32], Polegar: [0.25, 0.35, 0.25, 0.35] }),
+        }),
+      }),
+      // Lata: mão esquerda fechada no punho vertical da frente, polegar por cima.
+      can: Object.freeze({
+        right: Object.freeze({
+          POS: Object.freeze([0.0053, -0.007, 0.0279]),
+          DEDOS: Object.freeze([-0.2, -0.22, -0.95]),
+          DORSO: Object.freeze([1.0, 0.05, 0.1]),
+          CURL: Object.freeze({ Indicador: [0.35, 0.95, 0.55], Medio: [1.32, 1.48, 0.2], Anelar: [1.2, 1.32, 0.6], Minimo: [0.36, 1.56, 0.2], Polegar: [0.35, 0.5, 0.35, 0.9] }),
+        }),
+        left: Object.freeze({
+          POS: Object.freeze([-0.0058, -0.02, 0.012]),
+          DEDOS: Object.freeze([0.2, -0.2, -0.96]),
+          DORSO: Object.freeze([-1.0, 0.05, 0.0]),
+          CURL: Object.freeze({ Indicador: [1.6, 0.72, 1.2], Medio: [1.56, 1.12, 0.92], Anelar: [1.32, 1.24, 0.52], Minimo: [0.64, 1.36, 0.2], Polegar: [0.35, 0.6, 0.45, 0.6] }),
+        }),
+      }),
+      // Sniper: mão esquerda espalmada apoiando por baixo, dedos soltos; direita com o polegar ao lado (sem abraçar) e indicador leve.
+      sniper: Object.freeze({
+        right: Object.freeze({
+          POS: Object.freeze([0.0052, -0.007, 0.0279]),
+          DEDOS: Object.freeze([-0.2, -0.22, -0.95]),
+          DORSO: Object.freeze([1.0, 0.05, 0.1]),
+          CURL: Object.freeze({ Indicador: [0.3, 0.8, 0.45], Medio: [1.32, 1.44, 0.28], Anelar: [1.2, 1.36, 0.52], Minimo: [0.36, 1.6, 0.2], Polegar: [0.15, 0.2, 0.1, 0.2] }),
+        }),
+        left: Object.freeze({
+          POS: Object.freeze([0.0074, -0.0002, 0.0088]),
+          DEDOS: Object.freeze([0.35, 0.0, -0.94]),
+          DORSO: Object.freeze([-0.2, -0.97, 0.1]),
+          CURL: Object.freeze({ Indicador: [0.12, 0.3, 0.2], Medio: [0.28, 0.55, 0.35], Anelar: [0.55, 0.55, 0.35], Minimo: [0.6, 0.6, 0.4], Polegar: [0.3, 0.35, 0.2, 0.2] }),
+        }),
+      }),
+    }),
+  }),
+  /**
+   * Movimento em primeira pessoa (src/world/movimentoFp.js): só imagem, lê o estado do cliente.
+   * Molas: FREQ em Hz, ZETA (1 = sem passar do ponto). KICK_* são impulsos (velocidade da mola, m/s ou
+   * rad/s); o pico fica perto de KICK / (2π·FREQ). Posições no espaço da câmera da arma (m).
+   */
+  MOVIMENTO_FP: Object.freeze({
+    WEAPON_FREQ: 4.2,
+    WEAPON_ZETA: 0.62,
+    /** Mão saindo da arma e voltando (~0,16 s para chegar). */
+    HAND_FREQ: 3.2,
+    HAND_ARC: 0.035,
+    JUMP_KICK_Y: 0.62,
+    JUMP_KICK_Z: 0.22,
+    JUMP_KICK_PITCH: 1.1,
+    DASH_KICK_X: 0.55,
+    DASH_KICK_Z: 0.5,
+    DASH_KICK_ROLL: 1.4,
+    /** Pouso: mergulho só acima de LAND_MIN_HEIGHT (m de queda), cheio em LAND_FULL_HEIGHT. */
+    LAND_MIN_HEIGHT: 0.8,
+    LAND_FULL_HEIGHT: 8,
+    LAND_KICK_Y: 2.4,
+    LAND_KICK_PITCH: 3.4,
+    LAND_KICK_Z: 0.5,
+    /** Atirar com a mão da parede devolve a mão à arma por este tempo (s). */
+    FIRE_REGRIP_TIME: 0.4,
+    /**
+     * Raio da palma até a parede: [altura em relação ao olho, distância à frente] (m). À direita a
+     * palma fica mais alta e mais perto da borda, para não sumir atrás da arma.
+     */
+    WALL_RAY_L: Object.freeze([-0.12, 0.2]),
+    WALL_RAY_R: Object.freeze([0.08, 0.2]),
+    /**
+     * A palma fica no mesmo ponto da tela que a parede, mas este tanto mais longe da câmera da arma:
+     * a mão aparece menor (tamanho de mão perto da arma), cortada pela borda.
+     */
+    WALL_DEPTH_SCALE: 1.75,
+    WALL_RAY_MAX: 2.0,
+    /** Folga entre a palma e a parede (m). */
+    PALM_GAP: 0.015,
+    WALL_WEAPON_SHIFT: 0.035,
+    WALL_WEAPON_ROLL: 0.07,
+    WALL_FINGERS_UP: 0.05,
+    WALL_SHOULDER: Object.freeze([0.34, -0.36, 0.14]),
+    GLIDE_FREQ: 1.6,
+    GLIDE_AMP: 0.012,
+    PUSH_TIME: 0.3,
+    PUSH_PRESS: 0.06,
+    /** Pulo da parede: a arma é jogada para o lado de fora (impulso, m/s e rad/s). */
+    WALLJUMP_KICK_X: 0.7,
+    WALLJUMP_KICK_ROLL: 1.6,
+    SLIDE_WEAPON_X: -0.012,
+    SLIDE_WEAPON_Y: -0.03,
+    SLIDE_WEAPON_ROLL: 0.22,
+    SLIDE_WEAPON_PITCH: -0.03,
+    SLIDE_HAND_POS: Object.freeze([-0.2, -0.185, -0.5]),
+    /**
+     * Deslize com a palma no chão: ponto da tela (NDC, canto inferior esquerdo) por onde o raio acha o
+     * chão ao entrar no deslize; depois a palma fica fixa em relação ao corpo (frente, lado em m),
+     * no topo do chão real + PALM_GAP. Sem chão no raio: SLIDE_PLANT_DEFAULT (frente, lado).
+     */
+    SLIDE_SCREEN: Object.freeze([-0.68, -0.86]),
+    SLIDE_PLANT_DEFAULT: Object.freeze([0.75, -0.45]),
+    SLIDE_PLANT_MAX: 2.2,
+    FLOOR_RAY_MAX: 3,
+    /** Distância da palma na câmera da arma (m): tamanho natural da mão. */
+    SLIDE_HAND_DIST: 0.5,
+    /** A mão nunca passa deste tanto da tela para o centro (x / profundidade). */
+    SLIDE_MAX_RATIO_X: -0.22,
+    /** Dedos à frente e um pouco para fora (rad). */
+    SLIDE_FINGERS_OUT: 0.7,
+    /** Arrasto da palma para trás com a velocidade (m no chão) e ritmo do vai e vem (rad/s). */
+    SLIDE_DRAG: 0.08,
+    SLIDE_DRAG_FREQ: 7,
+    SLIDE_SHOULDER: Object.freeze([-0.3, -0.5, 0.05]),
+    VIB_AMP: 0.0018,
+    VIB_FREQ: 38,
+    CURL_WALL: Object.freeze({ Indicador: [0.12, 0.22, 0.12], Medio: [0.14, 0.24, 0.12], Anelar: [0.18, 0.28, 0.14], Minimo: [0.22, 0.32, 0.16], Polegar: [0.15, 0.15, 0.08, 0.35] }),
+    CURL_PUSH: Object.freeze({ Indicador: [-0.1, 0, 0], Medio: [-0.1, 0, 0], Anelar: [-0.08, 0, 0], Minimo: [-0.05, 0, 0], Polegar: [0, 0, 0, 0.4] }),
+    CURL_FLOOR: Object.freeze({ Indicador: [0.08, 0.12, 0.06], Medio: [0.1, 0.14, 0.07], Anelar: [0.12, 0.16, 0.08], Minimo: [0.16, 0.2, 0.1], Polegar: [0.05, 0.1, 0.05, 0.25] }),
+    CURL_SLIDE: Object.freeze({ Indicador: [0.55, 0.7, 0.45], Medio: [0.65, 0.8, 0.5], Anelar: [0.75, 0.85, 0.55], Minimo: [0.85, 0.9, 0.6], Polegar: [0.35, 0.4, 0.25, 0.6] }),
+  }),
+  /** Inspecionar a arma (tecla F): gira e mostra o grafite por ~2 s; só visual, cancela ao atirar ou mover forte. */
+  INSPECT: Object.freeze({
+    TIME: 2.0,
+    CANCEL_SPEED: 9.5,
+    CANCEL_VEL_Y: 2.5,
+    BLEND_OUT_RATE: 15,
+    LEFT_VIEW_X: -0.085,
+    LEFT_VIEW_Y: 0.052,
+    LEFT_VIEW_Z: 0.085,
+    LEFT_VIEW_PITCH: 0.12,
+    LEFT_VIEW_YAW: 0.72,
+    LEFT_VIEW_ROLL: -0.22,
+    TOP_VIEW_X: -0.04,
+    TOP_VIEW_Y: 0.038,
+    TOP_VIEW_Z: 0.06,
+    TOP_VIEW_PITCH: 0.26,
+    TOP_VIEW_YAW: -0.5,
+    TOP_VIEW_ROLL: 0.32,
+  }),
+  /** Pulso de brilho da mão neon ao atirar (curto, suave, no máximo +30% sobre o repouso, sem estourar em branco). */
   HAND_PULSE: Object.freeze({
     PEAK: 0.14,
-    LED_BOOST: 2.4,
-    GLOW_BOOST: 0.42,
-    GLOW_MAX_OPACITY: 0.94,
-    WEAPON_TINT: 0.35,
-    HOT_WHITE: 0.2,
+    MAX_LED_RATIO: 0.28,
+    GLOW_BOOST: 0.07,
+    GLOW_MAX_OPACITY: 0.3,
+    WEAPON_TINT: 0.22,
+    HOT_WHITE: 0,
     BY_KIND: Object.freeze({
-      rifle: Object.freeze({ STRENGTH: 0.78, TIME: 0.18 }),
-      spray: Object.freeze({ STRENGTH: 1.05, TIME: 0.26 }),
-      can: Object.freeze({ STRENGTH: 0.98, TIME: 0.28 }),
-      sniper: Object.freeze({ STRENGTH: 1.25, TIME: 0.34 }),
-      discharge: Object.freeze({ STRENGTH: 1.35, TIME: 0.36 }),
+      rifle: Object.freeze({ STRENGTH: 0.72, TIME: 0.11 }),
+      spray: Object.freeze({ STRENGTH: 0.92, TIME: 0.15 }),
+      can: Object.freeze({ STRENGTH: 0.88, TIME: 0.16 }),
+      sniper: Object.freeze({ STRENGTH: 1.0, TIME: 0.18 }),
+      discharge: Object.freeze({ STRENGTH: 1.0, TIME: 0.2 }),
     }),
   }),
   /** Cor neon de cada arma. */
@@ -169,6 +444,8 @@ export const VIEWMODEL = Object.freeze({
 });
 
 export const HUD = Object.freeze({
+  /** Fundo escuro translúcido atrás dos números do canto inferior direito (Carga, arma, velocidade). */
+  BACKDROP: 'rgba(4, 3, 10, 0.42)',
   /** Velocímetro: acima destas velocidades (m/s) a cor muda. */
   SPEED_TIER_1: 15,
   SPEED_TIER_2: 25,

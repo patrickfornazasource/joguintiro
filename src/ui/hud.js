@@ -12,8 +12,12 @@ export function createHud({ doc = document } = {}) {
   el.id = 'hud-speed';
   Object.assign(el.style, {
     position: 'fixed',
-    right: '28px',
-    bottom: '20px',
+    // Fundo escuro translúcido sutil (legível em cima da arma); a margem compensa o recuo, o número fica no mesmo lugar.
+    right: '18px',
+    bottom: '14px',
+    padding: '6px 10px',
+    background: HUD.BACKDROP,
+    borderRadius: '6px',
     font: '700 56px/1 ui-monospace, Consolas, monospace',
     color: HUD.SPEED_COLORS[0],
     textShadow: '0 0 8px rgba(0, 0, 0, 0.8)',
