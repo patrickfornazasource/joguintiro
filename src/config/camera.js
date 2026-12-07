@@ -255,7 +255,7 @@ export const VIEWMODEL = Object.freeze({
      * branco em DESSATURA; a ambiente sem o tingimento da zona. Luz a menos de DIST_MIN (m) da câmera
      * é afastada até DIST_MIN. Luva sólida, neon só nas bordas.
      */
-    LUZ: Object.freeze({ PONTO: 0.5, DESSATURA: 0.35, DIST_MIN: 2.5 }),
+    LUZ: Object.freeze({ PONTO: 0.8, DESSATURA: 0.35, DIST_MIN: 2.5 }),
     /**
      * Pegada por arma. POS/DEDOS/DORSO ajustados com a palma encostada na arma; CURL medido com
      * raios contra a malha da arma (cada falange fecha até encostar), depois revisto à mão.
