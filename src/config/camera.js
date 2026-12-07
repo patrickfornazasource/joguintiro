@@ -364,6 +364,9 @@ export const VIEWMODEL = Object.freeze({
     PALM_GAP: 0.015,
     WALL_WEAPON_SHIFT: 0.035,
     WALL_WEAPON_ROLL: 0.07,
+    /** Parede do lado da arma (direita): sem mão na parede, arma um pouco para dentro e inclinada. */
+    WALL_R_WEAPON_SHIFT: 0.015,
+    WALL_R_WEAPON_ROLL: 0.05,
     WALL_FINGERS_UP: 0.05,
     WALL_SHOULDER: Object.freeze([0.34, -0.36, 0.14]),
     GLIDE_FREQ: 1.6,
@@ -377,31 +380,17 @@ export const VIEWMODEL = Object.freeze({
     SLIDE_WEAPON_Y: -0.03,
     SLIDE_WEAPON_ROLL: 0.22,
     SLIDE_WEAPON_PITCH: -0.03,
-    SLIDE_HAND_POS: Object.freeze([-0.2, -0.185, -0.5]),
     /**
-     * Deslize com a palma no chão: ponto da tela (NDC, canto inferior esquerdo) por onde o raio acha o
-     * chão ao entrar no deslize; depois a palma fica fixa em relação ao corpo (frente, lado em m),
-     * no topo do chão real + PALM_GAP. Sem chão no raio: SLIDE_PLANT_DEFAULT (frente, lado).
+     * Mão esquerda no deslize: 'arma' = continua na arma (a arma só inclina); 'fora' = sai de cena por
+     * baixo da borda inferior esquerda, até SLIDE_HAND_POS (fora da tela).
      */
-    SLIDE_SCREEN: Object.freeze([-0.68, -0.86]),
-    SLIDE_PLANT_DEFAULT: Object.freeze([0.75, -0.45]),
-    SLIDE_PLANT_MAX: 2.2,
-    FLOOR_RAY_MAX: 3,
-    /** Distância da palma na câmera da arma (m): tamanho natural da mão. */
-    SLIDE_HAND_DIST: 0.5,
-    /** A mão nunca passa deste tanto da tela para o centro (x / profundidade). */
-    SLIDE_MAX_RATIO_X: -0.22,
-    /** Dedos à frente e um pouco para fora (rad). */
-    SLIDE_FINGERS_OUT: 0.7,
-    /** Arrasto da palma para trás com a velocidade (m no chão) e ritmo do vai e vem (rad/s). */
-    SLIDE_DRAG: 0.08,
-    SLIDE_DRAG_FREQ: 7,
+    SLIDE_MAO: 'arma',
+    SLIDE_HAND_POS: Object.freeze([-0.3, -0.42, -0.32]),
     SLIDE_SHOULDER: Object.freeze([-0.3, -0.5, 0.05]),
     VIB_AMP: 0.0018,
     VIB_FREQ: 38,
     CURL_WALL: Object.freeze({ Indicador: [0.12, 0.22, 0.12], Medio: [0.14, 0.24, 0.12], Anelar: [0.18, 0.28, 0.14], Minimo: [0.22, 0.32, 0.16], Polegar: [0.15, 0.15, 0.08, 0.35] }),
     CURL_PUSH: Object.freeze({ Indicador: [-0.1, 0, 0], Medio: [-0.1, 0, 0], Anelar: [-0.08, 0, 0], Minimo: [-0.05, 0, 0], Polegar: [0, 0, 0, 0.4] }),
-    CURL_FLOOR: Object.freeze({ Indicador: [0.08, 0.12, 0.06], Medio: [0.1, 0.14, 0.07], Anelar: [0.12, 0.16, 0.08], Minimo: [0.16, 0.2, 0.1], Polegar: [0.05, 0.1, 0.05, 0.25] }),
     CURL_SLIDE: Object.freeze({ Indicador: [0.55, 0.7, 0.45], Medio: [0.65, 0.8, 0.5], Anelar: [0.75, 0.85, 0.55], Minimo: [0.85, 0.9, 0.6], Polegar: [0.35, 0.4, 0.25, 0.6] }),
   }),
   /** Inspecionar a arma (tecla F): gira e mostra o grafite por ~2 s; só visual, cancela ao atirar ou mover forte. */
