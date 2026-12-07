@@ -44,3 +44,19 @@ Os corpos das 4 armas foram refeitos por `scripts/art/design2_common.py` e `scri
 | --- | --- | --- | --- | --- |
 | `bi_stretch` | [Poly Haven: Bi Stretch](https://polyhaven.com/a/bi_stretch) (colormass, Rico Cilliers) | CC0 1.0 | Diffuse 2K, Normal 2K, Roughness 2K (reduzidos para 1K) | Manga e faixas dos braços em `public/models/bracos.glb` |
 | `fabric_leather_02` | [Poly Haven: Fabric Leather 02](https://polyhaven.com/a/fabric_leather_02) (Rob Tuytel) | CC0 1.0 | Diffuse 2K, Normal 2K, Roughness 2K (reduzidos para 1K) | Luva, protetor de borracha e palma em `public/models/bracos.glb` |
+
+## Sons de tinta das armas (Executor LUZ NEGRA)
+
+Nenhum arquivo de som de terceiros. Todos os sons são gerados na hora pelo próprio jogo, no navegador (Web Audio), em `src/audio/sounds.js`: ruído e tons filtrados, criados no código deste projeto. Por isso não há licença externa nem atribuição a fazer.
+
+| Som | Quando toca | Como é feito | Origem e licença |
+| --- | --- | --- | --- |
+| Chiado de spray pressurizado | Disparo do Spray (um por disparo, não por bago) | Ruído agudo (cerca de 6,5 kHz) com ataque curto e cauda de 0,16 s | Gerado no código do projeto |
+| Jato de tinta | Disparo do Rifle, por cima do estalo de sempre | Ruído que cai de 4,2 para 1,8 kHz em 0,07 s | Gerado no código do projeto |
+| Estouro de tinta e zumbido de carga | Disparo da Sniper de Carga; zumbido também ao pegar a arma | Ruído grave (1,4 kHz para 380 Hz) e um tom que sobe de 220 para 880 Hz | Gerado no código do projeto |
+| Bolinha da lata chacoalhando | Ao pegar a Lata | 6 cliques secos (cerca de 3,6 kHz) com ritmo sorteado | Gerado no código do projeto |
+| Estalo de tinta | Ao lançar a Lata | Clique de ruído curto (35 ms) | Gerado no código do projeto |
+| Chuva de tinta | Explosão da Lata, por cima do estrondo | Ruído grave que cai em 0,35 s | Gerado no código do projeto |
+| Respingo (splat) | Onde o tiro acerta, em paredes, chão e jogadores | Ruído molhado que cai e um "plop" grave; mais baixo quanto mais longe (metade do volume a 8 m, nada além de 120 m) | Gerado no código do projeto |
+
+Cada tiro sorteia uma pequena variação de tom (até 8%) e de volume (até 15%), para não soar igual em repetição.

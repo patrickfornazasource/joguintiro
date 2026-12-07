@@ -392,6 +392,8 @@ let lastUvBonus = null;
 let uvHoldTime = null;
 // F4-05: só para a captura automática (?teste=1, window.__teste.holdVel): velocidade fixa a cada passo.
 let heldVel = null;
+/** Arma do passo anterior, para o som de troca de arma (F5). */
+let lastWeaponId = null;
 
 /**
  * Auras de luz negra que acendem a Tinta UV neste passo (F4-02): a do jogador, a dos alvos de
@@ -464,6 +466,12 @@ const loop = createLoop({
     netClient?.step(dt, () => playerState(me.player, { yaw: me.yaw, pitch: me.pitch, weaponId: me.weapon?.id, dead: me.dead }));
     let events = me.player.events;
     let serverHits = [];
+    // Troca de arma (F5, som de tinta): pegar a Lata chacoalha a bolinha; pegar a Sniper, zumbido de carga.
+    const weaponNow = me.weapon?.id ?? null;
+    if (weaponNow !== lastWeaponId) {
+      if (lastWeaponId !== null && weaponNow) sounds.play({ type: 'weaponSwitch', weapon: weaponNow });
+      lastWeaponId = weaponNow;
+    }
     if (onlineNow) {
       // Pedidos de tiro, Lata, Descarga e queda para o servidor; os acertos daqui só acendem o HUD
       // quando o servidor confirmar (as confirmações entram no lugar deles).

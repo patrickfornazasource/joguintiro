@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { PHYSICS } from '../shared/constants.js';
 import { box } from '../shared/maps/format.js';
 import { createPlayer, stepPlayer, emptyInput } from '../shared/physics/player.js';
-import { createSounds, soundsForEvent, loadSoundEnabled, SOUND_STORAGE_KEY, MASTER_VOLUME } from '../src/audio/sounds.js';
+import { createSounds, soundsForEvent, loadSoundEnabled, splatVolume, SOUND_STORAGE_KEY, MASTER_VOLUME, SPLAT_DIST } from '../src/audio/sounds.js';
 
 const DT = PHYSICS.FIXED_DT;
 const floorMap = { id: 't', name: 't', boxes: [box(0, -0.5, 0, 2000, 1, 2000)], spawns: [] };
@@ -50,18 +50,21 @@ function spied() {
   const sounds = createSounds({ createContext: () => ctx });
   assert.equal(sounds.unlock(), true);
   const calls = [];
-  for (const name of ['shot', 'hit', 'jump', 'slide', 'pad', 'canThrow', 'explosion']) sounds[name] = (detail) => calls.push([name, detail]);
+  for (const name of ['shot', 'hit', 'jump', 'slide', 'pad', 'canThrow', 'explosion', 'splat', 'canRattle', 'sniperCharge']) sounds[name] = (detail) => calls.push([name, detail]);
   return { sounds, calls, log };
 }
 
 test('mapa de acontecimentos: cada um chama a função de som certa', () => {
   const cases = [
-    [{ type: 'shot', weapon: 'rifle', hit: 'box' }, [['shot', { weapon: 'rifle' }]]],
+    [{ type: 'shot', weapon: 'rifle', hit: 'box', dist: 12 }, [['shot', { weapon: 'rifle' }], ['splat', { on: 'box', dist: 12 }]]],
     [{ type: 'shot', weapon: 'spray', hit: 'none' }, [['shot', { weapon: 'spray' }]]],
-    [{ type: 'shot', weapon: 'rifle', hit: 'target', part: 'body', killed: false },
-      [['shot', { weapon: 'rifle' }], ['hit', { head: false, killed: false }]]],
-    [{ type: 'shot', weapon: 'sniper', hit: 'target', part: 'head', killed: true },
-      [['shot', { weapon: 'sniper' }], ['hit', { head: true, killed: true }]]],
+    [{ type: 'shot', weapon: 'rifle', hit: 'target', part: 'body', killed: false, dist: 5 },
+      [['shot', { weapon: 'rifle' }], ['hit', { head: false, killed: false }], ['splat', { on: 'target', dist: 5 }]]],
+    [{ type: 'shot', weapon: 'sniper', hit: 'target', part: 'head', killed: true, dist: 40 },
+      [['shot', { weapon: 'sniper' }], ['hit', { head: true, killed: true }], ['splat', { on: 'target', dist: 40 }]]],
+    [{ type: 'weaponSwitch', weapon: 'can' }, [['canRattle', {}]]],
+    [{ type: 'weaponSwitch', weapon: 'sniper' }, [['sniperCharge', {}]]],
+    [{ type: 'weaponSwitch', weapon: 'rifle' }, []],
     [{ type: 'discharge', hits: 0 }, [['shot', { weapon: 'discharge' }]]],
     [{ type: 'discharge', hits: 2 }, [['shot', { weapon: 'discharge' }], ['hit', { head: false, killed: false }]]],
     [{ type: 'canThrow', weapon: 'can' }, [['canThrow', {}]]],
@@ -99,18 +102,23 @@ test('o pulo de verdade da física toca o som de pulo', () => {
 
 test('cada som monta e toca nós de áudio (sem erro)', () => {
   for (const [name, detail, osc, noise] of [
-    ['shot', { weapon: 'rifle' }, 1, 1],
-    ['shot', { weapon: 'spray' }, 1, 1],
-    ['shot', { weapon: 'sniper' }, 1, 1],
-    ['shot', { weapon: 'discharge' }, 1, 1],
+    // Estalo + chiado de sempre, mais o chiado de tinta da arma (F5); a Sniper soma o zumbido de carga.
+    ['shot', { weapon: 'rifle' }, 1, 2],
+    ['shot', { weapon: 'spray' }, 1, 2],
+    ['shot', { weapon: 'sniper' }, 2, 2],
+    ['shot', { weapon: 'discharge' }, 1, 2],
     ['shot', { weapon: 'arma-nova' }, 1, 1],
     ['hit', { head: false, killed: false }, 1, 0],
     ['hit', { head: true, killed: true }, 2, 0],
     ['jump', {}, 1, 0],
     ['slide', {}, 0, 1],
     ['pad', {}, 1, 0],
-    ['canThrow', {}, 1, 1],
-    ['explosion', {}, 1, 1],
+    ['canThrow', {}, 1, 2], // + estalo de tinta do bico (F5)
+    ['explosion', {}, 1, 2], // + chuva de tinta (F5)
+    ['splat', { on: 'box', dist: 3 }, 1, 1],
+    ['splat', { on: 'target', dist: 3 }, 1, 1],
+    ['canRattle', {}, 0, 6],
+    ['sniperCharge', {}, 1, 0],
   ]) {
     const { ctx, log } = fakeContext();
     const sounds = createSounds({ createContext: () => ctx });
@@ -185,4 +193,77 @@ test('sem Web Audio no navegador: não quebra', () => {
   const throwing = createSounds({ createContext: () => { throw new Error('sem áudio'); } });
   assert.equal(throwing.unlock(), false);
   throwing.play({ type: 'jump' });
+});
+
+// Sons de tinta (F5, pedido do dono): variação, distância e sem empilhar em repetição.
+
+/** Áudio falso que anota volumes e frequências iniciais de cada nó. */
+function recordingContext() {
+  const { ctx, log } = fakeContext();
+  log.values = [];
+  const param = (kind) => ({ value: 0, setValueAtTime(v) { log.values.push([kind, v]); }, exponentialRampToValueAtTime(v) { log.values.push([kind + '>', v]); } });
+  ctx.createGain = () => ({ connect() {}, gain: param('gain') });
+  ctx.createBiquadFilter = () => ({ connect() {}, type: 'lowpass', frequency: param('freq') });
+  return { ctx, log };
+}
+
+test('respingo: volume cai com a distância, nunca some de perto e não toca longe demais', () => {
+  assert.equal(splatVolume(0), 1);
+  assert.ok(splatVolume(8) < splatVolume(2));
+  assert.ok(Math.abs(splatVolume(SPLAT_DIST.REF) - 0.5) < 1e-9);
+  assert.equal(splatVolume(SPLAT_DIST.MAX - 1), SPLAT_DIST.MIN);
+  assert.equal(splatVolume(SPLAT_DIST.MAX + 1), 0);
+  const { ctx, log } = fakeContext();
+  const s = createSounds({ createContext: () => ctx });
+  s.unlock();
+  s.splat({ on: 'box', dist: SPLAT_DIST.MAX + 5 });
+  assert.equal(log.started, 0, 'longe demais: sem som');
+});
+
+test('cada tiro varia tom e volume (sem repetição idêntica)', () => {
+  const { ctx, log } = recordingContext();
+  let seed = 0.1;
+  const s = createSounds({ createContext: () => ctx, random: () => (seed = (seed * 9301 + 0.49297) % 1) });
+  s.unlock();
+  const takes = [];
+  for (let i = 0; i < 4; i++) {
+    log.values.length = 0;
+    ctx.currentTime += 0.2;
+    s.shot({ weapon: 'rifle' });
+    takes.push(JSON.stringify(log.values));
+  }
+  assert.equal(new Set(takes).size, 4, 'quatro tiros, quatro sons diferentes');
+});
+
+test('Spray: os bagos do mesmo disparo tocam um som de disparo e no máximo PER_BURST respingos', () => {
+  const { ctx, log } = fakeContext();
+  const s = createSounds({ createContext: () => ctx });
+  s.unlock();
+  for (let i = 0; i < 8; i++) s.play({ type: 'shot', weapon: 'spray', hit: 'box', dist: 4 });
+  // Disparo: estalo (1 tom) + chiado + chiado de spray. Respingos: (1 chiado + 1 plop) x PER_BURST.
+  assert.equal(log.oscillators.length, 1 + SPLAT_DIST.PER_BURST);
+  assert.equal(log.sources.length, 2 + SPLAT_DIST.PER_BURST);
+  // O disparo seguinte (depois do intervalo) toca de novo.
+  ctx.currentTime += 0.5;
+  s.play({ type: 'shot', weapon: 'spray', hit: 'none' });
+  assert.equal(log.oscillators.length, 2 + SPLAT_DIST.PER_BURST);
+});
+
+test('Lata: bolinha chacoalha em cliques com ritmo sorteado', () => {
+  const { ctx, log } = fakeContext();
+  const starts = [];
+  const s = createSounds({ createContext: () => ctx });
+  ctx.createBufferSource = () => ({ connect() {}, buffer: null, start: (t) => starts.push(t), stop() {} });
+  s.unlock();
+  s.canRattle();
+  assert.equal(starts.length, 6);
+  for (let i = 1; i < starts.length; i++) assert.ok(starts[i] > starts[i - 1], 'cliques em sequência');
+  assert.equal(log.oscillators.length, 0);
+});
+
+test('os sons de tinta são gerados no código (sem arquivos de som)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/audio/sounds.js', import.meta.url), 'utf8');
+  assert.ok(!/\.(ogg|webm|mp3|wav)['"]/.test(src), 'sem arquivos de áudio');
+  assert.ok(!/fetch\(|decodeAudioData/.test(src));
 });
