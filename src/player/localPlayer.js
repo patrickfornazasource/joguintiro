@@ -58,8 +58,8 @@ export function fovForSpeed(speed, base = CAMERA.FOV_BASE, scale = 1) {
 export const REDUCE_FX_STORAGE_KEY = 'luzNegra.reduzirEfeitos';
 
 /**
- * Opção "reduzir efeitos de câmera" (F5-09, acessibilidade): ?reduzir-efeitos=1 ou ?reduzir=1 liga e
- * =0 desliga (e fica salvo); sem nada no endereço, vale o salvo; padrão desligada.
+ * Opção "reduzir efeitos de câmera" (F5-09, acessibilidade): ?reduzir-efeitos=1 (ou ?reduzir=1) liga e
+ * ?reduzir-efeitos=0 (ou ?reduzir=0) desliga (e fica salvo); sem nada no endereço, vale o salvo; padrão desligada.
  */
 export function resolveReduceFx(search, storage) {
   const params = new URLSearchParams(search);

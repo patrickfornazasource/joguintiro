@@ -44,6 +44,7 @@ const GLB_WEAPONS = Object.freeze({
 });
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 /**
  * Força do coice no tempo t (s) desde o tiro: 0 antes e depois, 1 no pico.
@@ -55,6 +56,51 @@ export function recoilAmount(t, time, peak = VIEWMODEL.RECOIL_PEAK) {
   if (k < peak) return k / peak;
   const back = (k - peak) / (1 - peak); // 0 no pico, 1 no fim
   return 0.5 * (1 + Math.cos(Math.PI * back));
+}
+
+/**
+ * Pulso de brilho da mão neon no tempo t (s) desde o tiro: 0 antes e depois, 1 no pico.
+ * Sobe num estalo curto até `peak` e esfria suave até 0.
+ */
+export function handPulseAmount(t, time, peak = VIEWMODEL.HAND_PULSE.PEAK) {
+  if (!(time > 0) || !(t >= 0) || t >= time) return 0;
+  const k = t / time;
+  if (k < peak) return k / peak;
+  const back = (k - peak) / (1 - peak);
+  return Math.pow(1 - back, 2.2);
+}
+
+/**
+ * Pose da troca de arma (tirar a antiga e pôr a nova) no progresso `progress` (0 a 1).
+ * Na primeira parte (0..STOW_RATIO) a arma antiga desce; depois a nova sobe suave até assentar.
+ */
+export function switchPose(progress, cfg = VIEWMODEL, reduced = false) {
+  const sw = cfg.SWITCH ?? VIEWMODEL.SWITCH;
+  if (!(progress > 0) || progress >= 1) {
+    return { y: 0, z: 0, pitch: 0, roll: 0, phase: 'idle' };
+  }
+  const tilt = reduced ? 0.35 : 1;
+  if (progress < sw.STOW_RATIO) {
+    const u = progress / sw.STOW_RATIO;
+    const e = u * u;
+    return {
+      y: -sw.DROP_Y * e,
+      z: sw.BACK_Z * e,
+      pitch: sw.STOW_PITCH * e * tilt,
+      roll: sw.STOW_ROLL * e * tilt,
+      phase: 'stow',
+    };
+  }
+  const u = (progress - sw.STOW_RATIO) / (1 - sw.STOW_RATIO);
+  const inv = 1 - u;
+  const e = inv * inv * inv;
+  return {
+    y: -sw.DROP_Y * e,
+    z: sw.BACK_Z * e,
+    pitch: sw.DRAW_PITCH * e * tilt,
+    roll: sw.DRAW_ROLL * e * tilt,
+    phase: 'draw',
+  };
 }
 
 /** Brilho neon pela Carga: GLOW_MIN com Carga 0, GLOW_MAX com a Carga cheia. */
@@ -166,8 +212,14 @@ export function createViewmodel(cfg = VIEWMODEL) {
   const _zoneColor = new THREE.Color();
   const _smoothZone = new THREE.Color(0x9a70ff);
   const _vividNeon = new THREE.Color(0x00eeff);
+  const _baseArmColor = new THREE.Color(0x00f0ff);
+  const _pulseColor = new THREE.Color(0x00f0ff);
+  const _weaponColor = new THREE.Color(0x00e5ff);
+  const _whiteColor = new THREE.Color(0xffffff);
   const _hsl = { h: 0, s: 0, l: 0 };
   let zoneInitialized = false;
+  let baseLedIntensity = 1.45;
+  let baseGlowOpacity = 0.44;
 
   // Materiais únicos pré-alocados para o neon colorido dos braços/luvas (emissivo acima do limiar do bloom + halo aditivo vivo).
   const armLedMat = new THREE.MeshStandardMaterial({
@@ -296,20 +348,16 @@ export function createViewmodel(cfg = VIEWMODEL) {
       } else {
         _vividNeon.setHex(0x00f0ff);
       }
-      armLedMat.emissive.copy(_vividNeon);
-      armLedMat.color.copy(_vividNeon).multiplyScalar(0.42);
-      armLedMat.emissiveIntensity = 1.35 + 0.35 * zonePower;
-      armGlowMat.color.copy(_vividNeon);
-      armGlowMat.opacity = 0.42 + 0.14 * zonePower;
+      _baseArmColor.copy(_vividNeon);
+      baseLedIntensity = 1.35 + 0.35 * zonePower;
+      baseGlowOpacity = 0.42 + 0.14 * zonePower;
     } else {
       zoneRimLight.color.setHex(0x9a70ff);
       zoneRimLight.intensity = 0.75;
       zoneBounceLight.intensity = 0;
-      armLedMat.emissive.setHex(0x00f0ff);
-      armLedMat.color.setHex(0x006680);
-      armLedMat.emissiveIntensity = 1.45;
-      armGlowMat.color.setHex(0x00f0ff);
-      armGlowMat.opacity = 0.44;
+      _baseArmColor.setHex(0x00f0ff);
+      baseLedIntensity = 1.45;
+      baseGlowOpacity = 0.44;
     }
   }
 
@@ -377,10 +425,55 @@ export function createViewmodel(cfg = VIEWMODEL) {
   let flashHold = null;
 
   let current = null;
+  let shown = null;
   let recoil = null; // { kind, t }
+  let handPulse = null; // { kind, t }
+  let switchState = null; // { from, to, t }
   let phase = 0;
   let amp = 0;
+  let slideBlend = 0;
+  let airY = 0;
+  let airPitch = 0;
+  let swayX = 0;
+  let swayY = 0;
+  let swayYaw = 0;
+  let swayPitch = 0;
+  let swayRoll = 0;
+  let reducedEffects = false;
   let assetsReady = Object.keys(GLB_WEAPONS).length === 0;
+
+  const swCfg = cfg.SWITCH ?? VIEWMODEL.SWITCH;
+  const mvCfg = cfg.MOVE_ANIM ?? VIEWMODEL.MOVE_ANIM;
+  const swayCfg = cfg.SWAY ?? VIEWMODEL.SWAY;
+  const hpCfg = cfg.HAND_PULSE ?? VIEWMODEL.HAND_PULSE;
+
+  function setVisibleWeapon(id) {
+    if (models[shown]) models[shown].visible = false;
+    if (models[id]) models[id].visible = true;
+    shown = id;
+  }
+
+  function currentHandPulseValue() {
+    if (!handPulse) return 0;
+    const spec = hpCfg.BY_KIND[handPulse.kind] ?? hpCfg.BY_KIND.rifle;
+    return spec.STRENGTH * handPulseAmount(handPulse.t, spec.TIME, hpCfg.PEAK);
+  }
+
+  function applyArmNeon(pulseVal) {
+    _pulseColor.copy(_baseArmColor);
+    const k = clamp01(pulseVal);
+    if (k > 0) {
+      const hex = cfg.COLORS[shown ?? current] ?? 0x00f0ff;
+      _weaponColor.setHex(hex);
+      _pulseColor.lerp(_weaponColor, hpCfg.WEAPON_TINT * k);
+      _pulseColor.lerp(_whiteColor, hpCfg.HOT_WHITE * k);
+    }
+    armLedMat.emissive.copy(_pulseColor);
+    armLedMat.color.copy(_pulseColor).multiplyScalar(0.42);
+    armLedMat.emissiveIntensity = baseLedIntensity + hpCfg.LED_BOOST * pulseVal;
+    armGlowMat.color.copy(_pulseColor);
+    armGlowMat.opacity = Math.min(hpCfg.GLOW_MAX_OPACITY, baseGlowOpacity + hpCfg.GLOW_BOOST * pulseVal);
+  }
 
   function applyPaintedGlb(id, gltfScene, spec, renderer = null) {
     const container = models[id];
@@ -467,6 +560,22 @@ export function createViewmodel(cfg = VIEWMODEL) {
     get current() {
       return current;
     },
+    /** Modelo sendo desenhado agora (pode ser a arma saindo durante os primeiros 0,10 s da troca). */
+    get shown() {
+      return shown;
+    },
+    /** true durante a animação de troca de arma (~0,25 s). */
+    get switching() {
+      return switchState !== null;
+    },
+    /** Opção de reduzir efeitos (?reduzir=1 / ?reduzir-efeitos=1). */
+    get reduced() {
+      return reducedEffects;
+    },
+    setReduced(on) {
+      reducedEffects = !!on;
+      flashReduced = !!on;
+    },
     /** Força do coice agora (0 a 1). */
     get recoil() {
       return recoil ? recoilAmount(recoil.t, cfg.RECOIL[recoil.kind].TIME, cfg.RECOIL_PEAK) : 0;
@@ -475,53 +584,199 @@ export function createViewmodel(cfg = VIEWMODEL) {
     get muzzleFlashActive() {
       return muzzleFlashGroup.visible;
     },
-    setReduced(on) {
-      flashReduced = !!on;
-    },
     holdFlash(f) {
       flashHold = f === null ? null : Math.max(0, Math.min(1, f));
     },
+    /** Força do pulso de brilho da mão neon agora (0 em repouso). */
+    get handPulse() {
+      return currentHandPulseValue();
+    },
+    /** Intensidade emissiva atual do LED da mão neon (para depuração e testes). */
+    get armLedIntensity() {
+      return armLedMat.emissiveIntensity;
+    },
+    /** Opacidade atual do halo aditivo da mão neon (para depuração e testes). */
+    get armGlowOpacity() {
+      return armGlowMat.opacity;
+    },
     onEvent(e) {
       const kind = recoilKind(e);
-      if (kind && cfg.RECOIL[kind]) recoil = { kind, t: 0 };
+      if (kind && cfg.RECOIL[kind]) {
+        recoil = { kind, t: 0 };
+        handPulse = { kind, t: 0 };
+      }
       if (kind && MUZZLE_FLASH.WEAPON[kind]) {
         flashRollSeq = (flashRollSeq + 1) | 0;
         flashState = { kind, t: 0, roll: (flashRollSeq * 2.399963) % (Math.PI * 2) };
       }
     },
-    /** Estado do quadro: arma, Carga, velocidade, se anda no chão, afundamento ao pousar, tela e cena/câmera. */
-    update({ weaponId, charge = 0, chargeMax = 100, speed = 0, walking = false, landDip = 0, dt = 0, aspect, worldScene = null, worldCamera = null }) {
-      if (weaponId !== current) {
-        if (models[current]) models[current].visible = false;
-        if (models[weaponId]) models[weaponId].visible = true;
-        current = weaponId;
-      }
-      const neon = neons[weaponId];
-      if (neon) neon.emissiveIntensity = glowForCharge(charge, chargeMax, cfg);
+    /**
+     * Estado do quadro: arma, Carga, velocidade, estado de movimento, velocidade vertical,
+     * afundamento ao pousar, movimento do mouse (rad), modo reduzido, tela e cena/câmera.
+     */
+    update({
+      weaponId,
+      charge = 0,
+      chargeMax = 100,
+      speed = 0,
+      walking = false,
+      state = walking ? 'ground' : 'air',
+      velY = 0,
+      landDip = 0,
+      lookDx = 0,
+      lookDy = 0,
+      reduced = reducedEffects,
+      dt = 0,
+      aspect,
+      worldScene = null,
+      worldCamera = null,
+    }) {
+      const isReduced = !!reduced;
+      reducedEffects = isReduced;
       const step = Math.max(0, dt);
+
+      // Troca de arma: na primeira abertura equipa direto; depois anima tirar (0,10 s) + pôr (0,15 s).
+      if (weaponId !== current) {
+        if (current === null) {
+          setVisibleWeapon(weaponId);
+          current = weaponId;
+          switchState = null;
+        } else {
+          current = weaponId;
+          recoil = null;
+          const stowTime = swCfg.TIME * swCfg.STOW_RATIO;
+          if (!switchState) {
+            switchState = { from: shown, to: weaponId, t: 0 };
+          } else if (switchState.t < stowTime) {
+            switchState.to = weaponId;
+          } else {
+            const drawU = clamp01((switchState.t - stowTime) / Math.max(1e-6, swCfg.TIME - stowTime));
+            switchState = { from: shown, to: weaponId, t: (1 - drawU) * stowTime };
+          }
+        }
+      }
+
+      // Avança a troca de arma e troca o modelo visível no ponto mais baixo (fim do "tirar").
+      let swPose = { y: 0, z: 0, pitch: 0, roll: 0, phase: 'idle' };
+      if (switchState) {
+        const stowTime = swCfg.TIME * swCfg.STOW_RATIO;
+        switchState.t += step;
+        if (switchState.t >= stowTime && shown !== switchState.to) {
+          setVisibleWeapon(switchState.to);
+        }
+        swPose = switchPose(switchState.t / swCfg.TIME, cfg, isReduced);
+        if (switchState.t >= swCfg.TIME) {
+          setVisibleWeapon(current);
+          switchState = null;
+        }
+      }
+
+      const activeId = shown ?? weaponId;
+      const neon = neons[activeId];
+      if (neon) neon.emissiveIntensity = glowForCharge(charge, chargeMax, cfg);
       if (worldScene && worldCamera) syncWorldLights(worldScene, worldCamera, step);
       if (aspect && Math.abs(camera.aspect - aspect) > 1e-6) {
         camera.aspect = aspect;
         camera.updateProjectionMatrix();
       }
-      // Balanço só andando no chão; some suave ao parar, pular ou deslizar.
-      const ampTarget = walking ? clamp01(speed / cfg.BOB_FULL_SPEED) : 0;
-      amp += (ampTarget - amp) * (1 - Math.exp(-cfg.BOB_SMOOTH_RATE * step));
-      if (walking) phase += speed * step * cfg.BOB_FREQ * Math.PI;
-      const bob = bobOffset(phase, amp, cfg);
-      // Coice: recua e a ponta sobe, depois volta.
+
+      // Pulso de brilho da mão neon ao atirar (emissivo + halo, sem criar luzes).
+      let pulseVal = 0;
+      if (handPulse) {
+        const spec = hpCfg.BY_KIND[handPulse.kind] ?? hpCfg.BY_KIND.rifle;
+        pulseVal = spec.STRENGTH * handPulseAmount(handPulse.t, spec.TIME, hpCfg.PEAK);
+        handPulse.t += step;
+        if (handPulse.t >= spec.TIME) handPulse = null;
+      }
+      applyArmNeon(pulseVal);
+
+      // Balanço ao andar/correr, deslize, ar/pulo e inércia ao mirar (zerados em ?reduzir=1).
+      let bob = { x: 0, y: 0 };
+      let bobRoll = 0;
+      let effectiveLandDip = 0;
+      if (isReduced) {
+        amp = 0;
+        slideBlend = 0;
+        airY = 0;
+        airPitch = 0;
+        swayX = 0;
+        swayY = 0;
+        swayYaw = 0;
+        swayPitch = 0;
+        swayRoll = 0;
+      } else {
+        const ampTarget = walking ? clamp01(speed / cfg.BOB_FULL_SPEED) : 0;
+        amp += (ampTarget - amp) * (1 - Math.exp(-cfg.BOB_SMOOTH_RATE * step));
+        if (walking) {
+          const effSpeed = Math.min(speed, cfg.BOB_MAX_FREQ_SPEED ?? 20);
+          phase += effSpeed * step * cfg.BOB_FREQ * Math.PI;
+        }
+        bob = bobOffset(phase, amp, cfg);
+        bobRoll = (cfg.BOB_ROLL ?? 0) * amp * Math.sin(phase);
+
+        const moveAlpha = 1 - Math.exp(-mvCfg.SMOOTH_RATE * step);
+        const slideTarget = state === 'slide' ? 1 : 0;
+        slideBlend += (slideTarget - slideBlend) * moveAlpha;
+        if (Math.abs(slideTarget - slideBlend) < 1e-4) slideBlend = slideTarget;
+
+        const airborne = !walking && state !== 'slide' && state !== 'crouch';
+        const airYTarget = airborne ? clamp(-velY * mvCfg.AIR_Y_SCALE, -mvCfg.AIR_Y_MAX, mvCfg.AIR_Y_MAX) : 0;
+        const airPitchTarget = airborne ? clamp(-velY * mvCfg.AIR_PITCH_SCALE, -mvCfg.AIR_PITCH_MAX, mvCfg.AIR_PITCH_MAX) : 0;
+        airY += (airYTarget - airY) * moveAlpha;
+        airPitch += (airPitchTarget - airPitch) * moveAlpha;
+        if (Math.abs(airY) < 1e-5 && airYTarget === 0) airY = 0;
+        if (Math.abs(airPitch) < 1e-5 && airPitchTarget === 0) airPitch = 0;
+
+        // Inércia ao mirar: atraso suave e limitado, independente de FPS.
+        if (Number.isFinite(lookDx) && lookDx !== 0) {
+          swayX = clamp(swayX - lookDx * swayCfg.POS_X, -swayCfg.MAX_X, swayCfg.MAX_X);
+          swayYaw = clamp(swayYaw - lookDx * swayCfg.YAW, -swayCfg.MAX_YAW, swayCfg.MAX_YAW);
+          swayRoll = clamp(swayRoll + lookDx * swayCfg.ROLL, -swayCfg.MAX_ROLL, swayCfg.MAX_ROLL);
+        }
+        if (Number.isFinite(lookDy) && lookDy !== 0) {
+          swayY = clamp(swayY + lookDy * swayCfg.POS_Y, -swayCfg.MAX_Y, swayCfg.MAX_Y);
+          swayPitch = clamp(swayPitch - lookDy * swayCfg.PITCH, -swayCfg.MAX_PITCH, swayCfg.MAX_PITCH);
+        }
+        const swayDecay = Math.exp(-swayCfg.SMOOTH_RATE * step);
+        swayX *= swayDecay;
+        swayY *= swayDecay;
+        swayYaw *= swayDecay;
+        swayPitch *= swayDecay;
+        swayRoll *= swayDecay;
+        if (Math.abs(swayX) < 1e-5) swayX = 0;
+        if (Math.abs(swayY) < 1e-5) swayY = 0;
+        if (Math.abs(swayYaw) < 1e-5) swayYaw = 0;
+        if (Math.abs(swayPitch) < 1e-5) swayPitch = 0;
+        if (Math.abs(swayRoll) < 1e-5) swayRoll = 0;
+
+        effectiveLandDip = landDip * cfg.LAND_FACTOR;
+      }
+
+      // Coice: recua, sobe a ponta e dá leve giro lateral, depois volta suave.
       let back = 0;
       let lift = 0;
+      let recoilRoll = 0;
+      let recoilDrop = 0;
       if (recoil) {
         const r = cfg.RECOIL[recoil.kind];
         const k = recoilAmount(recoil.t, r.TIME, cfg.RECOIL_PEAK);
         back = r.BACK * k;
-        lift = r.LIFT * k;
+        lift = r.LIFT * k * (isReduced ? 0.65 : 1);
+        recoilRoll = (r.ROLL ?? 0) * k * (isReduced ? 0.35 : 1);
+        recoilDrop = (r.DROP ?? 0) * k * (isReduced ? 0.5 : 1);
         recoil.t += step;
         if (recoil.t >= r.TIME) recoil = null;
       }
-      holder.position.set(cfg.POS_X + bob.x, cfg.POS_Y + bob.y - landDip * cfg.LAND_FACTOR, cfg.POS_Z + back);
-      holder.rotation.set(lift, cfg.YAW, 0);
+
+      const posX = cfg.POS_X + bob.x + mvCfg.SLIDE_X * slideBlend + swayX;
+      const posY = cfg.POS_Y + bob.y + mvCfg.SLIDE_Y * slideBlend + airY - effectiveLandDip - recoilDrop + swayY + swPose.y;
+      const posZ = cfg.POS_Z + back + swPose.z;
+      const rotX = lift + airPitch + swayPitch + swPose.pitch;
+      const rotY = cfg.YAW + swayYaw;
+      const rotZ = bobRoll + mvCfg.SLIDE_ROLL * slideBlend + swayRoll + recoilRoll + swPose.roll;
+
+      holder.position.set(posX, posY, posZ);
+      holder.rotation.set(rotX, rotY, rotZ);
 
       // Clarão do cano: curto, na cor da arma, sem luz real e suavizado em ?reduzir=1.
       if (flashState) {
@@ -622,7 +877,7 @@ export function createViewmodel(cfg = VIEWMODEL) {
      * velocidade, e com o brilho neon junto com o resto.
      */
     render() {
-      scene.visible = !!models[current];
+      scene.visible = !!models[shown ?? current];
     },
   };
 }
