@@ -15,6 +15,7 @@ import { getArtQuality } from '../config/artPalette.js';
 import { limitarTexturas } from './limitarTexturas.js';
 import { createBracos } from './bracos.js';
 import { createMovimentoFp } from './movimentoFp.js';
+import { critSpring } from '../core/spring.js';
 
 const MAX_WORLD_POINT_LIGHTS = 6;
 
@@ -94,7 +95,8 @@ export function switchPose(progress, cfg = VIEWMODEL, reduced = false) {
   const tilt = reduced ? 0.35 : 1;
   if (progress < sw.STOW_RATIO) {
     const u = progress / sw.STOW_RATIO;
-    const e = u * u;
+    // Começa e chega ao ponto baixo devagar (sem quicar no fundo da troca).
+    const e = u * u * (3 - 2 * u);
     return {
       y: -sw.DROP_Y * e,
       z: sw.BACK_Z * e,
@@ -105,12 +107,15 @@ export function switchPose(progress, cfg = VIEWMODEL, reduced = false) {
   }
   const u = (progress - sw.STOW_RATIO) / (1 - sw.STOW_RATIO);
   const inv = 1 - u;
-  const e = inv * inv * inv;
+  // Sobe saindo do ponto baixo sem tranco, rápido no meio e assentando devagar no fim.
+  const e = inv * inv * inv * (1 + 3 * u);
+  // O giro do sacar começa do giro em que o guardar terminou (sem virar de uma vez no ponto baixo).
+  const m = smoothstep(Math.min(1, u / 0.4));
   return {
     y: -sw.DROP_Y * e,
     z: sw.BACK_Z * e,
-    pitch: sw.DRAW_PITCH * e * tilt,
-    roll: sw.DRAW_ROLL * e * tilt,
+    pitch: (sw.STOW_PITCH + (sw.DRAW_PITCH - sw.STOW_PITCH) * m) * e * tilt,
+    roll: (sw.STOW_ROLL + (sw.DRAW_ROLL - sw.STOW_ROLL) * m) * e * tilt,
     phase: 'draw',
   };
 }
@@ -735,6 +740,10 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
   let amp = 0;
   let airY = 0;
   let airPitch = 0;
+  // Molas criticamente amortecidas (a pose nova começa de onde a anterior estava, sem tranco).
+  const ampS = { p: 0, v: 0 };
+  const airYS = { p: 0, v: 0 };
+  const airPitchS = { p: 0, v: 0 };
   let curWallSide = 0;
   let wasOnGround = true;
   let airPeakY = null;
@@ -758,6 +767,8 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
   const _base = new THREE.Vector3();
   const _defaultFraming = Object.freeze({ POS: [cfg.POS_X, cfg.POS_Y, cfg.POS_Z], ROT: [0, cfg.YAW, 0], ESCALA: 1 });
   /** Posição (m), giro (rad: x, y, z) e escala da arma na tela, por arma. */
+  const _frBlend = { POS: [0, 0, 0], ROT: [0, 0, 0], ESCALA: 1 };
+  const _inspectW = { p: 0, v: 0 };
   function framingOf(id) {
     return cfg.ENQUADRAMENTO?.[id] ?? _defaultFraming;
   }
@@ -915,6 +926,10 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
     scene,
     camera,
     models,
+    /** Grupo da arma (depuração e medição de transições). */
+    get _holder() {
+      return holder;
+    },
     /** Movimento em primeira pessoa (depuração e testes). */
     get _mov() {
       return movimento;
@@ -1073,10 +1088,10 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
           switchState = null;
         } else {
           current = weaponId;
-          recoil = null;
+          // O coice termina sozinho (curto) e a inspeção sai misturando: nada some de uma vez.
           regripState = null;
           pendingRegrip = null;
-          inspectState = null;
+          if (inspectState) inspectState.cancelling = true;
           const stowTime = swCfg.TIME * swCfg.STOW_RATIO;
           if (!switchState) {
             switchState = { from: shown, to: weaponId, t: 0 };
@@ -1142,7 +1157,14 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
       let insWeight = 0;
       if (inspectState) {
         if (inspectState.cancelling) {
-          inspectState.weight *= Math.exp(-inspectCfg.BLEND_OUT_RATE * step);
+          // Sai misturando com mola (sem o tranco do primeiro quadro da queda exponencial).
+          inspectState.wv = inspectState.wv ?? 0;
+          const ws = _inspectW;
+          ws.p = inspectState.weight;
+          ws.v = inspectState.wv;
+          critSpring(ws, 0, inspectCfg.BLEND_OUT_SPRING ?? 18, step);
+          inspectState.weight = Math.max(0, ws.p);
+          inspectState.wv = ws.v;
           if (inspectState.weight < 0.01) {
             inspectState = null;
           } else {
@@ -1209,6 +1231,9 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
         amp = 0;
         airY = 0;
         airPitch = 0;
+        ampS.v = 0;
+        airYS.v = 0;
+        airPitchS.v = 0;
         swayX = 0;
         swayY = 0;
         swayYaw = 0;
@@ -1216,7 +1241,8 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
         swayRoll = 0;
       } else {
         const ampTarget = walking ? clamp01(speed / cfg.BOB_FULL_SPEED) : 0;
-        amp += (ampTarget - amp) * (1 - Math.exp(-cfg.BOB_SMOOTH_RATE * step));
+        ampS.p = amp;
+        amp = Math.max(0, critSpring(ampS, ampTarget, cfg.BOB_SPRING ?? 10, step));
         if (walking) {
           const effSpeed = Math.min(speed, cfg.BOB_MAX_FREQ_SPEED ?? 20);
           phase += effSpeed * step * cfg.BOB_FREQ * Math.PI;
@@ -1224,13 +1250,12 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
         bob = bobOffset(phase, amp, cfg);
         bobRoll = (cfg.BOB_ROLL ?? 0) * amp * Math.sin(phase);
 
-        const moveAlpha = 1 - Math.exp(-mvCfg.SMOOTH_RATE * step);
         const airYTarget = airborne ? clamp(-velY * mvCfg.AIR_Y_SCALE, -mvCfg.AIR_Y_MAX, mvCfg.AIR_Y_MAX) : 0;
         const airPitchTarget = airborne ? clamp(-velY * mvCfg.AIR_PITCH_SCALE, -mvCfg.AIR_PITCH_MAX, mvCfg.AIR_PITCH_MAX) : 0;
-        airY += (airYTarget - airY) * moveAlpha;
-        airPitch += (airPitchTarget - airPitch) * moveAlpha;
-        if (Math.abs(airY) < 1e-5 && airYTarget === 0) airY = 0;
-        if (Math.abs(airPitch) < 1e-5 && airPitchTarget === 0) airPitch = 0;
+        airYS.p = airY;
+        airPitchS.p = airPitch;
+        airY = critSpring(airYS, airYTarget, mvCfg.SPRING ?? 14, step);
+        airPitch = critSpring(airPitchS, airPitchTarget, mvCfg.SPRING ?? 14, step);
 
         // Inércia ao mirar: atraso suave e limitado, independente de FPS.
         if (Number.isFinite(lookDx) && lookDx !== 0) {
@@ -1280,7 +1305,19 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
       }
 
       // Enquadramento de cada arma (posição, giro e escala próprios; o padrão é POS_*/YAW).
-      const fr = framingOf(activeId);
+      let fr = framingOf(activeId);
+      // Sacar: o enquadramento sai do da arma anterior e chega ao da nova (sem pulo de lugar na troca).
+      if (switchState && shown === switchState.to && switchState.from && switchState.from !== switchState.to) {
+        const stowTime = swCfg.TIME * swCfg.STOW_RATIO;
+        const m = smoothstep(clamp01((switchState.t - stowTime) / Math.max(1e-6, swCfg.TIME - stowTime)));
+        const a = framingOf(switchState.from);
+        for (let i = 0; i < 3; i++) {
+          _frBlend.POS[i] = a.POS[i] + (fr.POS[i] - a.POS[i]) * m;
+          _frBlend.ROT[i] = a.ROT[i] + (fr.ROT[i] - a.ROT[i]) * m;
+        }
+        _frBlend.ESCALA = fr.ESCALA;
+        fr = _frBlend;
+      }
       for (const [id, m] of Object.entries(models)) m.scale.setScalar(id === activeId ? fr.ESCALA : 1);
       // Movimento em primeira pessoa (parede, deslize, pouso, pulo e dash): molas em movimentoFp.js.
       const mv = movimento.update({

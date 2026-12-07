@@ -133,8 +133,10 @@ export function createMovimentoFp(cfg = VIEWMODEL) {
     return outV.addScaledVector(_fwd, ray[1]);
   }
 
+  // Impulsos entram em ~IMPULSE_TIME s (não num quadro só): a puxada começa na hora, sem tranco.
+  const pendingKick = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
   function impulse(k, v) {
-    weapon[k].v += v;
+    pendingKick[k] += v * (mc.IMPULSE_GAIN ?? 1);
   }
 
   return {
@@ -246,8 +248,14 @@ export function createMovimentoFp(cfg = VIEWMODEL) {
         tgt.rz += mc.SLIDE_WEAPON_ROLL;
         tgt.rx += mc.SLIDE_WEAPON_PITCH;
       }
+      const kf = mc.IMPULSE_TIME > 0 ? 1 - Math.exp(-step / mc.IMPULSE_TIME) : 1;
       for (const k of WEAPON_KEYS) {
+        const dv = pendingKick[k] * kf;
+        weapon[k].v += dv;
+        pendingKick[k] -= dv;
+        if (Math.abs(pendingKick[k]) < 1e-6) pendingKick[k] = 0;
         if (reduced) {
+          pendingKick[k] = 0;
           // ?reduzir=1: a arma fica parada (só as mãos trocam de lugar, devagar).
           weapon[k].p = 0;
           weapon[k].v = 0;
