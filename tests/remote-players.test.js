@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ghostPlayers, resolveAnimState, detectWallSide, detectWallContact, detectRailRide, computeLandingStrength, RUNNER_CLIPS } from '../src/world/remotePlayers.js';
+import { ghostPlayers, bodyFillScale, resolveAnimState, detectWallSide, detectWallContact, detectRailRide, computeLandingStrength, RUNNER_CLIPS } from '../src/world/remotePlayers.js';
 import { WEAPON_IDS, WEAPON_POSES, STATE_WEAPON_OFFSETS, remoteSwapPose, normalizeWeaponId } from '../src/world/remoteWeapons.js';
-import { PLAYER } from '../shared/constants.js';
+import { PLAYER, PLAYER_COLORS } from '../shared/constants.js';
+import * as THREE from 'three';
 import { playerBox } from '../shared/combat/playerBox.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -131,4 +132,15 @@ test('Movimento 3p: detectWallContact retorna ponto na superficie da parede, det
   assert.equal(computeLandingStrength(2.0), 0);
   assert.ok(computeLandingStrength(7.0) > 0.2 && computeLandingStrength(7.0) < 0.6);
   assert.equal(computeLandingStrength(20.0), 1.0);
+});
+
+test('corpo: cores escuras em cinza (rosa, vermelho) levam todo o preenchimento; claras levam menos (sem pastel)', () => {
+  const s = (hex) => bodyFillScale(new THREE.Color(hex));
+  assert.equal(s('#ff2bd6'), 1);
+  assert.equal(s('#ff2a3d'), 1);
+  assert.ok(s('#7dff3a') < 0.4 && s('#22f2ff') < 0.4 && s('#f4f4ff') < 0.4);
+  for (const hex of PLAYER_COLORS) {
+    const v = s(hex);
+    assert.ok(v >= 0.2 && v <= 1, hex);
+  }
 });

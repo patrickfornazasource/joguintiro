@@ -65,7 +65,21 @@ const FALLBACK_BOX = new THREE.BoxGeometry(1, 1, 1);
 
 /** Objetos temporários pré-alocados (zero alocação por quadro). */
 const _tmpColor = new THREE.Color();
-const _darkCloth = new THREE.Color(0x282b38);
+const _darkCloth = new THREE.Color(0x343846);
+/**
+ * Preenchimento do corpo na cor do jogador (F5-11): brilho próprio mínimo mesmo de perto, para o corpo
+ * não virar só contorno em cinza contra painéis acesos e murais; cresce com a distância (corpo cheio).
+ */
+const BODY_FILL = { tint: 0.48, jacketNear: 0.95, jacketFar: 1.1, baseNear: 0.62, baseFar: 0.72, neonLift: 0.16, baseGain: 1.5, refLum: 0.28, minScale: 0.2 };
+
+/**
+ * Quanto do preenchimento cada cor precisa: o rosa (escuro em cinza) leva tudo; verde, ciano, amarelo e
+ * branco já são claros e levam menos, para não ficarem pastel. Calculado uma vez por cor, não por quadro.
+ */
+export function bodyFillScale(color) {
+  const lum = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+  return clamp((BODY_FILL.refLum / Math.max(lum, 1e-3)) ** 1.5, BODY_FILL.minScale, 1);
+}
 const _white = new THREE.Color(0xffffff);
 const _camPos = new THREE.Vector3();
 const _rigWorldQ = new THREE.Quaternion();
@@ -343,7 +357,7 @@ function createAvatar() {
     color: 0xffffff,
     emissive: 0xffffff,
     // Forte o bastante para passar do limiar do bloom (0,80) sem estourar para branco (cor saturada).
-    emissiveIntensity: BLOOM_SCALE.PLAYER_ACCENT * 1.4,
+    emissiveIntensity: BLOOM_SCALE.PLAYER_ACCENT * 1.55,
     roughness: 0.22,
     metalness: 0.06,
   });
@@ -351,7 +365,7 @@ function createAvatar() {
     color: 0x050308,
     emissive: 0xffffff,
     // Contorno discreto: só marca a borda; quem enche o corpo de cor é o neon e o tecido.
-    emissiveIntensity: 0.6,
+    emissiveIntensity: 0.95,
     roughness: 1.0,
     metalness: 0.0,
     side: THREE.BackSide,
@@ -407,24 +421,26 @@ function createAvatar() {
   let wallPushTimer = 0;
   let wallPushSide = 'L';
   let dashTimer = 0;
+  let fill = 1; // parte do preenchimento que esta cor precisa (bodyFillScale)
 
   function applyPlayerColor(colorHex) {
     _tmpColor.set(colorHex);
-    neonMat.color.copy(_tmpColor);
-    neonMat.emissive.copy(_tmpColor);
+    fill = bodyFillScale(_tmpColor);
+    neonMat.color.copy(_tmpColor).lerp(_white, BODY_FILL.neonLift * fill);
+    neonMat.emissive.copy(_tmpColor).lerp(_white, BODY_FILL.neonLift * fill);
 
     outlineMat.color.copy(_tmpColor);
     outlineMat.emissive.copy(_tmpColor);
 
     if (jacketMat) {
-      jacketMat.color.copy(_darkCloth).lerp(_tmpColor, 0.26);
+      jacketMat.color.copy(_darkCloth).lerp(_tmpColor, BODY_FILL.tint * (0.5 + 0.5 * fill));
       jacketMat.emissive.copy(_tmpColor);
-      jacketMat.emissiveIntensity = 0.08;
+      jacketMat.emissiveIntensity = BODY_FILL.jacketNear * fill;
     }
     if (baseMat) {
-      baseMat.color.setRGB(0.95, 0.96, 1.04);
+      baseMat.color.setRGB(0.95 * BODY_FILL.baseGain, 0.96 * BODY_FILL.baseGain, 1.04 * BODY_FILL.baseGain);
       baseMat.emissive.copy(_tmpColor);
-      baseMat.emissiveIntensity = 0.03;
+      baseMat.emissiveIntensity = BODY_FILL.baseNear * fill;
     }
     weaponRig.setColor(colorHex);
   }
@@ -767,8 +783,8 @@ function createAvatar() {
           const dist = _camPos.distanceTo(root.position);
           outlineFactor = clamp((dist - 4.0) * 0.03, 0.0, 0.5);
           const far = clamp((dist - 4.0) / 10.0, 0.0, 1.0);
-          if (jacketMat) jacketMat.emissiveIntensity = 0.08 + far * 0.46;
-          if (baseMat) baseMat.emissiveIntensity = 0.03 + far * 0.28;
+          if (jacketMat) jacketMat.emissiveIntensity = fill * (BODY_FILL.jacketNear + far * (BODY_FILL.jacketFar - BODY_FILL.jacketNear));
+          if (baseMat) baseMat.emissiveIntensity = fill * (BODY_FILL.baseNear + far * (BODY_FILL.baseFar - BODY_FILL.baseNear));
         }
         for (let i = 0; i < outlineMeshes.length; i++) {
           const m = outlineMeshes[i];
