@@ -244,6 +244,7 @@ const tracers = createTracers(scene);
 const targetMeshes = createTargetMeshes(scene, targets);
 const projectileMeshes = createProjectileMeshes(scene); // Lata (F2-07)
 const viewmodel = createViewmodel(); // arma na tela (F2-10)
+if (import.meta.env.DEV) window.__vm = viewmodel;
 // F5-01: o quadro inteiro (cena, linhas de velocidade e arma) sai do pós-processamento.
 // Desenho por software (CI, máquina sem placa): reserva rápida sem pós; ?pos=1 liga o pós mesmo assim.
 const softwareGpu = isSoftwareRenderer(renderer);

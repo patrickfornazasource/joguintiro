@@ -82,11 +82,11 @@ export const VIEWMODEL = Object.freeze({
   /** Campo de visão fixo da arma (graus): ela não estica quando o FOV abre com a velocidade. */
   FOV: 70,
   /** Posição da arma: direita, baixo e frente do olho (m). Longe da mira e do texto de Carga. */
-  POS_X: 0.25,
-  POS_Y: -0.29,
-  POS_Z: -0.8,
+  POS_X: 0.22,
+  POS_Y: -0.205,
+  POS_Z: -0.64,
   /** Giro leve para a arma apontar um pouco para o centro (rad). */
-  YAW: 0.05,
+  YAW: 0.13,
   /** Coice por arma: recuo (m), subida da ponta (rad), leve giro lateral (rad), queda (m) e duração (s). */
   RECOIL: Object.freeze({
     rifle: Object.freeze({ BACK: 0.04, LIFT: 0.055, ROLL: -0.022, DROP: 0.004, TIME: 0.13 }),
@@ -256,6 +256,42 @@ export const VIEWMODEL = Object.freeze({
       LEFT_ROLL: 0.4,
       GRIND_AMP: 0.0022,
       GRIND_FREQ: 52,
+    }),
+  }),
+  /**
+   * Braços com esqueleto (public/models/bracos.glb): ombros fora da tela, cotovelo por IK de 2 ossos,
+   * palma encaixada no ponto de pegada de cada arma (LeftArmPivot/RightArmPivot). Posições no espaço
+   * da câmera da arma (m); na pegada, POS (m), DEDOS (para onde apontam os dedos) e DORSO (para onde
+   * olha o dorso da mão) no espaço do ponto de pegada (frente da arma = -Z, cima = +Y).
+   * CURL: quanto cada falange fecha (rad); no polegar o 4º valor é a oposição (para baixo da palma).
+   */
+  BRACOS: Object.freeze({
+    URL: '/models/bracos.glb',
+    SHOULDER_L: Object.freeze([-0.24, -0.4, -0.02]),
+    SHOULDER_R: Object.freeze([0.5, -0.38, 0.08]),
+    /** Para onde o cotovelo aponta: para fora e para baixo. */
+    POLE_L: Object.freeze([-1, -0.45, 0.2]),
+    POLE_R: Object.freeze([1, -0.3, 0.3]),
+    /** Quanto o ombro acompanha o balanço/coice da arma (0 a 1). */
+    SHOULDER_FOLLOW: 0.7,
+    /** Parte da torção do antebraço que segue a mão (o resto segue o braço). */
+    TWIST_HAND: 0.65,
+    ENV_INTENSITY: 1.2,
+    GRIP: Object.freeze({
+      rifle: Object.freeze({
+        right: Object.freeze({
+          POS: Object.freeze([0.02, 0, 0]),
+          DEDOS: Object.freeze([-0.25, -0.5, -0.83]),
+          DORSO: Object.freeze([0.95, 0.2, -0.1]),
+          CURL: Object.freeze({ Indicador: [0.45, 1.1, 0.6], Medio: [1.45, 1.5, 0.9], Anelar: [1.5, 1.5, 0.9], Minimo: [1.5, 1.45, 0.9], Polegar: [0.6, 0.8, 0.5, 1.0] }),
+        }),
+        left: Object.freeze({
+          POS: Object.freeze([-0.034, 0.0, -0.05]),
+          DEDOS: Object.freeze([0.25, -0.55, -0.8]),
+          DORSO: Object.freeze([-0.85, -0.45, 0.25]),
+          CURL: Object.freeze({ Indicador: [0.9, 1.2, 0.7], Medio: [1.0, 1.25, 0.75], Anelar: [1.05, 1.25, 0.75], Minimo: [1.1, 1.2, 0.7], Polegar: [0.1, 0.3, 0.2, -0.2] }),
+        }),
+      }),
     }),
   }),
   /** Inspecionar a arma (tecla F): gira e mostra o grafite por ~2 s; só visual, cancela ao atirar ou mover forte. */

@@ -13,6 +13,7 @@ import { createWeaponMaterials, buildPunkWeapon } from './weaponModels.js';
 import { createWeaponEnvMap, captureMapEnvMap } from './weaponMaterials.js';
 import { getArtQuality } from '../config/artPalette.js';
 import { limitarTexturas } from './limitarTexturas.js';
+import { createBracos } from './bracos.js';
 
 const MAX_WORLD_POINT_LIGHTS = 6;
 
@@ -709,6 +710,9 @@ export function createViewmodel(cfg = VIEWMODEL) {
 
   const holder = new THREE.Group(); // posição na tela + balanço + coice
   scene.add(holder);
+  // Braços com esqueleto (um par para as 4 armas): a mão encaixa nos pontos de pegada da arma.
+  const bracos = createBracos(cfg);
+  scene.add(bracos.root);
   const materials = createWeaponMaterials();
   const models = {};
   const neons = {};
@@ -960,6 +964,11 @@ export function createViewmodel(cfg = VIEWMODEL) {
     container.add(root);
     const leftPivot = gltfScene.getObjectByName('LeftArmPivot') ?? null;
     const rightPivot = gltfScene.getObjectByName('RightArmPivot') ?? null;
+    // Os braços antigos embutidos na arma dão lugar aos braços com esqueleto (bracos.js); os nós ficam como pontos de pegada.
+    for (const pv of [leftPivot, rightPivot]) {
+      if (!pv) continue;
+      for (const ch of pv.children) ch.visible = false;
+    }
     rigs[id] = {
       left: leftPivot,
       right: rightPivot,
@@ -1000,6 +1009,8 @@ export function createViewmodel(cfg = VIEWMODEL) {
     armRig(id = shown ?? current) {
       return rigs[id] ?? null;
     },
+    /** Braços com esqueleto (bracos.js). */
+    bracos,
     /** Última altura de queda medida no pouso (m, só leitura visual). */
     get lastFallHeight() {
       return lastFallHeight;
@@ -1422,6 +1433,8 @@ export function createViewmodel(cfg = VIEWMODEL) {
       const rry = swHands.right.ry + rgPose.right.ry + insPose.right.ry * insWeight + react.right.ry + wrPose.right.ry;
       const rrz = swHands.right.rz + rgPose.right.rz + insPose.right.rz * insWeight + react.right.rz + wrPose.right.rz;
       applyArmRig(activeId, lx, ly, lz, lrx, lry, lrz, rx, ry, rz, rrx, rry, rrz);
+      holder.updateMatrixWorld(true);
+      bracos.update(rigs[activeId], activeId, holder);
 
       // Clarão do cano: curto, na cor da arma, sem luz real e suavizado em ?reduzir=1.
       if (flashState) {
@@ -1477,6 +1490,8 @@ export function createViewmodel(cfg = VIEWMODEL) {
       }
       const prevFlash = muzzleFlashGroup.visible;
       muzzleFlashGroup.visible = true;
+      const prevArms = bracos.root.visible;
+      bracos.root.visible = bracos.ready;
       muzzleFlashGroup.scale.setScalar(1e-4);
       // Pré-envia geometrias e texturas das 4 armas à GPU na abertura (zero upload ou travadinha na troca 1..4).
       // Com o pós-processamento (F5-01/F5-10), monta no mesmo alvo do passe da arma.
@@ -1494,6 +1509,7 @@ export function createViewmodel(cfg = VIEWMODEL) {
       renderer?.initTexture?.(flashCoreTex);
       muzzleFlashGroup.scale.setScalar(1);
       muzzleFlashGroup.visible = prevFlash;
+      bracos.root.visible = prevArms;
       for (const [id, m] of Object.entries(models)) m.visible = prev[id];
     },
     /** Carrega os modelos .glb uma única vez na abertura e prepara os shaders. */
@@ -1515,6 +1531,14 @@ export function createViewmodel(cfg = VIEWMODEL) {
               applyPaintedGlb(id, gltf.scene, spec, renderer);
             })
             .catch((err) => console.warn(`LUZ NEGRA: falha ao carregar ${spec.url}:`, err)),
+        ).concat(
+          loader
+            .loadAsync((cfg.BRACOS ?? VIEWMODEL.BRACOS).URL)
+            .then((gltf) => {
+              if (getArtQuality() === 'baixa') limitarTexturas(gltf.scene);
+              bracos.attach(gltf.scene, armLedMat);
+            })
+            .catch((err) => console.warn('LUZ NEGRA: falha ao carregar os braços:', err)),
         ),
       );
       if (renderer) this.warmup(renderer, worldScene, compiler);

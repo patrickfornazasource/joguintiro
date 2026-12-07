@@ -26,3 +26,12 @@ Materiais de dominio publico (CC0 1.0) usados como base de superficie no Blender
 | `metal_plate_02` | [Poly Haven: Metal Plate 02](https://polyhaven.com/a/metal_plate_02) | CC0 1.0 | Diffuse 2K, Roughness 2K | Assado em `public/models/rifle.glb`, `spray.glb`, `can.glb` e `sniper.glb` (liga de titanio escovada, chapas laterais, tanque pressurizado e variacao de rugosidade) |
 | `fabric_leather_02` | [Poly Haven: Fabric Leather 02](https://polyhaven.com/a/fabric_leather_02) | CC0 1.0 | Diffuse 1K, Roughness 1K | Assado em `public/models/rifle.glb`, `spray.glb`, `can.glb` e `sniper.glb` (luvas taticas fechadas e pontas aderentes dos dedos) |
 | `denim_fabric_06` | [Poly Haven: Denim Fabric 06](https://polyhaven.com/a/denim_fabric_06) | CC0 1.0 | Diffuse 1K, Roughness 1K | Assado em `public/models/rifle.glb`, `spray.glb`, `can.glb` e `sniper.glb` (mangas da jaqueta tecnica dos bracos em primeira pessoa) |
+
+## Braços em primeira pessoa (Executor Visual LUZ NEGRA)
+
+`public/models/bracos.glb` (gerado por `scripts/art/build_bracos.py` no Blender 5.3): manga de tecido técnico, luva de couro, placa fina no antebraço e fio de neon pequeno, com esqueleto (ombro, cotovelo, pulso e dedos). As cores foram escurecidas para o neon e os mapas comprimidos em WebP 2K.
+
+| Recurso | Origem | Licenca | Mapas usados | Onde entra no projeto |
+| --- | --- | --- | --- | --- |
+| `bi_stretch` | [Poly Haven: Bi Stretch](https://polyhaven.com/a/bi_stretch) (colormass, Rico Cilliers) | CC0 1.0 | Diffuse 2K, Normal 2K, Roughness 2K | Manga dos braços em `public/models/bracos.glb` |
+| `fabric_leather_02` | [Poly Haven: Fabric Leather 02](https://polyhaven.com/a/fabric_leather_02) (Rob Tuytel) | CC0 1.0 | Diffuse 2K, Normal 2K, Roughness 2K | Luvas em `public/models/bracos.glb` |
