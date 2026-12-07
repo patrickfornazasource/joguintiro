@@ -11,6 +11,8 @@ import { COMBAT_FX } from '../config/combatFx.js';
 import { semTonsDeFilme } from './semTonsDeFilme.js';
 import { createWeaponMaterials, buildPunkWeapon } from './weaponModels.js';
 import { createWeaponEnvMap, captureMapEnvMap } from './weaponMaterials.js';
+import { getArtQuality } from '../config/artPalette.js';
+import { limitarTexturas } from './limitarTexturas.js';
 
 const MAX_WORLD_POINT_LIGHTS = 6;
 
@@ -864,7 +866,11 @@ export function createViewmodel(cfg = VIEWMODEL) {
         entries.map(([id, spec]) =>
           loader
             .loadAsync(spec.url)
-            .then((gltf) => applyPaintedGlb(id, gltf.scene, spec, renderer))
+            .then((gltf) => {
+              // Qualidade baixa: imagens das armas em no máximo 512 (menos memória e abertura mais rápida).
+              if (getArtQuality() === 'baixa') limitarTexturas(gltf.scene);
+              applyPaintedGlb(id, gltf.scene, spec, renderer);
+            })
             .catch((err) => console.warn(`LUZ NEGRA: falha ao carregar ${spec.url}:`, err)),
         ),
       );

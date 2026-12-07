@@ -90,14 +90,19 @@ function safeStorageSet(key, val) {
   }
 }
 
-function readInitialQuality() {
+/** Qualidade escolhida pela pessoa (?qualidade= no endereço ou salva antes), ou null se nenhuma. */
+function chosenQuality() {
   if (typeof window !== 'undefined' && window.location?.search) {
     const q = new URLSearchParams(window.location.search).get('qualidade');
     if (QUALITY_LEVELS.includes(q)) return q;
   }
   const saved = safeStorageGet(STORAGE_KEY_QUALITY);
   if (QUALITY_LEVELS.includes(saved)) return saved;
-  return 'media';
+  return null;
+}
+
+function readInitialQuality() {
+  return chosenQuality() ?? 'media';
 }
 
 function clampNumber(v, min, max, fallback) {
@@ -119,6 +124,17 @@ const listeners = new Set();
 
 /** Lê o nível de qualidade atual ('baixa' | 'media' | 'alta'). */
 export function getArtQuality() {
+  return artSettings.quality;
+}
+
+/**
+ * Desenho por software (máquina sem placa de vídeo, CI): começa na qualidade baixa se a pessoa não
+ * escolheu outra. Não salva nada (numa placa de verdade volta ao padrão). Chame antes de montar o mapa.
+ */
+export function useLowQualityIfNotChosen() {
+  if (chosenQuality() !== null) return artSettings.quality;
+  artSettings.quality = 'baixa';
+  for (const fn of listeners) fn(artSettings);
   return artSettings.quality;
 }
 

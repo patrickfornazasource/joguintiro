@@ -1,4 +1,4 @@
-# Gera a arma Lata (public/models/can.glb — lançador tubular com lata spray visível na janela!):
+# Gera a arma Lata (public/models/can.glb: lançador tubular com lata spray visível na janela!):
 # - Orientação correta garantida: +Y = boca do lançador para frente (longe da câmera), -Y = culatra/coronha.
 # - Tubo lançador oco 32 lados com recorte lateral/superior revelando a lata de tinta spray carregada dentro,
 #   boca alargada com aletas, empunhadura vertical frontal, mira lateral curva, bobina/cabo e grafites 2048.

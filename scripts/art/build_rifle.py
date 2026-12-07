@@ -1024,7 +1024,7 @@ def build_rifle_geometry():
         )
     )
     body_objs.append(make_box('MagwellLip', (0.052, 0.078, 0.010), (0.0, 0.059, -0.053), m_gunmetal, bevel=0.0022, bevel_segs=3))
-    # Chapa lateral usinada esquerda (-X) com recortes chanfrados — onde entra o grafite "RUSH"
+    # Chapa lateral usinada esquerda (-X) com recortes chanfrados (onde entra o grafite "RUSH")
     body_objs.append(
         extrude_profile_yz(
             'SideArmorPlateL',

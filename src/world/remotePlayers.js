@@ -15,7 +15,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { NET, PLAYER, REMOTE_VIEW } from '../../shared/constants.js';
 import { playerBox } from '../../shared/combat/playerBox.js';
 import { colorOf } from '../../shared/net/colors.js';
-import { BLOOM_SCALE } from '../config/artPalette.js';
+import { BLOOM_SCALE, getArtQuality } from '../config/artPalette.js';
+import { limitarTexturas } from './limitarTexturas.js';
 
 const RUNNER_MODEL_URL = '/models/corredor.glb';
 const PART_NAMES = ['Head', 'Upper', 'LegL', 'LegR'];
@@ -58,6 +59,8 @@ function loadRunnerTemplate() {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   templatePromise = loader.loadAsync(RUNNER_MODEL_URL).then((gltf) => {
+    // Qualidade baixa: imagens do corredor em no máximo 512 (menos memória e abertura mais rápida).
+    if (getArtQuality() === 'baixa') limitarTexturas(gltf.scene);
     const byName = new Map();
     gltf.scene.traverse((obj) => {
       if (obj.isMesh && obj.name) byName.set(obj.name, obj);

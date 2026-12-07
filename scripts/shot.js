@@ -46,7 +46,8 @@
 // aparecerem ou o campo de visão não abrir. Com ?reduzir-efeitos=1 no endereço, confere o contrário:
 // sem linhas e com o campo de visão parado. Usa ?teste=1.
 // 1. Faz o build. 2. Sobe o vite preview numa porta livre.
-// 3. Abre a página em 1280x720 e espera window.__READY === true (até 30 s).
+// 3. Abre a página em 1280x720 e espera window.__READY === true (até 30 s). No desenho por software o
+//    jogo fica pronto antes das armas .glb; depois espera window.__ARMAS_PRONTAS (até 90 s, à parte).
 // 4. Salva a imagem em artifacts/ e encerra tudo.
 // Sai com código 1 se a página tiver erro no console ou exceção.
 import fs from 'node:fs';
@@ -65,6 +66,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // programas de desenho em JavaScript ao abrir: leva mais que os 10 s de antes. Com placa de vídeo abre
 // em 1 a 4 s (WebGPU em 1,5 s).
 const READY_TIMEOUT_MS = 30_000;
+const WEAPONS_TIMEOUT_MS = 90_000; // armas .glb terminando de carregar depois do __READY (desenho por software)
 const BLOCKED_WARNING_MS = 3000; // arquivo barrado: o aviso precisa sair bem antes do prazo genérico do index.html
 const VIEWPORT = { width: 1280, height: 720 };
 const FIRE_SETTLE_MS = 1500; // depois de cada tiro: a lata voa, explode e a explosão some
@@ -322,6 +324,12 @@ async function playAndShoot(page, opts, errors) {
     await page.waitForFunction(() => window.__READY === true, null, { timeout: READY_TIMEOUT_MS });
   } catch {
     errors.push(`o jogo não ficou pronto em ${READY_TIMEOUT_MS / 1000} s (window.__READY): tela preta ou travada ao abrir`);
+  }
+  // As fotos, os tiros e as contagens de --morrer precisam das armas .glb já montadas.
+  try {
+    await page.waitForFunction(() => window.__ARMAS_PRONTAS !== false, null, { timeout: WEAPONS_TIMEOUT_MS });
+  } catch {
+    errors.push(`as armas .glb não terminaram de carregar em ${WEAPONS_TIMEOUT_MS / 1000} s (window.__ARMAS_PRONTAS)`);
   }
   // Aguarda o envio inicial das texturas WebP para a GPU antes de tirar foto ou medir a linha de base de --morrer.
   await page.waitForFunction(() => !(window.__artPending > 0), null, { timeout: 5000 }).catch(() => {});

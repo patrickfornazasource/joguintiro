@@ -23,6 +23,7 @@ import { createUvPaintLayer } from './world/uvPaint.js';
 import { iniciarEfeitosVisuais } from './world/visualFx.js';
 import { createMapMeshes } from './world/mapRenderer.js';
 import { createGameRenderer, createPosProcessamento, isSoftwareRenderer } from './world/posProcessamento.js';
+import { useLowQualityIfNotChosen } from './config/artPalette.js';
 import { comoNoWebGLEmTudo } from './world/semTonsDeFilme.js';
 import { applySubsoloLighting } from './world/subsoloLighting.js';
 import { createScenarioAnim } from './world/scenarioAnim.js';
@@ -53,6 +54,9 @@ const canvas = document.getElementById('game');
 // F5-10: WebGPU, com reserva automática em WebGL2 quando o navegador não tem WebGPU.
 const { renderer, kind: rendererKind } = await createGameRenderer(canvas);
 window.__RENDERIZADOR = rendererKind; // npm run shot e npm run desempenho mostram qual foi usado
+// Desenho por software (CI, máquina sem placa): qualidade baixa se ninguém escolheu outra, antes de
+// montar o mapa e carregar os modelos (texturas menores; o jogo abre bem mais rápido).
+if (isSoftwareRenderer(renderer)) useLowQualityIfNotChosen();
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x101014);
@@ -618,7 +622,10 @@ const loop = createLoop({
     debug.set('mouse travado', input.isLocked() ? 'sim' : 'não');
     debug.frame(performance.now());
     // Avisa o script de captura (npm run shot) que o primeiro quadro já foi desenhado e os modelos .glb carregaram.
-    if (!window.__READY && viewmodel.loaded) window.__READY = true;
+    // No desenho por software o jogo fica pronto no primeiro quadro, sem esperar as armas .glb (que
+    // terminam de carregar depois); quem precisa delas espera window.__ARMAS_PRONTAS.
+    window.__ARMAS_PRONTAS = viewmodel.loaded;
+    if (!window.__READY && (viewmodel.loaded || softwareGpu)) window.__READY = true;
     window.__FRAMES = (window.__FRAMES ?? 0) + 1; // quadros completos (npm run shot confere que o jogo segue)
   },
 });
