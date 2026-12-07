@@ -1402,7 +1402,7 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
             .loadAsync((cfg.BRACOS ?? VIEWMODEL.BRACOS).URL)
             .then((gltf) => {
               if (getArtQuality() === 'baixa') limitarTexturas(gltf.scene);
-              bracos.attach(gltf.scene, armLedMat);
+              bracos.attach(gltf.scene, armLedMat, [hemiLight, dirLight, ...worldPoints]); // braço: só as luzes que espelham a cena
             })
             .catch((err) => console.warn('LUZ NEGRA: falha ao carregar os braços:', err)),
         ),

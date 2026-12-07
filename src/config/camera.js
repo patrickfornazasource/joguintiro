@@ -223,7 +223,14 @@ export const VIEWMODEL = Object.freeze({
     SHOULDER_FOLLOW: 0.7,
     /** Parte da torção do antebraço que segue a mão (o resto segue o braço). */
     TWIST_HAND: 0.65,
-    ENV_INTENSITY: 0.7,
+    /** Reflexo do ambiente no braço (baixo: a manga e a luva reagem à luz da cena, sem brilho de plástico). */
+    ENV_INTENSITY: 0.3,
+    /**
+     * Luva: multiplicador da cor da textura (média ~0,0064 linear, vezes 6 = albedo ~0,04, preto de
+     * verdade) e da rugosidade (o mapa tem média 0,64; vezes 1,35 = couro fosco, limitado a 1).
+     */
+    LUVA_COR: 6,
+    LUVA_ROUGHNESS: 1.35,
     GRIP: Object.freeze({
       rifle: Object.freeze({
         right: Object.freeze({
@@ -335,6 +342,8 @@ export const VIEWMODEL = Object.freeze({
 });
 
 export const HUD = Object.freeze({
+  /** Fundo escuro translúcido atrás dos números do canto inferior direito (Carga, arma, velocidade). */
+  BACKDROP: 'rgba(4, 3, 10, 0.42)',
   /** Velocímetro: acima destas velocidades (m/s) a cor muda. */
   SPEED_TIER_1: 15,
   SPEED_TIER_2: 25,

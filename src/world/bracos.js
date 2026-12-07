@@ -4,6 +4,8 @@
 // um ombro fora da tela, para fora e para baixo. Os dedos fecham por arma (pegada, gatilho, guarda-mão).
 // Só imagem: não muda o tiro. Nada é alocado por quadro.
 import * as THREE from 'three';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { lights } from 'three/tsl';
 import { VIEWMODEL } from '../config/camera.js';
 
 const SIDES = Object.freeze({ left: 'E_', right: 'D_' });
@@ -21,6 +23,20 @@ const _m2 = new THREE.Matrix4();
 const _pos = new THREE.Vector3();
 const _scl = new THREE.Vector3();
 const _X = new THREE.Vector3(1, 0, 0);
+
+const COPY_KEYS = ['name', 'color', 'map', 'normalMap', 'normalScale', 'roughness', 'roughnessMap', 'metalness', 'metalnessMap', 'aoMap', 'aoMapIntensity', 'vertexColors', 'side', 'transparent', 'opacity', 'envMapIntensity'];
+
+/**
+ * Material do braço com luzes escolhidas: copia o PBR do .glb e liga só `armLights` (as luzes que
+ * espelham a cena), sem o contorno e o rebote extras que o viewmodel usa na arma.
+ */
+function armMaterial(src, armLights) {
+  const params = {};
+  for (const k of COPY_KEYS) if (src[k] !== undefined) params[k] = src[k];
+  const m = new MeshStandardNodeMaterial(params);
+  if (armLights) m.lightsNode = lights(armLights);
+  return m;
+}
 
 /** Base ortonormal (a, b, a×b) como matriz de rotação; b é ortogonalizado contra a. */
 function basis(a, b, out) {
@@ -204,21 +220,34 @@ export function createBracos(cfg = VIEWMODEL) {
       return ready;
     },
     /** Encaixa o .glb carregado (cena do GLTFLoader) e troca o neon pelo material compartilhado. */
-    attach(gltfScene, ledMat) {
+    attach(gltfScene, ledMat, armLights = null) {
+      const converted = new Map();
       gltfScene.traverse((o) => {
         if (o.isMesh) {
           o.frustumCulled = false;
           const mn = o.material?.name ?? '';
           if (mn.includes('CyberArmLED') && ledMat) o.material = ledMat;
           else if (o.material) {
-            for (const t of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) {
-              const tex = o.material[t];
-              if (tex) {
-                tex.anisotropy = 8;
-                tex.needsUpdate = true;
+            let m = converted.get(o.material);
+            if (!m) {
+              for (const t of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) {
+                const tex = o.material[t];
+                if (tex) {
+                  tex.anisotropy = 8;
+                  tex.needsUpdate = true;
+                }
               }
+              m = armMaterial(o.material, armLights);
+              m.envMapIntensity = bc.ENV_INTENSITY;
+              // Luva: couro preto de verdade (albedo ~0,04) e fosco, sem cara de plástico.
+              if (mn.includes('Luva')) {
+                m.color.setScalar(bc.LUVA_COR);
+                m.roughness = bc.LUVA_ROUGHNESS;
+              }
+              converted.set(o.material, m);
+              o.material.dispose();
             }
-            o.material.envMapIntensity = bc.ENV_INTENSITY;
+            o.material = m;
           }
         }
       });
