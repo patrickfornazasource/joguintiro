@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { VIEWMODEL } from '../src/config/camera.js';
-import { springStep, wallContact, floorContact, createMovimentoFp } from '../src/world/movimentoFp.js';
+import { springStep, wallContact, createMovimentoFp } from '../src/world/movimentoFp.js';
 
 const MC = VIEWMODEL.MOVIMENTO_FP;
 const DT = 1 / 60;
@@ -49,7 +49,7 @@ test('raio da palma acha a face da parede e a normal dela', () => {
   assert.equal(wallContact({ x: 0, y: 2, z: 28.6 }, { x: 0, y: 0, z: 1 }, [{ ...WALL, type: 'rail' }], 2, c), null);
 });
 
-for (const side of [-1, 1]) {
+for (const side of [-1]) {
   test(`parede ${side < 0 ? 'esquerda' : 'direita'}: a mão daquele lado sai da arma e a palma encosta na parede sem atravessar`, () => {
     const mv = createMovimentoFp();
     const cam = wallCamera(side);
@@ -78,15 +78,16 @@ for (const side of [-1, 1]) {
   });
 }
 
-test('parede: atirar com a mão direita na parede devolve a mão à arma por um instante', () => {
+test('parede direita (lado da arma): nenhuma mão sai da arma; a arma só inclina um pouco', () => {
   const mv = createMovimentoFp();
   const args = { state: 'wallrun', onGround: false, speed: 16, wallSide: 1, wallNormal: { x: 0, y: 0, z: -1 }, mapBoxes: [WALL], worldCamera: wallCamera(1) };
-  run(mv, 30, args);
-  mv.onEvent({ type: 'shot' });
-  const out = run(mv, 15, args);
-  assert.ok(out.overrides.right.weight < 0.3, 'mão voltou para o gatilho');
-  run(mv, 60, args);
-  assert.ok(mv.out.overrides.right.weight > 0.95, 'e volta para a parede depois');
+  const out = run(mv, 40, args);
+  assert.equal(out.overrides.right.weight, 0);
+  assert.equal(out.overrides.left.weight, 0);
+  assert.equal(mv.plantedSide, 0);
+  assert.ok(out.weapon.rz > 0.02 && Math.abs(out.weapon.x) < 0.03, 'inclina sem sair do lugar');
+  mv.onEvent({ type: 'wallrunJump' });
+  assert.equal(run(mv, 3, { ...args, state: 'air', wallSide: 0 }).overrides.right.weight, 0, 'sem empurrão da mão da arma');
 });
 
 test('pulo da parede: a palma fica no ponto e empurra; depois volta para a arma', () => {
@@ -99,48 +100,25 @@ test('pulo da parede: a palma fica no ponto e empurra; depois volta para a arma'
   assert.ok(run(mv, 60, air).overrides.left.weight < 0.01, 'volta para a arma');
 });
 
-test('deslize: arma inclina 10 a 15 graus e baixa; mão livre desce como apoio', () => {
-  const mv = createMovimentoFp();
-  const out = run(mv, 40, { state: 'slide', onGround: true, speed: 16 });
-  const deg = THREE.MathUtils.radToDeg(out.weapon.rz);
-  assert.ok(deg >= 9 && deg <= 16, `inclinação ${deg}°`);
-  assert.ok(out.weapon.y < -0.02, 'baixa um pouco');
-  assert.ok(out.overrides.left.weight > 0.95 && out.overrides.left.pos.y < -0.15, 'mão esquerda na borda de baixo');
-  assert.equal(out.overrides.right.weight, 0);
-  const back = run(mv, 60, { state: 'ground', onGround: true, speed: 8 });
-  assert.ok(back.overrides.left.weight < 0.01 && Math.abs(back.weapon.rz) < 0.01, 'volta suave ao sair');
-});
-
-test('deslize: a palma esquerda vai ao chão real (1 a 2 cm), à frente e à esquerda, e volta à arma ao sair', () => {
-  const FLOOR = { min: { x: -30, y: -1, z: -30 }, max: { x: 30, y: 0.4, z: 30 }, type: 'solid' };
-  assert.equal(floorContact(0, 1, 0, [FLOOR], 3), 0.4);
-  assert.equal(floorContact(0, 1, 0, [{ ...FLOOR, type: 'rail' }], 3), null, 'corrimão não é chão');
-  for (const reduced of [false, true]) {
-    const mv = createMovimentoFp();
-    const cam = new THREE.PerspectiveCamera(80, 16 / 9, 0.05, 500);
-    cam.position.set(0, 0.4 + 0.95, 0);
-    cam.lookAt(0, 1.2, -10);
-    cam.updateMatrixWorld();
-    const args = { state: 'slide', onGround: true, speed: 16, mapBoxes: [FLOOR], worldCamera: cam, reduced };
-    const out = run(mv, 30, args);
-    const palm = mv.floorPalm;
-    assert.ok(palm, 'palma no chão');
-    const gap = palm.y - 0.4;
-    assert.ok(gap >= 0.01 - 1e-9 && gap <= 0.02 + 1e-9, `folga ${gap}`);
-    assert.ok(palm.x < -0.15 && palm.z < 0, 'à esquerda e à frente');
-    const L = out.overrides.left;
-    assert.ok(L.weight > 0.95 && L.pos.x < 0 && L.pos.y < 0, 'canto inferior esquerdo');
-    assert.ok(L.pos.x / -L.pos.z <= MC.SLIDE_MAX_RATIO_X + 1e-6, 'longe da mira');
-    // Tiro durante o deslize: a mão continua no chão (a arma é de uma mão).
-    mv.onEvent({ type: 'shot' }, reduced);
-    assert.ok(run(mv, 10, args).overrides.left.weight > 0.95, 'atirar não tira a mão do chão');
-    if (reduced) {
-      const z = palm.z;
-      run(mv, 20, args);
-      assert.ok(Math.abs(mv.floorPalm.z - z) < 1e-9, '?reduzir=1: sem balanço');
+test('deslize: arma inclina 10 a 15 graus e baixa; a mão esquerda segue a escolha SLIDE_MAO e volta suave', () => {
+  for (const modo of ['arma', 'fora']) {
+    const mv = createMovimentoFp({ ...VIEWMODEL, MOVIMENTO_FP: { ...MC, SLIDE_MAO: modo } });
+    const first = run(mv, 1, { state: 'slide', onGround: true, speed: 16 });
+    assert.ok(first.overrides.left.weight < 0.2, 'sem salto de pose');
+    const out = run(mv, 40, { state: 'slide', onGround: true, speed: 16 });
+    const deg = THREE.MathUtils.radToDeg(out.weapon.rz);
+    assert.ok(deg >= 9 && deg <= 16, `inclinação ${deg}°`);
+    assert.ok(out.weapon.y < -0.02, 'baixa um pouco');
+    assert.equal(out.overrides.right.weight, 0);
+    if (modo === 'arma') assert.equal(out.overrides.left.weight, 0, 'mão esquerda continua na arma');
+    else {
+      const L = out.overrides.left;
+      // Fora da tela por baixo: abaixo da borda inferior da câmera da arma.
+      const half = Math.tan(THREE.MathUtils.degToRad(VIEWMODEL.FOV) / 2);
+      assert.ok(L.weight > 0.95 && L.pos.y / -L.pos.z < -half, 'mão sai por baixo da borda');
     }
-    const back = run(mv, 60, { ...args, state: 'ground', speed: 8 });
-    assert.ok(back.overrides.left.weight < 0.01 && mv.floorPalm === null, 'volta para a arma');
+    const back = run(mv, 60, { state: 'ground', onGround: true, speed: 8 });
+    assert.ok(back.overrides.left.weight < 0.01 && Math.abs(back.weapon.rz) < 0.01, 'volta suave ao sair');
   }
 });
 

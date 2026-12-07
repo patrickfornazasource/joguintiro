@@ -129,6 +129,22 @@ export function strafeTiltTarget(player, moveX) {
   return -Math.sign(moveX) * CAMERA.STRAFE_TILT;
 }
 
+/**
+ * Altura do olho ao agachar ou deslizar: mola amortecida (sem passar do alvo). Começa e termina
+ * devagar, sem o tranco do primeiro quadro que a descida exponencial dava ao entrar no deslize
+ * correndo. `rate` (1/s) é VIEW.CROUCH_SMOOTH_RATE. Devolve { h, v } (altura e velocidade).
+ */
+export function crouchEyeStep(h, v, target, dt, rate = VIEW.CROUCH_SMOOTH_RATE) {
+  const steps = Math.max(1, Math.ceil(Math.max(0, dt) / (1 / 120)));
+  const sdt = Math.max(0, dt) / steps;
+  for (let i = 0; i < steps; i++) {
+    v += (rate * rate * (target - h) - 2 * rate * v) * sdt;
+    h += v * sdt;
+  }
+  if (Math.abs(target - h) < 1e-4 && Math.abs(v) < 1e-3) return { h: target, v: 0 };
+  return { h, v };
+}
+
 /** Profundidade do afundamento ao pousar de uma queda de `height` m (0 até 3 m). */
 export function landDipDepth(height) {
   if (height <= CAMERA.LAND_DIP_MIN_HEIGHT) return 0;
@@ -259,6 +275,7 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
   let deathTimer = null; // morto: tempo até renascer (s); vivo: null
   const spawnRng = createRng(1); // sorteio entre pontos de nascimento empatados (semente fixa)
   let eyeHeight = PLAYER.EYE_HEIGHT; // altura do olho mostrada (suavizada ao agachar/levantar)
+  let eyeVel = 0; // velocidade da altura do olho (m/s), da mola de crouchEyeStep
   let roll = 0; // inclinação da câmera (rad), suavizada (corrida na parede)
   let fov = fovBase; // campo de visão mostrado (suavizado), abre com a velocidade (F1-18)
   let moveX = 0; // tecla de lado do último passo (para a inclinação ao andar de lado)
@@ -304,6 +321,7 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
     prev = { ...player.pos };
     smoother.reset();
     eyeHeight = PLAYER.EYE_HEIGHT;
+    eyeVel = 0;
     roll = 0;
     tiltBase = 0;
     yawRate = 0;
@@ -597,8 +615,9 @@ export function createLocalPlayer({ map, spawnIndex = 0, sensitivity = VIEW.MOUS
       const feetY = smoother.update(lerp(prev.y, player.pos.y), player.onGround, frameDt);
       // Agachar/deslizar: a física muda a altura de uma vez; a câmera desce/sobe suavemente.
       const target = player.crouching ? PLAYER.CROUCH_EYE_HEIGHT : PLAYER.EYE_HEIGHT;
-      eyeHeight += (target - eyeHeight) * (1 - Math.exp(-VIEW.CROUCH_SMOOTH_RATE * Math.max(0, frameDt)));
-      if (Math.abs(target - eyeHeight) < 1e-4) eyeHeight = target;
+      const eyeStep = crouchEyeStep(eyeHeight, eyeVel, target, Math.min(0.1, Math.max(0, frameDt)));
+      eyeHeight = eyeStep.h;
+      eyeVel = eyeStep.v;
       const fdt = Math.max(0, frameDt);
       const speed = Math.hypot(player.vel.x, player.vel.z);
       // Giro da visão (F5-09): mede quanto o yaw mudou neste quadro e suaviza (tira o tremido do mouse).

@@ -129,6 +129,15 @@ export function specialScenarios(maps) {
         const crouchPressed = i === 10 || i === 90;
         return { moveZ: 1, moveX: 1, yaw, crouch: (i >= 10 && i < 70) || i >= 90, crouchPressed };
       } },
+    // Sandbox: pula correndo e aperta C rapidinho uns 0,1 s antes de tocar o chão (deslize antecipado,
+    // SLIDE_BUFFER): desliza no pouso. Depois pula de novo segurando C até o chão.
+    { name: 'deslizeAntecipado', map: sandbox, start: { x: 0, y: 0, z: 20, yaw: 0 }, vel: { x: 0, y: 0, z: -9 }, seconds: 2,
+      script: (i, p, yaw, mem) => {
+        const tap = !mem.tapped && !p.onGround && p.vel.y < 0 && p.pos.y < 0.7;
+        if (tap) mem.tapped = true;
+        const hop = i === 1 || i === 150;
+        return { moveZ: 1, yaw, jump: hop, jumpPressed: hop, crouch: tap || i > 150, crouchPressed: tap || i === 151 };
+      } },
   ];
 }
 
