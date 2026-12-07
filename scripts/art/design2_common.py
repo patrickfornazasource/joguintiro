@@ -730,17 +730,17 @@ def standard_materials(neon_rgb, heat=None):
     alu = (0.60, 0.61, 0.64)
     m = {}
     # Preto fosco (referência do dono): cerakote quase preto, sem brilho de plástico
-    m['coat'] = surface_mat('AnodizedGraphite', (0.028, 0.028, 0.031), rough=0.54, metal=0.0, sub=alu,
-                            sub_rough=0.30, wear=1.0, micro='paint', micro_amt=0.20, groups=('body',))
-    m['coat_plain'] = surface_mat('AnodizedPlain', (0.030, 0.030, 0.033), rough=0.52, metal=0.0, sub=alu,
-                                  sub_rough=0.30, wear=0.8, micro='paint', micro_amt=0.20, groups=('plain',))
-    m['poly'] = surface_mat('Polymer', (0.026, 0.026, 0.029), rough=0.66, metal=0.0, sub=(0.11, 0.11, 0.12),
+    m['coat'] = surface_mat('AnodizedGraphite', (0.072, 0.072, 0.080), rough=0.36, metal=0.0, sub=alu,
+                            sub_rough=0.30, wear=1.0, micro='paint', micro_amt=0.20, groups=('body', 'all'))
+    m['coat_plain'] = surface_mat('AnodizedPlain', (0.078, 0.078, 0.086), rough=0.34, metal=0.0, sub=alu,
+                                  sub_rough=0.30, wear=0.8, micro='paint', micro_amt=0.20, groups=('plain', 'all'))
+    m['poly'] = surface_mat('Polymer', (0.060, 0.060, 0.066), rough=0.48, metal=0.0, sub=(0.13, 0.13, 0.14),
                             sub_rough=0.5, sub_metal=0.0, wear=0.55, micro='stipple', micro_amt=0.55,
-                            scratches=0.35, groups=('poly',), brushed_sub=False)
+                            scratches=0.35, groups=('poly', 'all'), brushed_sub=False)
     m['rubber'] = surface_mat('Rubber', (0.016, 0.016, 0.018), rough=0.86, metal=0.0, sub=(0.05, 0.05, 0.055),
                               sub_rough=0.8, sub_metal=0.0, wear=0.25, micro='rubber', micro_amt=0.5,
                               scratches=0.1, brushed_sub=False, cc0_set=None)
-    m['steel'] = surface_mat('NitrideSteel', (0.12, 0.122, 0.13), rough=0.38, metal=1.0, sub=(0.74, 0.74, 0.76),
+    m['steel'] = surface_mat('NitrideSteel', (0.16, 0.162, 0.17), rough=0.32, metal=1.0, sub=(0.74, 0.74, 0.76),
                              sub_rough=0.2, wear=0.7, micro='brushed', micro_amt=0.3)
     m['bright'] = surface_mat('BrightSteel', (0.52, 0.53, 0.55), rough=0.24, metal=1.0, sub=(0.80, 0.80, 0.82),
                               sub_rough=0.16, wear=0.4, micro='brushed', micro_amt=0.3)
@@ -749,12 +749,65 @@ def standard_materials(neon_rgb, heat=None):
     m['brass'] = surface_mat('Brass', (0.62, 0.44, 0.16), rough=0.30, metal=1.0, sub=(0.88, 0.70, 0.36),
                              sub_rough=0.18, wear=0.5, micro='brushed', micro_amt=0.25)
     m['alu'] = surface_mat('BrushedAluminum', (0.50, 0.51, 0.53), rough=0.30, metal=1.0, sub=(0.78, 0.78, 0.80),
-                           sub_rough=0.18, wear=0.5, micro='brushed', micro_amt=0.35, groups=('tank',))
+                           sub_rough=0.18, wear=0.5, micro='brushed', micro_amt=0.35, groups=('tank', 'all'))
     m['bore'] = surface_mat('Bore', (0.010, 0.010, 0.011), rough=0.85, metal=0.3, wear=0.0, scratches=0.0,
                             micro='cast', micro_amt=0.1, grime=0.0, cc0_set=None)
     m['glass'] = glass_mat()
     m['neon'] = neon_mat(neon_rgb, 2.0)
     return m
+
+
+NEON_TINTAS = {
+    'magenta': (1.00, 0.12, 0.62), 'ciano': (0.05, 0.86, 1.00), 'acido': (0.62, 1.00, 0.06),
+    'amarelo': (1.00, 0.84, 0.06), 'laranja': (1.00, 0.45, 0.04), 'violeta': (0.62, 0.30, 1.00),
+}
+
+
+def splat_image(name, tinta, seed, size=512, drips=3):
+    """Respingo de tinta limpo: mancha central, gotas ao redor e escorridos para baixo (bordas nítidas)."""
+    rng = np.random.default_rng(seed)
+    ss = 3
+    S = size * ss
+    yy, xx = np.mgrid[0:S, 0:S].astype(np.float32) / S   # 0..1, linha 0 = topo
+    m = np.zeros((S, S), bool)
+
+    def disk(cx, cy, r):
+        return (xx - cx) ** 2 + (yy - cy) ** 2 < r * r
+
+    cx, cy = 0.5 + rng.uniform(-0.04, 0.04), 0.40 + rng.uniform(-0.04, 0.04)
+    ang = np.arctan2(yy - cy, xx - cx)
+    rad = 0.17 + 0.035 * np.sin(ang * 5 + rng.uniform(0, 6)) + 0.02 * np.sin(ang * 11 + rng.uniform(0, 6))
+    m |= np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2) < rad
+    for _ in range(rng.integers(14, 24)):
+        a = rng.uniform(0, 2 * np.pi)
+        d = rng.uniform(0.20, 0.40)
+        r = max(0.006, 0.05 * (0.42 - d) / 0.22 * rng.uniform(0.3, 1.0))
+        m |= disk(cx + np.cos(a) * d, cy + np.sin(a) * d * 0.9, r)
+    for _ in range(drips):
+        dx = cx + rng.uniform(-0.12, 0.12)
+        w = rng.uniform(0.012, 0.024)
+        y1 = cy + rng.uniform(0.22, 0.46)
+        m |= (np.abs(xx - dx) < w) & (yy > cy) & (yy < y1)
+        m |= disk(dx, y1, w * 1.35)
+    a = m.reshape(size, ss, size, ss).mean(axis=(1, 3))
+    rgb = NEON_TINTAS[tinta] if isinstance(tinta, str) else tinta
+    img = np.zeros((size, size, 4), np.float32)
+    for k in range(3):
+        img[..., k] = rgb[k]
+    img[..., 3] = a
+    return np_image(name, img[::-1].copy())
+
+
+def splat(tinta, seed, c, size, side='L', x=(-0.060, -0.010), rot=0.0, group='all'):
+    return dict(img=splat_image(f'Splat_{tinta}_{seed}', tinta, seed), side=side, c=c, size=(size, size), rot=rot,
+                x=x, kind='sticker', group=group)
+
+
+def graf(name, c, size, side='L', x=(-0.060, -0.010), rot=0.0, kind='spray', group='all', **kw):
+    """Peça de grafite do Artista pintada por cima (spray) ou colada (sticker)."""
+    d = dict(img=art(name), side=side, c=c, size=(size, size), rot=rot, x=x, kind=kind, group=group)
+    d.update(kw)
+    return d
 
 
 def np_image(name, rgba):

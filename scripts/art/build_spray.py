@@ -21,6 +21,42 @@ BORE_Z = 0.018
 TANK = (0.0, -0.062)  # centro (x, z) do tanque de tinta
 
 
+def engravings():
+    """Marcações finas gravadas a laser no lado esquerdo do receptor."""
+    p = dc.Plate((0.040, 0.010), (0.080, 0.026))
+    p.text('LUZ NEGRA  OFICINA SUL', 0.078, 0.0170, 0.0034, anchor='l')
+    p.text('PULVERIZADOR LN-S2', 0.078, 0.0115, 0.0024, anchor='l')
+    p.line(0.078, 0.0090, 0.004, 0.0090, 0.0007)
+    p.text('TINTA UV  NAO INALAR', 0.078, 0.0040, 0.0024, anchor='l')
+    return [p.decal('EngraveSprayRecv', x=(-0.034, -0.024))]
+
+
+def grafites():
+    """Pichação densa por cima do corpo (lado esquerdo), metal das peças à mostra entre elas."""
+    g, s = dc.graf, dc.splat
+    return [
+        # jaqueta do cano
+        g('18-caos-throwup.webp', (0.188, 0.018), 0.086, rot=-4, sat=0.95),
+        s('magenta', 21, (0.262, 0.000), 0.040),
+        # receptor
+        g('05-tag-v1b3.webp', (0.092, 0.033), 0.042, rot=-8),
+        g('11-fantasma-neon.webp', (0.112, -0.004), 0.030, rot=6, kind='sticker'),
+        g('08-tag-zero-99.webp', (0.004, -0.010), 0.034, rot=-6),
+        s('ciano', 22, (0.012, 0.046), 0.034),
+        # tanque de tinta
+        g('13-coroa-neon.webp', (0.066, -0.048), 0.030, rot=-8, kind='sticker'),
+        s('acido', 23, (0.105, -0.080), 0.032),
+        # empunhadura e coronha
+        g('19-pulso-tag.webp', (-0.205, -0.028), 0.050, rot=-28),
+        s('ciano', 24, (-0.238, 0.042), 0.034),
+        g('15-setas-raios.webp', (-0.110, -0.090), 0.034, rot=70, kind='sticker'),
+        # topo do receptor
+        g('07-frase-sem-freio.webp', (0.060, -0.016), 0.040, side='T', x=(0.040, 0.080), rot=90),
+        s('acido', 25, (0.240, -0.010), 0.036, side='T', x=(0.030, 0.110)),
+        g('08-tag-zero-99.webp', (-0.040, -0.014), 0.040, side='T', x=(0.030, 0.110), rot=90),
+    ]
+
+
 def make_materials():
     dc.PAINT['decals'] = [
         # "LUZ NEGRA" pintado no bolso do receptor (lado esquerdo, visível na tela)
@@ -29,10 +65,11 @@ def make_materials():
         # Adesivo do sorriso tóxico na coronha
         dict(img=dc.art('24-sorriso-toxico.webp'), side='L', c=(-0.202, 0.024), size=(0.034, 0.034), rot=-8,
              x=(-0.040, -0.016), kind='sticker', group='poly'),
-    ]
+    ] + engravings()
+    dc.PAINT['decals'] += grafites()
     dc.PAINT['fades'] = [
         # Frente da jaqueta do cano com spray verde-ácido esfumado
-        dict(group='body', axis='Y', a0=0.190, a1=0.270, color=(0.20, 0.55, 0.01), rough=0.46, noise=0.7, opacity=0.95),
+        dict(group='body', axis='Y', a0=0.218, a1=0.270, color=(0.20, 0.55, 0.01), rough=0.46, noise=0.7, opacity=0.95),
     ]
     # Mostrador do manômetro (desenhado) projetado na face do relógio
     dc.PAINT['decals'].append(dict(img=dc.gauge_image(512, (1.0, 0.25, 0.85)), side='L', c=(-0.124, 0.036),
@@ -174,7 +211,13 @@ def build_spray(m):
     for s in (-1, 1):
         A(screw(f'StockScrew{s}', s * 0.0200, -0.160, 0.030, s, m, r=0.0028))
 
-    return parts, glass, neon
+    # ---------------- 9. MOSTRADOR HOLOGRÁFICO de carga (pequeno, virado para o jogador) ----------------
+    A(finish(box('HoloClamp', (0.010, 0.014, 0.010), (-0.0170, -0.046, 0.0630), m['coat_plain']), 0.0008, 2))
+    scr_mat = dc.holo_mat('SprayHoloDisplay', dc.holo_image('SprayHoloImg', 'TINTA', 5, 5, (0.62, 0.10, 0.48)), 1.0)
+    housing, screen = dc.holo_display('Spray', (-0.0255, -0.0445, 0.0720), (0.0240, 0.0155), (-0.45, -0.72, 0.52), m, scr_mat)
+    A(housing)
+
+    return parts, glass, neon, [screen]
 
 
 def main():

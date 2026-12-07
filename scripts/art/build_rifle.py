@@ -60,6 +60,35 @@ def engravings():
     return out
 
 
+def grafites():
+    """Pichação densa por cima do corpo (lado esquerdo, o que aparece na tela), metal das peças à mostra entre elas."""
+    g, s = dc.graf, dc.splat
+    return [
+        # guarda-mão
+        g('03-corre-wildstyle.webp', (0.172, 0.014), 0.100, rot=-3, sat=0.95),
+        s('ciano', 11, (0.262, -0.012), 0.050),
+        g('15-setas-raios.webp', (0.300, 0.024), 0.044, rot=8, kind='sticker'),
+        g('08-tag-zero-99.webp', (0.228, 0.036), 0.040, rot=-10),
+        # receptor e poço do carregador
+        g('14-boca-presas.webp', (-0.006, -0.032), 0.036, rot=-6, kind='sticker'),
+        s('magenta', 12, (-0.138, 0.040), 0.042),
+        g('19-pulso-tag.webp', (0.040, -0.004), 0.050, rot=-4),
+        s('amarelo', 13, (0.112, 0.000), 0.030),
+        # carregador e empunhadura
+        s('acido', 14, (0.100, -0.138), 0.034),
+        g('22-tenis-parkour.webp', (-0.102, -0.080), 0.036, rot=14, kind='sticker'),
+        g('07-frase-sem-freio.webp', (-0.112, -0.112), 0.036, rot=72),
+        # coronha
+        s('ciano', 15, (-0.282, 0.040), 0.036),
+        g('06-frase-nao-para.webp', (-0.262, -0.030), 0.042, rot=-38),
+        # topo do guarda-mão (visto de cima em primeira pessoa)
+        g('05-tag-v1b3.webp', (0.200, -0.016), 0.040, side='T', x=(0.030, 0.080), rot=90),
+        s('magenta', 16, (0.290, -0.012), 0.036, side='T', x=(0.030, 0.110)),
+        g('19-pulso-tag.webp', (-0.060, -0.014), 0.044, side='T', x=(0.030, 0.110), rot=90),
+        s('ciano', 17, (0.070, -0.012), 0.030, side='T', x=(0.030, 0.110)),
+    ]
+
+
 def make_materials():
     dc.PAINT['decals'] = [
         # Grafite "RUSH" pintado no bolso do receptor (lado esquerdo, o que aparece na tela)
@@ -72,11 +101,12 @@ def make_materials():
         dict(img=dc.art('05-tag-v1b3.webp'), side='L', c=(0.074, -0.100), size=(0.052, 0.052), rot=-22,
              x=(-0.030, -0.008), kind='spray', sat=0.9, group='poly'),
     ] + engravings()
+    dc.PAINT['decals'] += grafites()
     dc.PAINT['fades'] = [
         # Frente do guarda-mão pintada à mão com spray magenta (esfumado para trás)
-        dict(group='body', axis='Y', a0=0.205, a1=0.300, color=(0.50, 0.018, 0.20), rough=0.44, noise=0.7, opacity=0.95),
+        dict(group='body', axis='Y', a0=0.238, a1=0.300, color=(0.50, 0.018, 0.20), rough=0.44, noise=0.7, opacity=0.95),
         # Mesmo spray na ponta da coronha (pintura de dupla cor feita à mão)
-        dict(group='poly', axis='Y', a0=-0.250, a1=-0.300, color=(0.50, 0.018, 0.20), rough=0.50, noise=0.7, opacity=0.95),
+        dict(group='poly', axis='Y', a0=-0.268, a1=-0.300, color=(0.50, 0.018, 0.20), rough=0.50, noise=0.7, opacity=0.95),
     ]
     return dc.standard_materials((0.0, 0.85, 1.0), heat=(0.455, 0.556))
 

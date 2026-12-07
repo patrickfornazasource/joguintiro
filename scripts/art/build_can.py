@@ -23,6 +23,40 @@ R_OUT = 0.056   # raio externo do tubo
 R_IN = 0.047    # raio interno
 
 
+def engravings():
+    """Marcações finas gravadas a laser no tubo, logo abaixo da janela da lata."""
+    p = dc.Plate((0.080, -0.001), (0.150, 0.014))
+    p.text('LUZ NEGRA  OFICINA SUL', 0.150, 0.0025, 0.0034, anchor='l')
+    p.text('LANCADOR DE LATAS LN-L3', 0.150, -0.0035, 0.0024, anchor='l')
+    p.line(0.060, 0.0025, 0.012, 0.0025, 0.0007)
+    return [p.decal('EngraveCanTube', x=(-0.062, -0.038))]
+
+
+def grafites():
+    """Pichação densa por cima do tubo e do chassi (lado esquerdo e topo)."""
+    g, s = dc.graf, dc.splat
+    X = (-0.075, -0.008)
+    return [
+        # frente do tubo, sobre os anéis de resfriamento
+        g('02-subsolo-throwup.webp', (0.236, 0.042), 0.100, x=X, rot=-3, sat=0.95),
+        s('ciano', 31, (0.320, 0.020), 0.040, x=X),
+        # entre a caveira e a janela
+        g('08-tag-zero-99.webp', (-0.040, 0.052), 0.046, x=X, rot=-8),
+        s('magenta', 32, (-0.150, 0.075), 0.034, x=X),
+        # chassi inferior
+        g('19-pulso-tag.webp', (0.196, -0.018), 0.050, x=X, rot=-4),
+        s('acido', 33, (0.016, -0.024), 0.030, x=X),
+        g('14-boca-presas.webp', (0.250, -0.026), 0.026, x=X, rot=8, kind='sticker'),
+        # punho, empunhadura e apoio de ombro
+        g('15-setas-raios.webp', (-0.110, -0.090), 0.034, x=X, rot=70, kind='sticker'),
+        g('06-frase-nao-para.webp', (-0.250, 0.006), 0.040, x=X, rot=-30),
+        # topo do tubo (visto de cima em primeira pessoa)
+        g('07-frase-sem-freio.webp', (0.080, -0.004), 0.080, side='T', x=(0.060, 0.100), rot=90),
+        g('23-boombox-raios.webp', (-0.050, -0.006), 0.044, side='T', x=(0.060, 0.100), rot=90, kind='sticker'),
+        s('amarelo', 34, (0.250, 0.008), 0.040, side='T', x=(0.060, 0.100)),
+    ]
+
+
 def make_materials():
     dc.PAINT['decals'] = [
         # Caveira coroada pintada na traseira do tubo (lado esquerdo)
@@ -34,10 +68,11 @@ def make_materials():
         # Adesivo da coroa no apoio de ombro
         dict(img=dc.art('13-coroa-neon.webp'), side='L', c=(-0.222, -0.012), size=(0.030, 0.030), rot=-6,
              x=(-0.040, -0.016), kind='sticker', group='poly'),
-    ]
+    ] + engravings()
+    dc.PAINT['decals'] += grafites()
     dc.PAINT['fades'] = [
         # Frente do tubo pintada com spray laranja esfumado
-        dict(group='body', axis='Y', a0=0.270, a1=0.360, color=(0.78, 0.17, 0.01), rough=0.46, noise=0.7, opacity=0.95),
+        dict(group='body', axis='Y', a0=0.300, a1=0.360, color=(0.78, 0.17, 0.01), rough=0.46, noise=0.7, opacity=0.95),
     ]
     m = dc.standard_materials((1.0, 0.56, 0.08), heat=(0.40, 0.46))
     m['can'] = dc.surface_mat('PaintCan', (0.015, 0.20, 0.24), rough=0.30, metal=0.5, sub=(0.70, 0.71, 0.73),
@@ -172,7 +207,13 @@ def build_can(m):
     A(tube('CO2Hose', [(cx, -0.040, cz), (-0.054, -0.030, 0.002), (-0.052, -0.050, 0.030), (-0.050, -0.110, 0.040), (-0.054, -0.146, 0.040)],
            0.0032, m['rubber'], res=14, bev_res=3))
 
-    return parts, glass, neon
+    # ---------------- 10. MOSTRADOR HOLOGRÁFICO de carga (pequeno, virado para o jogador) ----------------
+    A(finish(box('HoloClamp', (0.012, 0.014, 0.012), (-0.0330, -0.090, 0.0760), m['coat_plain']), 0.0008, 2))
+    scr_mat = dc.holo_mat('CanHoloDisplay', dc.holo_image('CanHoloImg', 'LATAS', 4, 4, (0.72, 0.30, 0.04)), 1.0)
+    housing, screen = dc.holo_display('Can', (-0.0390, -0.0935, 0.0860), (0.0240, 0.0155), (-0.45, -0.72, 0.52), m, scr_mat)
+    A(housing)
+
+    return parts, glass, neon, [screen]
 
 
 def main():

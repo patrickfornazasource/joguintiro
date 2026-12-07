@@ -22,6 +22,48 @@ BORE_Z = 0.014
 SCOPE_Z = 0.106
 
 
+def engravings():
+    """Marcações finas gravadas a laser no lado esquerdo da ação."""
+    p = dc.Plate((0.075, 0.018), (0.110, 0.036))
+    p.text('LUZ NEGRA  OFICINA SUL', 0.128, 0.0290, 0.0034, anchor='l')
+    p.text('SNIPER DE CARGA LN-X4', 0.128, 0.0235, 0.0024, anchor='l')
+    p.line(0.128, 0.0205, 0.040, 0.0205, 0.0007)
+    p.frame(0.128, 0.0170, 0.074, 0.0010, 0.0008)
+    p.text('CAL PIGMENTO UV', 0.101, 0.0115, 0.0030)
+    p.text('N 0522-SP', 0.101, 0.0050, 0.0030)
+    return [p.decal('EngraveSniperAction', x=(-0.030, -0.020))]
+
+
+def grafites():
+    """Pichação densa por cima do corpo, da luneta e da coronha (lado esquerdo)."""
+    g, s = dc.graf, dc.splat
+    return [
+        # guarda-mão (além do VELOCIDADE)
+        s('ciano', 41, (0.200, -0.010), 0.040),
+        g('13-coroa-neon.webp', (0.400, 0.030), 0.030, rot=-8, kind='sticker'),
+        # ação e chassi inferior
+        g('20-fuga-subway.webp', (0.050, -0.028), 0.070, rot=-2, sat=0.95),
+        g('14-boca-presas.webp', (0.142, 0.032), 0.030, rot=6, kind='sticker'),
+        s('magenta', 42, (-0.020, 0.046), 0.032),
+        # carregador e empunhadura
+        g('05-tag-v1b3.webp', (0.086, -0.095), 0.046, rot=-20),
+        s('acido', 43, (0.060, -0.128), 0.030),
+        g('22-tenis-parkour.webp', (-0.102, -0.080), 0.034, rot=14, kind='sticker'),
+        # coronha
+        g('19-pulso-tag.webp', (-0.242, 0.033), 0.050, rot=-2),
+        g('18-caos-throwup.webp', (-0.022, 0.018), 0.060, rot=-3, sat=0.95),
+        s('acido', 46, (0.334, -0.008), 0.034),
+        s('amarelo', 44, (-0.292, 0.004), 0.032),
+        # luneta
+        g('08-tag-zero-99.webp', (0.200, 0.106), 0.048, x=(-0.045, 0.0), rot=-4),
+        s('violeta', 45, (-0.110, 0.110), 0.030, x=(-0.045, 0.0)),
+        g('06-frase-nao-para.webp', (-0.058, 0.106), 0.036, x=(-0.045, 0.0), rot=-4),
+        g('07-frase-sem-freio.webp', (0.300, -0.012), 0.044, side='T', x=(0.030, 0.110), rot=90),
+        s('magenta', 47, (0.120, -0.014), 0.032, side='T', x=(0.030, 0.110)),
+        g('11-fantasma-neon.webp', (0.120, 0.120), 0.030, x=(-0.045, 0.0), rot=6, kind='sticker'),
+    ]
+
+
 def make_materials():
     dc.PAINT['decals'] = [
         # Olho escorrendo pintado no bolso da ação (lado esquerdo, visível na tela)
@@ -33,10 +75,11 @@ def make_materials():
         # Adesivo da máscara na coronha
         dict(img=dc.art('16-mascara-estrela.webp'), side='L', c=(-0.198, 0.004), size=(0.032, 0.032), rot=8,
              x=(-0.040, -0.016), kind='sticker', group='poly'),
-    ]
+    ] + engravings()
+    dc.PAINT['decals'] += grafites()
     dc.PAINT['fades'] = [
         # Frente do guarda-mão com spray violeta esfumado
-        dict(group='body', axis='Y', a0=0.330, a1=0.410, color=(0.20, 0.035, 0.50), rough=0.46, noise=0.7, opacity=0.95),
+        dict(group='body', axis='Y', a0=0.362, a1=0.410, color=(0.20, 0.035, 0.50), rough=0.46, noise=0.7, opacity=0.95),
     ]
     return dc.standard_materials((0.56, 0.30, 1.0), heat=(0.64, 0.73))
 
@@ -215,7 +258,13 @@ def build_sniper(m):
     A(finish(dc.revolve('QDSocket', fillet([(0.0035, -0.002), (0.0062, -0.002), (0.0062, 0.002), (0.0035, 0.002)], 0.0006, 2),
                         24, (-0.0200, -0.304, -0.050), m['bright'], axis='X'), 0.0, 1))
 
-    return parts, glass, neon
+    # ---------------- 8. MOSTRADOR HOLOGRÁFICO de carga (pequeno, virado para o jogador) ----------------
+    A(finish(box('HoloClamp', (0.010, 0.014, 0.010), (-0.0200, -0.028, 0.0520), m['coat_plain']), 0.0008, 2))
+    scr_mat = dc.holo_mat('SniperHoloDisplay', dc.holo_image('SniperHoloImg', 'CARGA', 2, 2, (0.36, 0.16, 0.74)), 1.0)
+    housing, screen = dc.holo_display('Sniper', (-0.0285, -0.0265, 0.0605), (0.0240, 0.0155), (-0.55, -0.65, 0.52), m, scr_mat)
+    A(housing)
+
+    return parts, glass, neon, [screen]
 
 
 def main():
