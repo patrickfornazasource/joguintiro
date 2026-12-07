@@ -98,17 +98,66 @@ test('pulo antecipado vence: apertar pulo e segurar agachar no pouso pula (slide
   assert.ok(!has(p, 'slideStart'));
 });
 
-test('impulso vindo do ar continua gradual e respeita a espera entre impulsos', () => {
-  const { p, before } = fall(12, (i) => ({ crouch: true, crouchPressed: i === 0 }));
-  let peak = 0;
-  for (let i = 0; i < (MOVE.SLIDE_BOOST_TIME + 0.05) / DT; i++) {
-    stepPlayer(p, input({ ...W, crouch: true }), floorMap, DT);
+test('deslize vindo do ar NÃO dá impulso (decisão do dono no #96): só conserva a velocidade', () => {
+  for (const air of [(i) => ({ crouch: true, crouchPressed: i === 0 }), (i, left) => ({ crouch: left === 3, crouchPressed: left === 3 })]) {
+    const { p, before } = fall(12, air);
+    stepPlayer(p, input({ ...W, crouch: true }), floorMap, DT); // pouso: entra deslizando
+    assert.equal(p.state, 'slide');
+    assert.equal(p.slideBoostLeft, 0, 'sem impulso');
+    assert.ok(Math.abs(speedOf(p) - before) < 1e-9, `pouso sem ganho nem perda: ${before} para ${speedOf(p)}`);
+    let peak = 0;
+    for (let i = 0; i < 0.5 / DT; i++) { stepPlayer(p, input({ ...W, crouch: true }), floorMap, DT); peak = Math.max(peak, speedOf(p)); }
+    assert.ok(peak <= before + 1e-9, `depois do pouso só o atrito do deslize: pico ${peak}`);
+  }
+});
+
+test('deslize começado no chão continua com o impulso gradual de sempre', () => {
+  const p = createPlayer({ x: 0, y: 0, z: 0 });
+  for (let i = 0; i < 10; i++) stepPlayer(p, input(), floorMap, DT);
+  p.vel.z = -12;
+  stepPlayer(p, input({ ...W, crouch: true, crouchPressed: true }), floorMap, DT);
+  assert.ok(has(p, 'slideStart'));
+  assert.ok(p.slideBoostLeft > 0, 'impulso começou');
+});
+
+/**
+ * Encadeia pulo e deslize em chão plano por 15 s: anda 1 s, aperta C (deslize no chão) e, depois de
+ * 0,25 s, pula sempre que estiver no chão há `k` passos. `reaperta`: solta C no passo do pouso e
+ * aperta de novo (tempo perfeito); senão segura C o tempo todo. Devolve a maior velocidade.
+ */
+function chain(k, reaperta) {
+  const p = createPlayer({ x: 0, y: 0, z: 0 });
+  const map = { id: 't', name: 't', boxes: [box(0, -0.5, 0, 100000, 1, 100000)], spawns: [] };
+  let peak = 0, onSince = -1, prevGround = false, crouchPrev = false;
+  for (let i = 0; i < 15 / DT; i++) {
+    const t = i * DT;
+    if (p.onGround && !prevGround) onSince = i;
+    prevGround = p.onGround;
+    const crouch = t > 1 && !(reaperta && p.onGround && i === onSince);
+    const crouchPressed = crouch && !crouchPrev;
+    crouchPrev = crouch;
+    const jump = t > 1.25 && p.onGround && i - onSince >= k;
+    stepPlayer(p, input({ ...W, crouch, crouchPressed, jump, jumpPressed: jump }), map, DT);
     peak = Math.max(peak, speedOf(p));
   }
-  assert.ok(peak < before + MOVE.SLIDE_BOOST, `pico ${peak}`);
-  // O impulso todo entra em SLIDE_BOOST_TIME, menos o atrito baixo do deslize nesse tempo.
-  const friction = 1 - (1 - MOVE.SLIDE_FRICTION * DT) ** (MOVE.SLIDE_BOOST_TIME / DT);
-  assert.ok(peak > before + MOVE.SLIDE_BOOST - friction * (before + MOVE.SLIDE_BOOST) - 0.05, `pico ${peak}`);
+  return peak;
+}
+
+test('encadear pulo e deslize segurando C por 15 s não passa do main (Revisor do #96: chegava a 45 m/s)', () => {
+  // Medido no main (cc3320e) com este mesmo encadeamento, melhor tempo de pulo entre 0 e 60 passos:
+  // segurando C, 10,7 m/s; soltando e apertando C a cada pouso (tempo perfeito), 25,9 m/s.
+  // Com o impulso vindo do ar (8baef23, antes desta correção): 45,0 m/s segurando C.
+  const MAIN_SEGURA = 10.7;
+  const MAIN_REAPERTA = 25.9;
+  let segura = 0;
+  let reaperta = 0;
+  for (let k = 0; k <= 60; k += 1) {
+    segura = Math.max(segura, chain(k, false));
+    reaperta = Math.max(reaperta, chain(k, true));
+  }
+  assert.ok(segura <= MAIN_SEGURA + 0.05, `segurando C: ${segura.toFixed(2)} m/s (main ${MAIN_SEGURA})`);
+  assert.ok(reaperta <= MAIN_REAPERTA + 0.05, `tempo perfeito: ${reaperta.toFixed(2)} m/s (main ${MAIN_REAPERTA})`);
+  assert.ok(segura < MOVE.MAX_SPEED);
 });
 
 test('slide hop e pouso segurando agachar dentro de SLIDE_BOOST_COOLDOWN: volta a deslizar sem impulso novo', () => {

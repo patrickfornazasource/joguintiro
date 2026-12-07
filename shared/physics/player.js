@@ -372,6 +372,7 @@ function jumpSteer(vel, dir, target, cfg, dt) {
  * - Deslizando: termina abaixo de CROUCH_SPEED (vira agachado), soltando a tecla, pulando ou saindo do chão.
  * - Pouso (primeiro passo no chão) segurando agachar, ou com um aperto nos últimos SLIDE_BUFFER s
  *   no ar: desliza já nesse passo, sem soltar e apertar de novo, e sem atrito no passo do pouso.
+ *   Essa entrada vinda do ar não dá impulso (SLIDE_BOOST): só conserva a velocidade.
  * - Agachado com a tecla solta: levanta só se couber em pé.
  * @returns true se o deslize começou agora vindo do ar (o passo do pouso não tem atrito)
  */
@@ -385,8 +386,10 @@ function updateCrouch(p, input, map, jumping, landed, dt, cfg) {
     p.sliding = true;
     p.crouching = true;
     p.slideBuffer = 0; // o aperto foi usado
-    startedFromAir = landed;
-    if (p.slideCooldown === 0) {
+    startedFromAir = fromAir;
+    // Vindo do ar (aperto antecipado ou C segurado no pouso), sem impulso: decisão do dono no #96
+    // (encadear pulo e deslize segurando C chegava a 45 m/s). Só preserva a velocidade do ar.
+    if (p.slideCooldown === 0 && !fromAir) {
       // Impulso do deslize: dado aos poucos, em SLIDE_BOOST_TIME (Teste humano #1: de uma vez,
       // a velocidade pulava; o dono pediu ganho gradual). Ver o passo do deslize em stepPlayer.
       p.slideBoostLeft = cfg.SLIDE_BOOST;

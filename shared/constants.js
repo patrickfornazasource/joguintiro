@@ -95,7 +95,8 @@ export const MOVE = Object.freeze({
   /**
    * Deslize antecipado (s): apertar agachar até este tempo antes de tocar o chão já desliza no
    * primeiro passo no chão (segurar a tecla até o pouso também vale). O dono pediu entrada mais
-   * responsiva vindo do ar. Agachar no ar continua sem efeito no ar (sem slam).
+   * responsiva vindo do ar. Essa entrada não dá SLIDE_BOOST (só conserva a velocidade; decisão do
+   * dono no #96). Agachar no ar continua sem efeito no ar (sem slam).
    */
   SLIDE_BUFFER: 0.18,
   /** Impulso ao começar a deslizar (m/s), na direção do movimento. Dado aos poucos em SLIDE_BOOST_TIME. */
