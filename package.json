@@ -15,7 +15,8 @@
     "test": "node --test \"tests/*.test.js\"",
     "shot": "node scripts/shot.js",
     "loadtest": "node scripts/loadtest.js",
-    "desempenho": "node scripts/desempenho.js"
+    "desempenho": "node scripts/desempenho.js",
+    "visibilidade": "node scripts/visibilidade.js"
   },
   "dependencies": {
     "lil-gui": "^0.20.0",

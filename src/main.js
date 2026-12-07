@@ -132,7 +132,7 @@ function joinRoom(room) {
   netClient?.close();
   // F3-06: ?empurrao=1 no endereço de quem cria a sala liga o empurrão ao levar dano para a sala toda.
   netClient = createNetClient({ room, name: resolveName(window.location.search, storage), map: map.id, onMap: switchToRoomMap, empurrao: resolveKnockback(window.location.search) });
-  remotePlayers ??= createRemotePlayers(scene);
+  remotePlayers ??= createRemotePlayers(scene, { map });
   if (import.meta.env.DEV) window.__net = netClient;
 }
 function createRoom() {
@@ -153,7 +153,7 @@ const spawnParam = Number(new URLSearchParams(window.location.search).get('spawn
 const spawnIndex = Number.isInteger(spawnParam) && spawnParam >= 1 && spawnParam <= map.spawns.length ? spawnParam - 1 : 0;
 // F3-04: ?fantasma=1 (só sem sala, para a captura de tela) mostra dois jogadores remotos falsos.
 const ghosts = !online && new URLSearchParams(window.location.search).get('fantasma') === '1' ? ghostPlayers(map.spawns[spawnIndex]) : null;
-if (ghosts) remotePlayers ??= createRemotePlayers(scene);
+if (ghosts) remotePlayers ??= createRemotePlayers(scene, { map });
 // Painel de ajuste ao vivo (F1-20): só com ?ajuste=1. Os números do movimento viram uma cópia
 // editável (com os valores salvos neste navegador); sem ?ajuste=1, vale sempre o padrão.
 const tuningOn = isTuningEnabled(window.location.search);
@@ -338,11 +338,18 @@ if (new URLSearchParams(window.location.search).get('teste') === '1') {
     chargeNote: () => combatHud.chargeNote.text,
     /** Tempo que falta de cada bloco de Tinta UV (s), e se veio do servidor (F4-03). */
     uv: () => ({ timers: uvPaint.timers.slice(), server: !!netClient?.inRoom }),
+    /** Estado dos jogadores remotos e métricas da mão na parede (só com ?teste=1). */
+    remotes: () => remotePlayers?.describe() ?? [],
+    /** Ajusta olhar da câmera (yaw, pitch em rad) para capturas de conferência (só com ?teste=1). */
+    aim: (yaw, pitch) => {
+      if (Number.isFinite(yaw)) me.look((me.yaw - yaw) / me.sensitivity, 0);
+      if (Number.isFinite(pitch)) me.look(0, (me.pitch - pitch) / me.sensitivity);
+    },
     /** Resumo das animações do cenário neon (falhas LED, poeira, vapor, pingos, ?reduzir=1). */
     scenarioAnim: () => scenarioAnim.summary(),
   };
 }
-iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug, storage, tracers, netClient, post, scene, targets }); // F5-06, F5-07, F5-09 e F5-01 (Executor)
+iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug, storage, tracers, netClient, post, scene, targets, ghosts }); // F5-06, F5-07, F5-09, F5-01 e F5-11 (Executor)
 let lastFrame = performance.now();
 // Diagnóstico do mouse no F3 (bug relatado: câmera travada na corrida na parede).
 let lastFrameMouse = { x: 0, y: 0 };
@@ -456,7 +463,14 @@ const loop = createLoop({
       const combatMsgs = netClient.drainCombat();
       const server = applyServerCombat(combatMsgs, me, netClient.selfId);
       // F3-07: cada morte da sala vai para o feed de abates, com os nomes e cores da lista da sala.
-      for (const c of combatMsgs) if (c.type === 'death') killFeed.add(c, netClient.state.view.players);
+      for (const c of combatMsgs) {
+        if (c.type === 'death') {
+          killFeed.add(c, netClient.state.view.players);
+          if (c.by && c.by !== netClient.selfId) remotePlayers?.triggerShot(c.by);
+        } else if (c.type === 'damage' && c.role === 'victim' && c.by && c.by !== netClient.selfId) {
+          remotePlayers?.triggerShot(c.by);
+        }
+      }
       if (server.lastDamage) lastDamageTaken = server.lastDamage;
       serverHits = server.hits;
       events = scrubRemoteHits(events);
@@ -625,6 +639,7 @@ const loop = createLoop({
     // No desenho por software o jogo fica pronto no primeiro quadro, sem esperar as armas .glb (que
     // terminam de carregar depois); quem precisa delas espera window.__ARMAS_PRONTAS.
     window.__ARMAS_PRONTAS = viewmodel.loaded;
+    if (remotePlayers) window.__CORREDOR_PRONTO = remotePlayers.modelReady; // npm run visibilidade (F5-11)
     if (!window.__READY && (viewmodel.loaded || softwareGpu)) window.__READY = true;
     window.__FRAMES = (window.__FRAMES ?? 0) + 1; // quadros completos (npm run shot confere que o jogo segue)
   },
