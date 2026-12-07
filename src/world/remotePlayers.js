@@ -17,6 +17,7 @@ import { playerBox } from '../../shared/combat/playerBox.js';
 import { colorOf } from '../../shared/net/colors.js';
 import { BLOOM_SCALE, getArtQuality } from '../config/artPalette.js';
 import { limitarTexturas } from './limitarTexturas.js';
+import { createRemoteWeaponRig, preloadRemoteWeapons } from './remoteWeapons.js';
 
 const RUNNER_MODEL_URL = '/models/corredor.glb';
 
@@ -314,7 +315,8 @@ function createAvatar() {
   let rigScene = null;
   let mixer = null;
   const actions = new Map();
-  const bones = { Head: null, Chest: null, UpperArmR: null, ForearmR: null };
+  const bones = { Head: null, Chest: null, UpperArmR: null, ForearmR: null, UpperArmL: null, ForearmL: null };
+  const weaponRig = createRemoteWeaponRig(rigHolder, root);
   let currentState = null;
   let currentAction = null;
   let rigAttached = false;
@@ -346,6 +348,7 @@ function createAvatar() {
       baseMat.emissive.copy(_tmpColor);
       baseMat.emissiveIntensity = 0.03;
     }
+    weaponRig.setColor(colorHex);
   }
 
   function transitionTo(nextState, immediate = false) {
@@ -379,6 +382,7 @@ function createAvatar() {
 
   function triggerShot() {
     shootRecoil = 1.0;
+    weaponRig.triggerShot();
     const shootAction = actions.get('Shoot');
     if (shootAction && currentState !== 'Die') {
       shootAction.reset();
@@ -486,12 +490,17 @@ function createAvatar() {
           wasDead = true;
           initialized = true;
           dieTimer = 0;
-          if (rigAttached) transitionTo('Die', freezeDie);
+          if (rigAttached) {
+            transitionTo('Die', freezeDie);
+            weaponRig.onDeath();
+            if (freezeDie) weaponRig.updateDead(0.45, true);
+          }
         }
         dieTimer += stepDt;
         const showCorpse = rigAttached && (freezeDie || dieTimer < DIE_HIDE_AFTER_S);
         root.visible = showCorpse;
         tag.visible = false;
+        if (!freezeDie) weaponRig.updateDead(stepDt, showCorpse);
         if (showCorpse && mixer) {
           if (freezeDie) {
             const yaw = Number.isFinite(p.yaw) ? p.yaw : 0;
@@ -511,6 +520,7 @@ function createAvatar() {
 
       // Vivo (ou acabou de renascer).
       const justRespawned = wasDead;
+      if (justRespawned) weaponRig.onRespawn();
       wasDead = false;
       initialized = true;
       root.visible = true;
@@ -585,11 +595,17 @@ function createAvatar() {
         applyCharacterPitch(bones.Chest, rigHolder, aimPitch * 0.18 + recoilKick * 0.05);
         bones.Chest?.updateMatrixWorld(true);
         applyCharacterPitch(bones.Head, rigHolder, aimPitch * 0.62);
-        applyCharacterPitch(bones.UpperArmR, rigHolder, aimPitch * 0.82 + recoilKick * 0.22);
-        bones.UpperArmR?.updateMatrixWorld(true);
-        if (recoilKick > 1e-4) {
-          applyCharacterPitch(bones.ForearmR, rigHolder, recoilKick * 0.18);
-        }
+
+        // Arma 3D na mão com pose por arma, troca (~0,25 s), coice, clarão e IK de 2 ossos nas duas mãos.
+        weaponRig.updateAlive({
+          weaponId: p.weapon,
+          state: nextState,
+          aimPitch,
+          dt: stepDt,
+          bones,
+          frozen: Number.isFinite(p.animTime),
+          firing: !!p.firing,
+        });
 
         // Engrossa o contorno de forma discreta com a distância via morph target ThickOutline
         // e preenche o corpo à distância para o corredor nunca virar só contorno ("aramado").
@@ -642,6 +658,7 @@ function createAvatar() {
       }
       actions.clear();
       outlineMeshes.length = 0;
+      weaponRig.dispose();
       root.removeFromParent();
       neonMat.dispose();
       outlineMat.dispose();
@@ -656,8 +673,9 @@ function createAvatar() {
 export function createRemotePlayers(scene, { map = null } = {}) {
   const group = new THREE.Group();
   scene.add(group);
-  // Inicia o carregamento único do corredor.glb imediatamente.
+  // Inicia o carregamento único do corredor.glb e das 4 armas imediatamente.
   loadRunnerTemplate();
+  preloadRemoteWeapons();
   /** id -> avatar */
   const avatars = new Map();
   let lastSyncMs = 0;
@@ -736,6 +754,47 @@ export function ghostPlayers(spawn) {
     z: spawn.z + fz * (d + extraD) + fx * side,
   });
   const base = { vel: { x: 0, y: 0, z: 0 }, yaw: spawn.yaw + Math.PI, pitch: 0, weapon: 'rifle', onGround: true, wallrun: false, dead: false };
+
+  // Vitrine de armas parado: as 4 armas seguradas com as duas mãos (com clarão de tiro no Rifle).
+  if (animShowcase === 'armas-parado') {
+    const faceYaw = spawn.yaw + Math.PI - 0.55;
+    return {
+      players: [
+        { ...base, id: 'arma-rifle', pos: at(-2.1, 0.2), yaw: faceYaw + 0.15, pitch: 0.04, weapon: 'rifle', firing: true, animTime: 0.25 },
+        { ...base, id: 'arma-spray', pos: at(-0.7, 0.0), yaw: faceYaw + 0.05, pitch: 0.02, weapon: 'spray', animTime: 0.30 },
+        { ...base, id: 'arma-can', pos: at(0.7, 0.0), yaw: faceYaw - 0.05, pitch: 0.05, weapon: 'can', animTime: 0.35 },
+        { ...base, id: 'arma-sniper', pos: at(2.1, 0.2), yaw: faceYaw - 0.15, pitch: 0.02, weapon: 'sniper', animTime: 0.40 },
+      ],
+      roster: [
+        { id: 'arma-rifle', name: 'Rifle (tiro)', color: 0 },
+        { id: 'arma-spray', name: 'Spray', color: 1 },
+        { id: 'arma-can', name: 'Lata', color: 2 },
+        { id: 'arma-sniper', name: 'Sniper', color: 3 },
+      ],
+    };
+  }
+
+  // Vitrine de armas correndo: as 4 armas em corrida com as duas mãos e postura própria.
+  if (animShowcase === 'armas-correndo') {
+    const faceYaw = spawn.yaw + Math.PI - 0.55;
+    const runFx = -Math.sin(faceYaw);
+    const runFz = -Math.cos(faceYaw);
+    const vRun = { x: runFx * 9.5, y: 0, z: runFz * 9.5 };
+    return {
+      players: [
+        { ...base, id: 'run-rifle', pos: at(-2.1, 0.2), yaw: faceYaw, pitch: 0.0, weapon: 'rifle', vel: vRun, animTime: 0.16 },
+        { ...base, id: 'run-spray', pos: at(-0.7, 0.0), yaw: faceYaw, pitch: 0.02, weapon: 'spray', vel: vRun, animTime: 0.28 },
+        { ...base, id: 'run-can', pos: at(0.7, 0.0), yaw: faceYaw, pitch: 0.04, weapon: 'can', vel: vRun, animTime: 0.40 },
+        { ...base, id: 'run-sniper', pos: at(2.1, 0.2), yaw: faceYaw, pitch: 0.0, weapon: 'sniper', vel: vRun, animTime: 0.12 },
+      ],
+      roster: [
+        { id: 'run-rifle', name: 'Rifle Run', color: 0 },
+        { id: 'run-spray', name: 'Spray Run', color: 1 },
+        { id: 'run-can', name: 'Lata Run', color: 2 },
+        { id: 'run-sniper', name: 'Sniper Run', color: 3 },
+      ],
+    };
+  }
 
   // Vitrine 1: Parado, Correndo (passada alta), Pulando e Deslizando com mira.
   if (animShowcase === 'locomocao') {

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ghostPlayers, resolveAnimState, detectWallSide, RUNNER_CLIPS } from '../src/world/remotePlayers.js';
+import { WEAPON_IDS, WEAPON_POSES, STATE_WEAPON_OFFSETS, remoteSwapPose, normalizeWeaponId } from '../src/world/remoteWeapons.js';
 import { PLAYER } from '../shared/constants.js';
 import { playerBox } from '../shared/combat/playerBox.js';
 
@@ -81,4 +82,34 @@ test('Animacao jogadores: detectWallSide distingue parede a esquerda e a direita
   };
   assert.equal(detectWallSide({ pos: { x: 0, y: 0, z: 0 }, yaw: 0 }, map), 'L');
   assert.equal(detectWallSide({ pos: { x: 2.0, y: 0, z: 0 }, yaw: 0 }, map), 'R');
+});
+
+test('Armas remotas: 4 armas configuradas com grip, guarda-mao, cano e materiais WebGPU-safe', () => {
+  const code = fs.readFileSync(path.join(ROOT, 'src/world/remoteWeapons.js'), 'utf8');
+  assert.ok(!code.includes('ShaderMaterial'), 'remoteWeapons nao pode usar ShaderMaterial');
+  assert.ok(!code.includes('onBeforeCompile'), 'remoteWeapons nao pode usar onBeforeCompile');
+  for (const id of WEAPON_IDS) {
+    const p = WEAPON_POSES[id];
+    assert.ok(p && p.grip.length === 3 && p.forend.length === 3 && p.muzzle.length === 3, `pose completa para ${id}`);
+  }
+  for (const st of ['Idle', 'Walk', 'Run', 'Jump', 'Fall', 'Crouch', 'Slide', 'WallrunL', 'WallrunR']) {
+    assert.ok(STATE_WEAPON_OFFSETS[st], `ajuste de arma para estado ${st}`);
+  }
+  assert.equal(normalizeWeaponId('sniper'), 'sniper');
+  assert.equal(normalizeWeaponId('desconhecida'), 'rifle');
+});
+
+test('Armas remotas: remoteSwapPose guarda na primeira metade, troca no meio e saca na segunda', () => {
+  const start = remoteSwapPose(0);
+  const stow = remoteSwapPose(0.25);
+  const mid = remoteSwapPose(0.5);
+  const draw = remoteSwapPose(0.75);
+  const end = remoteSwapPose(1.0);
+  assert.equal(start.y, 0);
+  assert.equal(stow.swapped, false);
+  assert.ok(stow.y < 0 && stow.leftFactor < 1, 'guardando desce a arma e solta mao esquerda');
+  assert.equal(mid.swapped, true);
+  assert.ok(draw.swapped && draw.y < 0, 'sacando traz arma nova de baixo');
+  assert.equal(end.y, 0);
+  assert.equal(end.leftFactor, 1);
 });
