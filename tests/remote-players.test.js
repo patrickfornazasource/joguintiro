@@ -5,7 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ghostPlayers, resolveAnimState, detectWallSide, detectWallContact, detectRailRide, computeLandingStrength, RUNNER_CLIPS } from '../src/world/remotePlayers.js';
-import { WEAPON_IDS, WEAPON_POSES, STATE_WEAPON_OFFSETS, remoteSwapPose, normalizeWeaponId } from '../src/world/remoteWeapons.js';
+import { WEAPON_IDS, WEAPON_POSES, STATE_WEAPON_OFFSETS, remoteSwapPose, normalizeWeaponId, computeSafeWallHandTarget, WALL_HAND_CLEARANCE } from '../src/world/remoteWeapons.js';
+import { sandbox } from '../shared/maps/sandbox.js';
+import { treino } from '../shared/maps/treino.js';
 import { PLAYER } from '../shared/constants.js';
 import { playerBox } from '../shared/combat/playerBox.js';
 
@@ -131,4 +133,28 @@ test('Movimento 3p: detectWallContact retorna ponto na superficie da parede, det
   assert.equal(computeLandingStrength(2.0), 0);
   assert.ok(computeLandingStrength(7.0) > 0.2 && computeLandingStrength(7.0) < 0.6);
   assert.equal(computeLandingStrength(20.0), 1.0);
+});
+
+test('IK de parede: palma para fora da face real com folga e nunca cruza a parede (treino estacao 5 e Sandbox)', () => {
+  // Estacao 5 do treino: paredes reais em x=76.0 (face +X) e x=78.0 (face -X).
+  const cDir = detectWallContact({ pos: { x: 76.38, y: 0.72, z: -5.2 }, yaw: Math.PI }, treino);
+  assert.equal(cDir.side, 'R');
+  assert.ok(Math.abs(cDir.point.x - 76.0) < 1e-4 && cDir.normal.x === 1);
+  const tDir = computeSafeWallHandTarget(cDir, { x: 76.55, y: 1.9, z: -5.2 });
+  assert.ok(tDir.x >= 76.0 + WALL_HAND_CLEARANCE - 1e-4, 'mao direita nao pode entrar na parede x=76');
+
+  const cEsq = detectWallContact({ pos: { x: 77.62, y: 0.72, z: -6.4 }, yaw: Math.PI }, treino);
+  assert.equal(cEsq.side, 'L');
+  assert.ok(Math.abs(cEsq.point.x - 78.0) < 1e-4 && cEsq.normal.x === -1);
+  const tEsq = computeSafeWallHandTarget(cEsq, { x: 77.45, y: 1.9, z: -6.4 });
+  assert.ok(tEsq.x <= 78.0 - WALL_HAND_CLEARANCE + 1e-4, 'mao esquerda nao pode entrar na parede x=78');
+
+  // Parede real do Sandbox (x=18, face leste em x=18.25, z=-12..4).
+  const cSb = detectWallContact({ pos: { x: 18.65, y: 1.0, z: -4.0 }, yaw: 0 }, sandbox);
+  assert.equal(cSb.side, 'L');
+  assert.ok(Math.abs(cSb.point.x - 18.25) < 1e-4 && cSb.normal.x === 1);
+  // Mesmo com ombro longe (parede fora de alcance natural), a mao fica limitada e nunca atravessa.
+  const tFar = computeSafeWallHandTarget(cSb, { x: 19.2, y: 2.2, z: -4.0 });
+  assert.ok(tFar.x >= 18.25 + WALL_HAND_CLEARANCE - 1e-4);
+  assert.ok(Math.hypot(tFar.x - 19.2, tFar.y - 2.2, tFar.z + 4.0) <= 0.44);
 });

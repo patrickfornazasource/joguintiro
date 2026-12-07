@@ -302,13 +302,55 @@ export function solveTwoBoneArmIK(upperBone, lowerBone, targetWorld, poleWorld, 
 const _gripWorld = new THREE.Vector3();
 const _forendWorld = new THREE.Vector3();
 const _freeHandWorld = new THREE.Vector3();
+const _wallPole = new THREE.Vector3();
 const _poleR = new THREE.Vector3();
 const _poleL = new THREE.Vector3();
+const _shoulderWorld = new THREE.Vector3();
 const _chestWorldPos = new THREE.Vector3();
 const _rigWorldPos = new THREE.Vector3();
 const _localChestPos = new THREE.Vector3();
 const _invRigMat = new THREE.Matrix4();
 const _flashColor = new THREE.Color();
+
+/** Folga do punho para fora da face da parede: espessura da luva (~0,075 m) + 1,5 a 2 cm de margem. */
+export const WALL_HAND_CLEARANCE = 0.095;
+const MAX_NATURAL_ARM_REACH = 0.43;
+
+/**
+ * Calcula o alvo seguro do punho na parede usando a normal externa da face real:
+ * - A palma para NA superfície com ~1,5 a 2 cm de folga para fora (nunca atravessa o plano).
+ * - Se a parede estiver além do alcance natural do braço, limita o alcance sem entrar na parede.
+ */
+export function computeSafeWallHandTarget(wallContact, shoulderWorld, out = new THREE.Vector3()) {
+  if (!wallContact?.point) return null;
+  const nx = wallContact.normal?.x ?? 0;
+  const ny = wallContact.normal?.y ?? 0;
+  const nz = wallContact.normal?.z ?? 0;
+  // Ponto seguro do punho deslocado para fora da face real pela normal.
+  out.set(
+    wallContact.point.x + nx * WALL_HAND_CLEARANCE,
+    wallContact.point.y + ny * WALL_HAND_CLEARANCE,
+    wallContact.point.z + nz * WALL_HAND_CLEARANCE,
+  );
+  // Limita o alcance ao comprimento natural do braço sem jamais cruzar o plano da parede.
+  const dx = out.x - shoulderWorld.x;
+  const dy = out.y - shoulderWorld.y;
+  const dz = out.z - shoulderWorld.z;
+  const d = Math.hypot(dx, dy, dz);
+  if (d > MAX_NATURAL_ARM_REACH && d > 1e-4) {
+    const k = MAX_NATURAL_ARM_REACH / d;
+    out.set(shoulderWorld.x + dx * k, shoulderWorld.y + dy * k, shoulderWorld.z + dz * k);
+  }
+  // Garante estritamente que o ponto nunca cruze para dentro da face da parede.
+  const signed = (out.x - wallContact.point.x) * nx + (out.y - wallContact.point.y) * ny + (out.z - wallContact.point.z) * nz;
+  if (signed < WALL_HAND_CLEARANCE) {
+    const push = WALL_HAND_CLEARANCE - signed;
+    out.x += nx * push;
+    out.y += ny * push;
+    out.z += nz * push;
+  }
+  return out;
+}
 
 /**
  * Controlador das 4 armas 3D acopladas a um avatar remoto:
@@ -570,18 +612,24 @@ export function createRemoteWeaponRig(rigHolder, root) {
       _poleL.set(-0.55, _localChestPos.y - 0.32, _localChestPos.z + 0.25).applyMatrix4(rigHolder.matrixWorld);
 
       if (useLeftWeaponHand) {
-        // Arma na mão esquerda; mão direita toca a parede direita ou empurra no pulo da parede.
+        // Arma na mão esquerda; mão direita toca a superfície real da parede direita sem atravessar.
         if (bones.UpperArmL && bones.ForearmL) {
           solveTwoBoneArmIK(bones.UpperArmL, bones.ForearmL, _gripWorld, _poleL, 1.0);
         }
         if (bones.UpperArmR && bones.ForearmR) {
+          bones.UpperArmR.updateMatrixWorld(true);
+          bones.UpperArmR.getWorldPosition(_shoulderWorld);
           if (state === 'WallrunR' && wallContact?.point) {
-            _freeHandWorld.set(wallContact.point.x, wallContact.point.y, wallContact.point.z);
+            computeSafeWallHandTarget(wallContact, _shoulderWorld, _freeHandWorld);
+            // Cotovelo apontado para baixo e para trás (paralelo à parede, nunca para dentro dela).
+            _wallPole.set(0.18, _localChestPos.y - 0.55, _localChestPos.z + 0.35).applyMatrix4(rigHolder.matrixWorld);
+            solveTwoBoneArmIK(bones.UpperArmR, bones.ForearmR, _freeHandWorld, _wallPole, 0.92);
           } else {
-            const reachX = state === 'WallrunR' ? 0.44 : 0.50 + wallPush * 0.14;
-            _freeHandWorld.set(reachX, _localChestPos.y + 0.08, _localChestPos.z - 0.14).applyMatrix4(rigHolder.matrixWorld);
+            const reachX = state === 'WallrunR' ? 0.38 : 0.48 + wallPush * 0.12;
+            _freeHandWorld.set(reachX, _localChestPos.y + 0.04, _localChestPos.z - 0.16).applyMatrix4(rigHolder.matrixWorld);
+            _wallPole.set(0.22, _localChestPos.y - 0.52, _localChestPos.z + 0.32).applyMatrix4(rigHolder.matrixWorld);
+            solveTwoBoneArmIK(bones.UpperArmR, bones.ForearmR, _freeHandWorld, _wallPole, state === 'WallrunR' ? 0.90 : Math.min(1, wallPush * 1.1));
           }
-          solveTwoBoneArmIK(bones.UpperArmR, bones.ForearmR, _freeHandWorld, _poleR, state === 'WallrunR' ? 0.95 : Math.min(1, wallPush * 1.2));
         }
       } else {
         // Arma na mão direita.
@@ -590,21 +638,25 @@ export function createRemoteWeaponRig(rigHolder, root) {
         }
         if (bones.UpperArmL && bones.ForearmL) {
           if (state === 'Slide') {
-            // Deslize: mão esquerda livre estende para baixo roçando o chão!
+            // Deslize: mão esquerda livre estende para baixo perto do chão!
             _freeHandWorld.set(-0.34, 0.14, _localChestPos.z + 0.08).applyMatrix4(rigHolder.matrixWorld);
             solveTwoBoneArmIK(bones.UpperArmL, bones.ForearmL, _freeHandWorld, _poleL, 0.90);
           } else if (state === 'WallrunL') {
-            // Corrida na parede à esquerda: mão esquerda toca e desliza na parede!
+            // Corrida na parede à esquerda: mão esquerda para NA face real com folga de 1-2 cm!
+            bones.UpperArmL.updateMatrixWorld(true);
+            bones.UpperArmL.getWorldPosition(_shoulderWorld);
             if (wallContact?.point) {
-              _freeHandWorld.set(wallContact.point.x, wallContact.point.y, wallContact.point.z);
+              computeSafeWallHandTarget(wallContact, _shoulderWorld, _freeHandWorld);
             } else {
-              _freeHandWorld.set(-0.44, _localChestPos.y + 0.08, _localChestPos.z - 0.14).applyMatrix4(rigHolder.matrixWorld);
+              _freeHandWorld.set(-0.38, _localChestPos.y + 0.04, _localChestPos.z - 0.16).applyMatrix4(rigHolder.matrixWorld);
             }
-            solveTwoBoneArmIK(bones.UpperArmL, bones.ForearmL, _freeHandWorld, _poleL, 0.95);
+            _wallPole.set(-0.18, _localChestPos.y - 0.55, _localChestPos.z + 0.35).applyMatrix4(rigHolder.matrixWorld);
+            solveTwoBoneArmIK(bones.UpperArmL, bones.ForearmL, _freeHandWorld, _wallPole, 0.92);
           } else if (wallPush > 0.12 && wallPushSide === 'L') {
             // Empurrão ao pular da parede esquerda!
-            _freeHandWorld.set(-0.52 - wallPush * 0.14, _localChestPos.y + 0.06, _localChestPos.z - 0.10).applyMatrix4(rigHolder.matrixWorld);
-            solveTwoBoneArmIK(bones.UpperArmL, bones.ForearmL, _freeHandWorld, _poleL, Math.min(1, wallPush * 1.2));
+            _freeHandWorld.set(-0.48 - wallPush * 0.12, _localChestPos.y + 0.04, _localChestPos.z - 0.12).applyMatrix4(rigHolder.matrixWorld);
+            _wallPole.set(-0.22, _localChestPos.y - 0.52, _localChestPos.z + 0.32).applyMatrix4(rigHolder.matrixWorld);
+            solveTwoBoneArmIK(bones.UpperArmL, bones.ForearmL, _freeHandWorld, _wallPole, Math.min(1, wallPush * 1.1));
           } else {
             const leftBlend = cfg.leftBlend * stOff.leftScale * swap.leftFactor;
             if (leftBlend > 0.02) {

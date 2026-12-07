@@ -198,35 +198,37 @@ export function resolveAnimState(p, { wallSide = 'R', prevState = 'Idle' } = {})
 }
 
 /**
- * Descobre o lado ('L'/'R') e o ponto de contato real da mão na superfície da parede mais próxima
- * usando as caixas do mapa (sem mudar protocolo de rede).
+ * Descobre o lado ('L'/'R'), o ponto de contato e a normal externa da face real da parede mais
+ * próxima usando as caixas do mapa (sem mudar protocolo de rede).
  */
 export function detectWallContact(p, map) {
   const forcedSide = (p?.wallSide === 'L' || p?.wallSide === 'R') ? p.wallSide : null;
   const boxes = map?.boxes;
-  if (!boxes || !p?.pos) return { side: forcedSide ?? 'R', point: null, dist: Infinity };
+  if (!boxes || !p?.pos) return { side: forcedSide ?? 'R', point: null, normal: null, dist: Infinity };
 
   const yaw = Number.isFinite(p.yaw) ? p.yaw : 0;
   const fx = -Math.sin(yaw);
   const fz = -Math.cos(yaw);
   const rx = Math.cos(yaw);
   const rz = -Math.sin(yaw);
-  const handY = p.pos.y + PLAYER.HEIGHT * 0.68;
-  const probe = PLAYER.RADIUS + 0.58;
+  const handY = p.pos.y + PLAYER.HEIGHT * 0.66;
+  const probe = PLAYER.RADIUS + 0.65;
 
   let bestLeft = Infinity;
   let bestRight = Infinity;
   let leftPt = null;
   let rightPt = null;
+  let leftNormal = null;
+  let rightNormal = null;
 
   for (let i = 0; i < boxes.length; i++) {
     const b = boxes[i];
     if (b.uv && !b.solid) continue;
     if (handY < b.min.y || handY > b.max.y) continue;
 
-    // Ponto mais próximo da parede ligeiramente à frente do ombro (para a mão deslizar na frente).
-    const px = p.pos.x + fx * 0.14;
-    const pz = p.pos.z + fz * 0.14;
+    // Ponto mais próximo da parede ligeiramente à frente do ombro (para a mão deslizar à frente).
+    const px = p.pos.x + fx * 0.16;
+    const pz = p.pos.z + fz * 0.16;
     const cx = clamp(px, b.min.x, b.max.x);
     const cz = clamp(pz, b.min.z, b.max.z);
     const dx = cx - px;
@@ -234,21 +236,32 @@ export function detectWallContact(p, map) {
     const dist = Math.hypot(dx, dz);
     if (dist > probe || dist < 1e-4) continue;
 
+    // Normal da face real apontando da parede para fora (em direção ao jogador).
+    let nx = 0;
+    let nz = 0;
+    if (Math.abs(dx) >= Math.abs(dz)) {
+      nx = dx > 0 ? -1 : 1;
+    } else {
+      nz = dz > 0 ? -1 : 1;
+    }
+
     const sideDot = (dx * rx + dz * rz) / dist;
     if (sideDot > 0.35 && dist < bestRight) {
       bestRight = dist;
       rightPt = { x: cx, y: handY, z: cz };
+      rightNormal = { x: nx, y: 0, z: nz };
     } else if (sideDot < -0.35 && dist < bestLeft) {
       bestLeft = dist;
       leftPt = { x: cx, y: handY, z: cz };
+      leftNormal = { x: nx, y: 0, z: nz };
     }
   }
 
-  if (forcedSide === 'L') return { side: 'L', point: leftPt, dist: bestLeft };
-  if (forcedSide === 'R') return { side: 'R', point: rightPt, dist: bestRight };
-  if (bestLeft < bestRight) return { side: 'L', point: leftPt, dist: bestLeft };
-  if (bestRight < bestLeft) return { side: 'R', point: rightPt, dist: bestRight };
-  return { side: 'R', point: null, dist: Infinity };
+  if (forcedSide === 'L') return { side: 'L', point: leftPt, normal: leftNormal, dist: bestLeft };
+  if (forcedSide === 'R') return { side: 'R', point: rightPt, normal: rightNormal, dist: bestRight };
+  if (bestLeft < bestRight) return { side: 'L', point: leftPt, normal: leftNormal, dist: bestLeft };
+  if (bestRight < bestLeft) return { side: 'R', point: rightPt, normal: rightNormal, dist: bestRight };
+  return { side: 'R', point: null, normal: null, dist: Infinity };
 }
 
 /** Compatibilidade: devolve apenas o lado ('L' ou 'R') da parede na corrida na parede. */
