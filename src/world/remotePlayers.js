@@ -927,6 +927,26 @@ export function ghostPlayers(spawn) {
   }
 
   if (animShowcase === 'mov-parede') {
+    // Encosta os fantasmas nas duas paredes reais do corredor da estação 5 do treino
+    // (?mapa=treino&spawn=5: spawn em x=77, z=0.5, yaw=0; paredes reais em x=76.0 e x=78.0, z=-14..-4).
+    // Se aberto fora da estação 5, mantém posicionamento relativo ao spawn.
+    const inTreinoWallTower = Math.abs(spawn.x - 77) < 0.5 && Math.abs(spawn.z - 0.5) < 0.5;
+    if (inTreinoWallTower) {
+      const towardCamYaw = Math.PI; // correndo para +Z (de frente para a câmera)
+      const vToward = { x: 0, y: 0, z: 10.5 };
+      return {
+        players: [
+          // Parede real à esquerda da tela (x=76.0) fica à DIREITA de quem corre para +Z -> mão direita na parede, arma na esquerda!
+          { ...base, id: 'mov-wr', pos: { x: 76.38, y: 0.72, z: -5.2 }, yaw: towardCamYaw, pitch: 0.04, weapon: 'spray', onGround: false, wallrun: true, vel: vToward, animTime: 0.22 },
+          // Parede real à direita da tela (x=78.0) fica à ESQUERDA de quem corre para +Z -> mão esquerda na parede, arma na direita!
+          { ...base, id: 'mov-wl', pos: { x: 77.62, y: 0.72, z: -6.4 }, yaw: towardCamYaw, pitch: 0.04, weapon: 'rifle', onGround: false, wallrun: true, vel: vToward, animTime: 0.14 },
+        ],
+        roster: [
+          { id: 'mov-wr', name: 'Parede Dir (mao na parede)', color: 0 },
+          { id: 'mov-wl', name: 'Parede Esq (mao na parede)', color: 3 },
+        ],
+      };
+    }
     const faceYaw = spawn.yaw + Math.PI - 0.45;
     const runFx = -Math.sin(faceYaw);
     const runFz = -Math.cos(faceYaw);

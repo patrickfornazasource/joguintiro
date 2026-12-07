@@ -525,26 +525,26 @@ def pose_crouch_walk(t):
 
 def pose_slide(t):
     s = math.sin(t * 2.0 * math.pi)
-    # Deslize baixo de verdade: quadril bem perto do chao (-0.64 m), perna esquerda esticada
-    # a frente com calcanhar rente ao piso, joelho direito recolhido por baixo, mao esquerda
-    # estendida para baixo rocando o chao e braco direito apontado para frente.
+    # Deslize estilo FPS/beisebol: quadril baixo (-0.42 m), tronco bem erguido (nada de deitado),
+    # perna esquerda esticada a frente em diagonal ate o chao, joelho direito dobrado por baixo,
+    # cabeca olhando para a frente e mao esquerda livre perto do piso.
     rot = {
-        'Hips':      (12.0, -7.0, -14.0),
-        'Spine':     (6.0 + s * 1.0, 4.0, 6.0),
-        'Chest':     (2.0, 3.0, 10.0),
-        'Head':      (-16.0, 0.0, -4.0),
-        'UpperArmR': (AIM_ARM_R['UpperArmR'][0] - 8.0, -5.0, 10.0),
-        'ForearmR':  (AIM_ARM_R['ForearmR'][0] + 6.0, 0.0, 10.0),
-        'UpperArmL': (-18.0 + s * 2.0, 32.0, -16.0),
-        'ForearmL':  (10.0, 0.0, -8.0),
-        'ThighL':    (78.0 + s * 1.5, -5.0, 4.0),
-        'ShinL':     (-6.0, 0.0, 0.0),
-        'FootL':     (-22.0, 0.0, 0.0),
-        'ThighR':    (26.0, 18.0, -20.0),
-        'ShinR':     (-122.0, 0.0, 0.0),
-        'FootR':     (-26.0, 0.0, 0.0),
+        'Hips':      (8.0, -4.0, -8.0),
+        'Spine':     (-6.0 + s * 1.0, 2.0, 4.0),
+        'Chest':     (-6.0, 2.0, 4.0),
+        'Head':      (4.0, 0.0, -2.0),
+        'UpperArmR': (AIM_ARM_R['UpperArmR'][0], -5.0, 10.0),
+        'ForearmR':  (AIM_ARM_R['ForearmR'][0] + 4.0, 0.0, 10.0),
+        'UpperArmL': (-14.0 + s * 2.0, 28.0, -14.0),
+        'ForearmL':  (14.0, 0.0, -8.0),
+        'ThighL':    (60.0 + s * 1.5, -4.0, 4.0),
+        'ShinL':     (-14.0, 0.0, 0.0),
+        'FootL':     (-16.0, 0.0, 0.0),
+        'ThighR':    (14.0, 14.0, -16.0),
+        'ShinR':     (-104.0, 0.0, 0.0),
+        'FootR':     (-22.0, 0.0, 0.0),
     }
-    return rot, (0.0, -0.05, -0.64 + s * 0.008)
+    return rot, (0.0, -0.04, -0.42 + s * 0.008)
 
 
 def make_wallrun_pose(wall_side):

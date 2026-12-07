@@ -591,8 +591,8 @@ export function createRemoteWeaponRig(rigHolder, root) {
         if (bones.UpperArmL && bones.ForearmL) {
           if (state === 'Slide') {
             // Deslize: mão esquerda livre estende para baixo roçando o chão!
-            _freeHandWorld.set(-0.36, 0.07, _localChestPos.z + 0.06).applyMatrix4(rigHolder.matrixWorld);
-            solveTwoBoneArmIK(bones.UpperArmL, bones.ForearmL, _freeHandWorld, _poleL, 0.92);
+            _freeHandWorld.set(-0.34, 0.14, _localChestPos.z + 0.08).applyMatrix4(rigHolder.matrixWorld);
+            solveTwoBoneArmIK(bones.UpperArmL, bones.ForearmL, _freeHandWorld, _poleL, 0.90);
           } else if (state === 'WallrunL') {
             // Corrida na parede à esquerda: mão esquerda toca e desliza na parede!
             if (wallContact?.point) {
