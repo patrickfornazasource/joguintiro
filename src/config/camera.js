@@ -121,13 +121,8 @@ export const VIEWMODEL = Object.freeze({
   BOB_MAX_FREQ_SPEED: 20,
   /** Rapidez com que o balanço começa e some (1/s). */
   BOB_SMOOTH_RATE: 8,
-  /** Quanto do afundamento ao pousar (F1-18) também desce a arma (0 a 1). */
-  LAND_FACTOR: 0.6,
-  /** Movimento da arma ao deslizar, pular e cair (só visual; zerado em ?reduzir=1 / ?reduzir-efeitos=1). */
+  /** Arma no ar (sobe/desce com a velocidade vertical; só visual, zerado em ?reduzir=1). */
   MOVE_ANIM: Object.freeze({
-    SLIDE_X: -0.022,
-    SLIDE_Y: -0.028,
-    SLIDE_ROLL: 0.15,
     AIR_Y_SCALE: 0.0016,
     AIR_Y_MAX: 0.022,
     AIR_PITCH_SCALE: 0.0024,
@@ -159,7 +154,7 @@ export const VIEWMODEL = Object.freeze({
     DRAW_PITCH: -0.26,
     DRAW_ROLL: 0.14,
   }),
-  /** Articulação independente das mãos (LeftArmPivot / RightArmPivot): sacar, apoio no guarda-mão, ajuste de pegada e pouso/deslize. */
+  /** Articulação independente das mãos (LeftArmPivot / RightArmPivot): sacar, apoio no guarda-mão, ajuste de pegada e corrimão. */
   HANDS: Object.freeze({
     /** Movimento da mão direita entrando para agarrar a empunhadura ao sacar e soltar ao guardar. */
     DRAW_RIGHT_X: 0.075,
@@ -193,66 +188,7 @@ export const VIEWMODEL = Object.freeze({
       ROLL: 0.11,
       WEAPON_ROLL: -0.014,
     }),
-    /** Reação secundária dos braços ao pouso de pulo (absorção proporcional à queda) e ao deslize. */
-    LAND_ARM_Y: -0.042,
-    LAND_ARM_Z: 0.018,
-    LAND_ARM_PITCH: -0.095,
-    LAND_WEAPON_Y: -0.055,
-    LAND_WEAPON_PITCH: -0.075,
-    LAND_MIN_HEIGHT: 0.35,
-    LAND_FULL_HEIGHT: 6.5,
-    LAND_DURATION: 0.32,
-    LAND_SMOOTH_RATE: 14,
-    /** Deslize: mão livre (esquerda) desce perto do chão como apoio, com leve tremor de atrito. */
-    SLIDE_LEFT_X: -0.14,
-    SLIDE_LEFT_Y: -0.115,
-    SLIDE_LEFT_Z: -0.045,
-    SLIDE_LEFT_PITCH: -0.52,
-    SLIDE_LEFT_YAW: 0.34,
-    SLIDE_LEFT_ROLL: 0.46,
-    SLIDE_RIGHT_X: -0.012,
-    SLIDE_RIGHT_Y: -0.014,
-    SLIDE_RIGHT_ROLL: 0.07,
-    SLIDE_TREMOR_AMP: 0.0028,
-    SLIDE_TREMOR_FREQ: 44,
-    /** Corrida na parede: mão do lado da parede desliza com palma aberta e arma vai para o outro lado; empurrão ao sair. */
-    WALLRUN: Object.freeze({
-      SMOOTH_RATE: 11,
-      WEAPON_LEFT_WALL_X: 0.052,
-      WEAPON_LEFT_WALL_Y: -0.016,
-      WEAPON_LEFT_WALL_ROLL: -0.1,
-      WEAPON_RIGHT_WALL_X: -0.185,
-      WEAPON_RIGHT_WALL_Y: -0.022,
-      WEAPON_RIGHT_WALL_ROLL: 0.16,
-      LEFT_HAND_X: -0.22,
-      LEFT_HAND_Y: 0.055,
-      LEFT_HAND_Z: -0.1,
-      LEFT_HAND_PITCH: 0.34,
-      LEFT_HAND_YAW: 0.56,
-      LEFT_HAND_ROLL: 0.85,
-      RIGHT_HAND_X: 0.19,
-      RIGHT_HAND_Y: 0.085,
-      RIGHT_HAND_Z: -0.18,
-      RIGHT_HAND_PITCH: 0.36,
-      RIGHT_HAND_YAW: -0.56,
-      RIGHT_HAND_ROLL: -0.82,
-      SLIDE_OSC_AMP: 0.009,
-      SLIDE_OSC_FREQ: 10,
-      PUSH_TIME: 0.24,
-      PUSH_X: 0.075,
-      PUSH_Z: 0.045,
-      PUSH_ROLL: 0.28,
-    }),
-    /** Pulo na parede, pulo duplo e dash: puxada curta dos braços (~0,24 s). */
-    BOOST_PULL: Object.freeze({
-      TIME: 0.24,
-      WEAPON_Y: -0.032,
-      WEAPON_Z: 0.028,
-      WEAPON_PITCH: 0.07,
-      ARM_Y: -0.036,
-      ARM_Z: 0.032,
-      ARM_PITCH: 0.12,
-    }),
+    // Parede, deslize, pouso, pulo e dash: MOVIMENTO_FP (molas em src/world/movimentoFp.js).
     /** Corrimão: mão livre desliza sobre o trilho com leve vibração e arma equilibra do outro lado. */
     RAIL: Object.freeze({
       SMOOTH_RATE: 11,
@@ -304,6 +240,60 @@ export const VIEWMODEL = Object.freeze({
         }),
       }),
     }),
+  }),
+  /**
+   * Movimento em primeira pessoa (src/world/movimentoFp.js): só imagem, lê o estado do cliente.
+   * Molas: FREQ em Hz, ZETA (1 = sem passar do ponto). KICK_* são impulsos (velocidade da mola, m/s ou
+   * rad/s); o pico fica perto de KICK / (2π·FREQ). Posições no espaço da câmera da arma (m).
+   */
+  MOVIMENTO_FP: Object.freeze({
+    WEAPON_FREQ: 4.2,
+    WEAPON_ZETA: 0.62,
+    /** Mão saindo da arma e voltando (~0,16 s para chegar). */
+    HAND_FREQ: 3.2,
+    HAND_ARC: 0.035,
+    JUMP_KICK_Y: 0.62,
+    JUMP_KICK_Z: 0.22,
+    JUMP_KICK_PITCH: 1.1,
+    DASH_KICK_X: 0.55,
+    DASH_KICK_Z: 0.5,
+    DASH_KICK_ROLL: 1.4,
+    /** Pouso: mergulho só acima de LAND_MIN_HEIGHT (m de queda), cheio em LAND_FULL_HEIGHT. */
+    LAND_MIN_HEIGHT: 0.8,
+    LAND_FULL_HEIGHT: 8,
+    LAND_KICK_Y: 1.5,
+    LAND_KICK_PITCH: 2.2,
+    LAND_KICK_Z: 0.35,
+    /** Atirar com a mão da parede devolve a mão à arma por este tempo (s). */
+    FIRE_REGRIP_TIME: 0.4,
+    /**
+     * Raio da palma até a parede: [altura em relação ao olho, distância à frente] (m). À direita a
+     * palma fica mais alta e mais perto da borda, para não sumir atrás da arma.
+     */
+    WALL_RAY_L: Object.freeze([-0.1, 0.25]),
+    WALL_RAY_R: Object.freeze([-0.03, 0.22]),
+    WALL_RAY_MAX: 2.0,
+    /** Folga entre a palma e a parede (m). */
+    PALM_GAP: 0.015,
+    WALL_WEAPON_SHIFT: 0.035,
+    WALL_WEAPON_ROLL: 0.07,
+    WALL_FINGERS_UP: 0.05,
+    WALL_SHOULDER: Object.freeze([0.34, -0.36, 0.14]),
+    GLIDE_FREQ: 1.6,
+    GLIDE_AMP: 0.012,
+    PUSH_TIME: 0.22,
+    PUSH_PRESS: 0.06,
+    SLIDE_WEAPON_X: -0.012,
+    SLIDE_WEAPON_Y: -0.03,
+    SLIDE_WEAPON_ROLL: 0.22,
+    SLIDE_WEAPON_PITCH: -0.03,
+    SLIDE_HAND_POS: Object.freeze([-0.18, -0.145, -0.36]),
+    SLIDE_SHOULDER: Object.freeze([-0.3, -0.5, 0.05]),
+    VIB_AMP: 0.0018,
+    VIB_FREQ: 38,
+    CURL_WALL: Object.freeze({ Indicador: [0.05, 0.1, 0.05], Medio: [0.05, 0.1, 0.05], Anelar: [0.08, 0.12, 0.06], Minimo: [0.1, 0.15, 0.08], Polegar: [0.1, 0.1, 0.05, 0.3] }),
+    CURL_PUSH: Object.freeze({ Indicador: [-0.1, 0, 0], Medio: [-0.1, 0, 0], Anelar: [-0.08, 0, 0], Minimo: [-0.05, 0, 0], Polegar: [0, 0, 0, 0.4] }),
+    CURL_SLIDE: Object.freeze({ Indicador: [0.25, 0.35, 0.2], Medio: [0.3, 0.4, 0.2], Anelar: [0.35, 0.45, 0.25], Minimo: [0.4, 0.5, 0.25], Polegar: [0.2, 0.2, 0.1, 0.4] }),
   }),
   /** Inspecionar a arma (tecla F): gira e mostra o grafite por ~2 s; só visual, cancela ao atirar ou mover forte. */
   INSPECT: Object.freeze({

@@ -265,6 +265,10 @@ export function createBracos(cfg = VIEWMODEL) {
           _palm.lerp(ov.pos, ov.weight);
           _gq.slerp(ov.quat, ov.weight);
           if (ov.pole) _poleV.lerp(ov.pole, ov.weight);
+          // Ombro do movimento (parede/deslize): o braço entra pela borda daquele lado.
+          if (ov.shoulder && ov.shoulder.lengthSq() > 0) _S.lerp(ov.shoulder, ov.weight);
+          // Arco no caminho entre a arma e o alvo: a mão passa por fora e por baixo da arma.
+          if (ov.arc) _palm.y -= ov.arc;
         }
         solveArm(arm, _S, _palm, _gq, _poleV, ov && ov.weight > 0.5 && ov.curl ? ov.curl : g.CURL);
       }

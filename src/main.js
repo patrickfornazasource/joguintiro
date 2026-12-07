@@ -555,6 +555,8 @@ const loop = createLoop({
       onGround: me.player.onGround,
       state: me.player.state,
       wallSide,
+      wallNormal: me.player.wallrun?.normal ?? null,
+      mapBoxes: map.boxes,
       playerY: me.player.pos.y,
       velY: me.player.vel.y,
       landDip: me.landDip,
