@@ -70,7 +70,10 @@ const _darkCloth = new THREE.Color(0x343846);
  * Preenchimento do corpo na cor do jogador (F5-11): brilho próprio mínimo mesmo de perto, para o corpo
  * não virar só contorno em cinza contra painéis acesos e murais; cresce com a distância (corpo cheio).
  */
-const BODY_FILL = { tint: 0.48, jacketNear: 0.95, jacketFar: 1.1, baseNear: 0.62, baseFar: 0.72, neonLift: 0.16, baseGain: 1.5, refLum: 0.28, minScale: 0.2 };
+const BODY_FILL = {
+  tint: 0.30, jacketNear: 0.24, jacketFar: 1.3, baseNear: 0.14, baseFar: 0.85, nearDist: 4, farDist: 12,
+  neon: 1.55, neonLift: 0.22, baseGain: 1.5, refLum: 0.28, minScale: 0.2,
+};
 
 /**
  * Quanto do preenchimento cada cor precisa: o rosa (escuro em cinza) leva tudo; verde, ciano, amarelo e
@@ -357,7 +360,7 @@ function createAvatar() {
     color: 0xffffff,
     emissive: 0xffffff,
     // Forte o bastante para passar do limiar do bloom (0,80) sem estourar para branco (cor saturada).
-    emissiveIntensity: BLOOM_SCALE.PLAYER_ACCENT * 1.55,
+    emissiveIntensity: BLOOM_SCALE.PLAYER_ACCENT * BODY_FILL.neon,
     roughness: 0.22,
     metalness: 0.06,
   });
@@ -426,6 +429,8 @@ function createAvatar() {
   function applyPlayerColor(colorHex) {
     _tmpColor.set(colorHex);
     fill = bodyFillScale(_tmpColor);
+    // Cores claras (verde, ciano, amarelo, branco) com neon um pouco mais baixo: seguem saturadas e acima do bloom.
+    neonMat.emissiveIntensity = BLOOM_SCALE.PLAYER_ACCENT * BODY_FILL.neon * (0.65 + 0.35 * fill);
     neonMat.color.copy(_tmpColor).lerp(_white, BODY_FILL.neonLift * fill);
     neonMat.emissive.copy(_tmpColor).lerp(_white, BODY_FILL.neonLift * fill);
 
@@ -782,7 +787,7 @@ function createAvatar() {
           activeCamera.getWorldPosition(_camPos);
           const dist = _camPos.distanceTo(root.position);
           outlineFactor = clamp((dist - 4.0) * 0.03, 0.0, 0.5);
-          const far = clamp((dist - 4.0) / 10.0, 0.0, 1.0);
+          const far = clamp((dist - BODY_FILL.nearDist) / (BODY_FILL.farDist - BODY_FILL.nearDist), 0.0, 1.0);
           if (jacketMat) jacketMat.emissiveIntensity = fill * (BODY_FILL.jacketNear + far * (BODY_FILL.jacketFar - BODY_FILL.jacketNear));
           if (baseMat) baseMat.emissiveIntensity = fill * (BODY_FILL.baseNear + far * (BODY_FILL.baseFar - BODY_FILL.baseNear));
         }
