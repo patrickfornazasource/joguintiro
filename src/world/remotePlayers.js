@@ -226,9 +226,9 @@ export function detectWallContact(p, map) {
     if (b.uv && !b.solid) continue;
     if (handY < b.min.y || handY > b.max.y) continue;
 
-    // Ponto mais próximo da parede ligeiramente à frente do ombro (para a mão deslizar à frente).
-    const px = p.pos.x + fx * 0.16;
-    const pz = p.pos.z + fz * 0.16;
+    // Ponto mais próximo da parede à frente do ombro (para antebraço e palma deslizarem paralelos à parede).
+    const px = p.pos.x + fx * 0.34;
+    const pz = p.pos.z + fz * 0.34;
     const cx = clamp(px, b.min.x, b.max.x);
     const cz = clamp(pz, b.min.z, b.max.z);
     const dx = cx - px;
@@ -375,6 +375,7 @@ function createAvatar() {
   let baseMat = null;
   let activeCamera = null;
   const outlineMeshes = [];
+  const handMorphMeshes = [];
 
   // Reserva leve exibida apenas nos poucos milissegundos enquanto o .glb carrega.
   const fallback = new THREE.Group();
@@ -502,6 +503,10 @@ function createAvatar() {
       obj.receiveShadow = false;
       // Evita corte falso quando o corredor desliza, agacha ou cai fora da esfera de bind pose.
       obj.frustumCulled = false;
+
+      if (obj.morphTargetDictionary && ('MaoAbertaL' in obj.morphTargetDictionary || 'MaoAbertaR' in obj.morphTargetDictionary)) {
+        handMorphMeshes.push(obj);
+      }
 
       if (obj.name.endsWith('Outline')) {
         obj.material = outlineMat;
@@ -785,9 +790,20 @@ function createAvatar() {
         }
         for (let i = 0; i < outlineMeshes.length; i++) {
           const m = outlineMeshes[i];
-          if (m.morphTargetInfluences && m.morphTargetInfluences.length > 0) {
-            m.morphTargetInfluences[0] = outlineFactor;
+          const idx = m.morphTargetDictionary?.ThickOutline ?? 0;
+          if (m.morphTargetInfluences && idx < m.morphTargetInfluences.length) {
+            m.morphTargetInfluences[idx] = outlineFactor;
           }
+        }
+        // Abre a mão do lado da parede (shape key MaoAbertaL/R) somente durante a corrida na parede.
+        const openL = nextState === 'WallrunL' ? 1.0 : 0.0;
+        const openR = nextState === 'WallrunR' ? 1.0 : 0.0;
+        for (let i = 0; i < handMorphMeshes.length; i++) {
+          const m = handMorphMeshes[i];
+          const d = m.morphTargetDictionary;
+          if (!d || !m.morphTargetInfluences) continue;
+          if ('MaoAbertaL' in d) m.morphTargetInfluences[d.MaoAbertaL] = openL;
+          if ('MaoAbertaR' in d) m.morphTargetInfluences[d.MaoAbertaR] = openR;
         }
       }
 
@@ -814,6 +830,9 @@ function createAvatar() {
     get state() {
       return currentState ?? 'Idle';
     },
+    get wallMetrics() {
+      return weaponRig.wallMetrics;
+    },
     dispose() {
       disposed = true;
       templateListeners.delete(attachRig);
@@ -823,6 +842,7 @@ function createAvatar() {
       }
       actions.clear();
       outlineMeshes.length = 0;
+      handMorphMeshes.length = 0;
       weaponRig.dispose();
       root.removeFromParent();
       neonMat.dispose();
@@ -886,7 +906,7 @@ export function createRemotePlayers(scene, { map = null } = {}) {
     get modelReady() {
       return loadedTemplate !== null;
     },
-    /** Nome, cor e estado de animação de cada avatar (para captura e depuração). */
+    /** Nome, cor, estado de animação e métricas da mão na parede de cada avatar. */
     describe() {
       return [...avatars.entries()].map(([id, a]) => ({
         id,
@@ -894,6 +914,7 @@ export function createRemotePlayers(scene, { map = null } = {}) {
         color: a.color,
         visible: a.root.visible,
         state: a.state,
+        wall: a.wallMetrics?.active ? { ...a.wallMetrics } : null,
       }));
     },
   };
@@ -949,14 +970,14 @@ export function ghostPlayers(spawn) {
       const vToward = { x: 0, y: 0, z: 10.5 };
       return {
         players: [
-          // Parede real à esquerda da tela (x=76.0) fica à DIREITA de quem corre para +Z -> mão direita na parede, arma na esquerda!
+          // Parede real em x=76.0: pos.x = 76.38 -> ombro a ~0,35 m da parede, palma aberta a 0,01 m!
           { ...base, id: 'mov-wr', pos: { x: 76.38, y: 0.72, z: -5.2 }, yaw: towardCamYaw, pitch: 0.04, weapon: 'spray', onGround: false, wallrun: true, vel: vToward, animTime: 0.22 },
-          // Parede real à direita da tela (x=78.0) fica à ESQUERDA de quem corre para +Z -> mão esquerda na parede, arma na direita!
-          { ...base, id: 'mov-wl', pos: { x: 77.62, y: 0.72, z: -6.4 }, yaw: towardCamYaw, pitch: 0.04, weapon: 'rifle', onGround: false, wallrun: true, vel: vToward, animTime: 0.14 },
+          // Parede real em x=78.0: pos.x = 77.62 -> ombro a ~0,35 m da parede, palma aberta a 0,01 m!
+          { ...base, id: 'mov-wl', pos: { x: 77.62, y: 0.72, z: -7.8 }, yaw: towardCamYaw, pitch: 0.04, weapon: 'rifle', onGround: false, wallrun: true, vel: vToward, animTime: 0.14 },
         ],
         roster: [
-          { id: 'mov-wr', name: 'Parede Dir (mao na parede)', color: 0 },
-          { id: 'mov-wl', name: 'Parede Esq (mao na parede)', color: 3 },
+          { id: 'mov-wr', name: 'Parede Dir (palma na parede)', color: 0 },
+          { id: 'mov-wl', name: 'Parede Esq (palma na parede)', color: 3 },
         ],
       };
     }

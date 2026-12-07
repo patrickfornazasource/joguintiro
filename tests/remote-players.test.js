@@ -58,6 +58,9 @@ test('Animacao jogadores: corredor.glb tem esqueleto, 12 clipes, morph de contor
   for (const clip of RUNNER_CLIPS) {
     assert.ok(animNames.includes(clip), `falta clipe de animacao ${clip} no GLB`);
   }
+  const upperMeshIdx = (gltf.nodes ?? []).find((n) => n.name === 'RunnerUpper')?.mesh;
+  const targetNames = gltf.meshes?.[upperMeshIdx]?.extras?.targetNames ?? [];
+  assert.ok(targetNames.includes('MaoAbertaL') && targetNames.includes('MaoAbertaR'), 'RunnerUpper precisa de shape keys MaoAbertaL/R');
 });
 
 test('Animacao jogadores: resolveAnimState cobre todos os estados replicados sem tremedeira', () => {
@@ -156,5 +159,5 @@ test('IK de parede: palma para fora da face real com folga e nunca cruza a pared
   // Mesmo com ombro longe (parede fora de alcance natural), a mao fica limitada e nunca atravessa.
   const tFar = computeSafeWallHandTarget(cSb, { x: 19.2, y: 2.2, z: -4.0 });
   assert.ok(tFar.x >= 18.25 + WALL_HAND_CLEARANCE - 1e-4);
-  assert.ok(Math.hypot(tFar.x - 19.2, tFar.y - 2.2, tFar.z + 4.0) <= 0.44);
+  assert.ok(Math.hypot(tFar.x - 19.2, tFar.y - 2.2, tFar.z + 4.0) <= 0.52);
 });

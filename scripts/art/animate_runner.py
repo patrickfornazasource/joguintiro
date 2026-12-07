@@ -240,6 +240,34 @@ def add_outline_morph(obj, extra_inflate=0.024):
         sk.data[i].co = obj.data.vertices[i].co + n * extra_inflate
 
 
+def add_open_hand_morphs(obj):
+    """Adiciona shape keys MaoAbertaL e MaoAbertaR em RunnerUpper para mao aberta plana na corrida na parede."""
+    if not obj.data.shape_keys:
+        obj.shape_key_add(name='Basis', from_mix=False)
+
+    for side, sx in (('L', -1.0), ('R', 1.0)):
+        sk = obj.shape_key_add(name=f'MaoAberta{side}', from_mix=False)
+        sk.value = 0.0
+        wrist = Vector((sx * 0.208, 0.166, 1.042))
+        # Dobra o pulso para tras (~52 deg para fora em direcao a parede) e inclina dedos para frente e cima.
+        bend = Euler((math.radians(22.0), math.radians(-sx * 14.0), math.radians(-sx * 48.0)), 'XYZ').to_matrix()
+
+        for i, v in enumerate(obj.data.vertices):
+            co = v.co
+            if sx * co.x <= 0.125 or co.y <= 0.162 or co.z >= 1.135:
+                continue
+            w = smoothstep(0.162, 0.186, co.y)
+            rel = co - wrist
+            # Desdobra dedos fechados para frente (+Y) e achata a palma em um plano fino voltado para fora.
+            finger_w = smoothstep(0.045, 0.095, rel.y)
+            flat_x = rel.x * (1.0 - 0.52 * w) + sx * (0.010 * finger_w)
+            open_y = rel.y + 0.048 * finger_w
+            open_z = rel.z + 0.022 * finger_w
+            opened = Vector((flat_x, open_y, open_z))
+            posed = wrist + (bend @ opened)
+            sk.data[i].co = co.lerp(posed, w)
+
+
 def bind_meshes_to_armature(arm_obj, meshes):
     for o in meshes:
         bake_world_origin(o)
@@ -256,6 +284,8 @@ def bind_meshes_to_armature(arm_obj, meshes):
 
         if o.name.endswith('Outline'):
             add_outline_morph(o, extra_inflate=0.024)
+        if o.name in ('RunnerUpper', 'RunnerUpperOutline'):
+            add_open_hand_morphs(o)
 
         o.parent = arm_obj
         mod = o.modifiers.new(name='Armature', type='ARMATURE')
@@ -555,17 +585,18 @@ def make_wallrun_pose(wall_side):
         ph = t * 2.0 * math.pi
         tl, kl, fl = leg_cycle(ph, 48.0, 32.0, 86.0, 22.0, 24.0)
         tr, kr, fr = leg_cycle(ph + math.pi, 48.0, 32.0, 86.0, 22.0, 24.0)
-        bob = abs(math.cos(ph)) * 0.044 - 0.045
-        twist = math.sin(ph) * 11.0
+        bob = abs(math.cos(ph)) * 0.040 - 0.040
+        twist = math.sin(ph) * 10.0
+        # Inclinacao realista (~18 deg) mantendo o ombro do lado da parede a ~0,35-0,45 m da face.
         rot = {
-            'Hips':      (-9.0, tilt_sign * 28.0, twist),
-            'Spine':     (-6.0, -tilt_sign * 4.0, -twist * 0.6),
-            'Chest':     (-5.0, -tilt_sign * 4.0, -twist * 0.6 + 4.0),
-            'Head':      (13.0, -tilt_sign * 14.0, -4.0),
-            'UpperArmR': (AIM_ARM_R['UpperArmR'][0] + 6.0 - math.sin(ph) * 5.0, -tilt_sign * 8.0, 10.0),
+            'Hips':      (-8.0, tilt_sign * 18.0, twist),
+            'Spine':     (-5.0, -tilt_sign * 3.0, -twist * 0.6),
+            'Chest':     (-4.0, -tilt_sign * 3.0, -twist * 0.6 + 4.0),
+            'Head':      (11.0, -tilt_sign * 10.0, -4.0),
+            'UpperArmR': (AIM_ARM_R['UpperArmR'][0] + 6.0 - math.sin(ph) * 5.0, -tilt_sign * 6.0, 10.0),
             'ForearmR':  (AIM_ARM_R['ForearmR'][0] + 4.0, 0.0, 12.0),
-            'UpperArmL': (18.0 - math.sin(ph) * 24.0, 34.0 if wall_side == 'L' else 14.0, -10.0),
-            'ForearmL':  (32.0 + max(0.0, -math.sin(ph)) * 18.0, 0.0, -12.0),
+            'UpperArmL': (18.0 - math.sin(ph) * 20.0, 28.0 if wall_side == 'L' else 14.0, -10.0),
+            'ForearmL':  (30.0 + max(0.0, -math.sin(ph)) * 16.0, 0.0, -12.0),
             'ThighL':    (tl, -3.0, 3.0),
             'ShinL':     (kl, 0.0, 0.0),
             'FootL':     (fl, 0.0, 0.0),
@@ -573,7 +604,7 @@ def make_wallrun_pose(wall_side):
             'ShinR':     (kr, 0.0, 0.0),
             'FootR':     (fr, 0.0, 0.0),
         }
-        return rot, (tilt_sign * 0.10, 0.02, bob)
+        return rot, (-tilt_sign * 0.02, 0.02, bob)
 
     return fn
 

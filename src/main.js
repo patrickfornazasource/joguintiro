@@ -338,6 +338,13 @@ if (new URLSearchParams(window.location.search).get('teste') === '1') {
     chargeNote: () => combatHud.chargeNote.text,
     /** Tempo que falta de cada bloco de Tinta UV (s), e se veio do servidor (F4-03). */
     uv: () => ({ timers: uvPaint.timers.slice(), server: !!netClient?.inRoom }),
+    /** Estado dos jogadores remotos e métricas da mão na parede (só com ?teste=1). */
+    remotes: () => remotePlayers?.describe() ?? [],
+    /** Ajusta olhar da câmera (yaw, pitch em rad) para capturas de conferência (só com ?teste=1). */
+    aim: (yaw, pitch) => {
+      if (Number.isFinite(yaw)) me.look((me.yaw - yaw) / me.sensitivity, 0);
+      if (Number.isFinite(pitch)) me.look(0, (me.pitch - pitch) / me.sensitivity);
+    },
     /** Resumo das animações do cenário neon (falhas LED, poeira, vapor, pingos, ?reduzir=1). */
     scenarioAnim: () => scenarioAnim.summary(),
   };

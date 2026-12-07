@@ -245,18 +245,18 @@ function rotateBoneToDirectionWorld(bone, curWorldDir, desiredWorldDir, blend) {
 }
 
 /**
- * Aplica IK de 2 ossos em um braço (`upperBone` -> `lowerBone`) levando o punho (`handTipLocal`
- * ao longo do antebraço) até `targetWorld`, com o cotovelo voltado para `poleWorld`.
+ * Aplica IK de 2 ossos em um braço (`upperBone` -> `lowerBone`) levando o ponto da mão/punho
+ * (`tipLen` m ao longo do eixo +Y local do antebraço) até `targetWorld`, com o cotovelo voltado
+ * para `poleWorld`.
  */
-export function solveTwoBoneArmIK(upperBone, lowerBone, targetWorld, poleWorld, blend = 1.0) {
+export function solveTwoBoneArmIK(upperBone, lowerBone, targetWorld, poleWorld, blend = 1.0, tipLen = 0.24) {
   if (!upperBone || !lowerBone || blend <= 1e-4) return;
   upperBone.updateMatrixWorld(true);
   lowerBone.updateMatrixWorld(true);
 
   upperBone.getWorldPosition(_pA);
   lowerBone.getWorldPosition(_pB);
-  // Estima a ponta da mão/punho a 0.24 m ao longo do eixo +Y local do antebraço (comprimento real do Forearm).
-  _pC.set(0, 0.24, 0).applyMatrix4(lowerBone.matrixWorld);
+  _pC.set(0, tipLen, 0).applyMatrix4(lowerBone.matrixWorld);
 
   _vAB.subVectors(_pB, _pA);
   _vBC.subVectors(_pC, _pB);
@@ -265,7 +265,7 @@ export function solveTwoBoneArmIK(upperBone, lowerBone, targetWorld, poleWorld, 
   if (len1 < 1e-4 || len2 < 1e-4) return;
 
   _vAT.subVectors(targetWorld, _pA);
-  const maxReach = (len1 + len2) * 0.985;
+  const maxReach = (len1 + len2) * 0.99;
   const minReach = Math.abs(len1 - len2) + 0.03;
   const dist = Math.min(maxReach, Math.max(minReach, _vAT.length()));
   _dirAT.copy(_vAT).normalize();
@@ -292,7 +292,7 @@ export function solveTwoBoneArmIK(upperBone, lowerBone, targetWorld, poleWorld, 
 
   // Recalcula posição real do cotovelo e ponta da mão após girar o ombro, depois alinha o antebraço.
   lowerBone.getWorldPosition(_pB);
-  _pC.set(0, 0.24, 0).applyMatrix4(lowerBone.matrixWorld);
+  _pC.set(0, tipLen, 0).applyMatrix4(lowerBone.matrixWorld);
   _vBC.subVectors(_pC, _pB);
   _vAT.subVectors(targetWorld, _pB);
   rotateBoneToDirectionWorld(lowerBone, _vBC, _vAT, blend);
@@ -306,15 +306,61 @@ const _wallPole = new THREE.Vector3();
 const _poleR = new THREE.Vector3();
 const _poleL = new THREE.Vector3();
 const _shoulderWorld = new THREE.Vector3();
+const _palmWorld = new THREE.Vector3();
 const _chestWorldPos = new THREE.Vector3();
 const _rigWorldPos = new THREE.Vector3();
 const _localChestPos = new THREE.Vector3();
 const _invRigMat = new THREE.Matrix4();
 const _flashColor = new THREE.Color();
 
-/** Folga do punho para fora da face da parede: espessura da luva (~0,075 m) + 1,5 a 2 cm de margem. */
-export const WALL_HAND_CLEARANCE = 0.095;
-const MAX_NATURAL_ARM_REACH = 0.43;
+/** Comprimento do antebraço até o centro da palma da luva aberta (0,243 m antebraço + 0,052 m palma). */
+export const PALM_TIP_LEN = 0.295;
+/** Folga da palma para fora da face real da parede (1,0 cm: meta 0,5 a 1,5 cm, nunca atravessa). */
+export const WALL_HAND_CLEARANCE = 0.010;
+const MAX_NATURAL_ARM_REACH = 0.51;
+
+const _forearmAxisW = new THREE.Vector3();
+const _curPalmN = new THREE.Vector3();
+const _desPalmN = new THREE.Vector3();
+const _projCur = new THREE.Vector3();
+const _projDes = new THREE.Vector3();
+const _crossPalm = new THREE.Vector3();
+const _twistQ = new THREE.Quaternion();
+const _yAxis = new THREE.Vector3(0, 1, 0);
+
+/**
+ * Gira axialmente o antebraço em torno do próprio eixo (+Y local) para que a normal da palma
+ * fique oposta à normal externa da parede (palma plana encostada na parede, dedos para frente/cima).
+ * Devolve o ângulo residual (em graus) entre a normal da palma e -wallNormal.
+ */
+function alignPalmNormalToWall(forearmBone, side, wallNormal) {
+  if (!forearmBone || !wallNormal) return 0;
+  forearmBone.updateMatrixWorld(true);
+  // Eixo do antebraço (+Y local) e normal da palma aberta (com pulso dobrado para trás em MaoAberta).
+  const sx = side === 'R' ? 1 : -1;
+  _forearmAxisW.set(0, 1, 0).transformDirection(forearmBone.matrixWorld).normalize();
+  _curPalmN.set(sx * 0.85, 0.52, 0).normalize().transformDirection(forearmBone.matrixWorld).normalize();
+  _desPalmN.set(-wallNormal.x, -(wallNormal.y ?? 0), -wallNormal.z).normalize();
+
+  // Projeta normal atual e normal desejada no plano perpendicular ao eixo do antebraço.
+  _projCur.copy(_curPalmN).addScaledVector(_forearmAxisW, -_curPalmN.dot(_forearmAxisW));
+  _projDes.copy(_desPalmN).addScaledVector(_forearmAxisW, -_desPalmN.dot(_forearmAxisW));
+  if (_projCur.lengthSq() > 1e-6 && _projDes.lengthSq() > 1e-6) {
+    _projCur.normalize();
+    _projDes.normalize();
+    const cosA = Math.min(1, Math.max(-1, _projCur.dot(_projDes)));
+    _crossPalm.crossVectors(_projCur, _projDes);
+    const sinA = _crossPalm.dot(_forearmAxisW);
+    const twistAngle = Math.atan2(sinA, cosA);
+    _twistQ.setFromAxisAngle(_yAxis, twistAngle);
+    forearmBone.quaternion.multiply(_twistQ);
+    forearmBone.updateMatrixWorld(true);
+  }
+
+  _curPalmN.set(sx * 0.85, 0.52, 0).normalize().transformDirection(forearmBone.matrixWorld).normalize();
+  const dot = Math.min(1, Math.max(-1, _curPalmN.dot(_desPalmN)));
+  return (Math.acos(dot) * 180) / Math.PI;
+}
 
 /**
  * Calcula o alvo seguro do punho na parede usando a normal externa da face real:
@@ -403,6 +449,7 @@ export function createRemoteWeaponRig(rigHolder, root) {
   const dropPos = new THREE.Vector3();
   const dropVel = new THREE.Vector3();
   const dropRot = new THREE.Euler();
+  const wallMetrics = { active: false, side: null, wallPoint: null, palmPos: null, shoulderDist: null, palmDist: null, palmAngleDeg: null };
   let disposed = false;
 
   function attachWeaponMesh(id, tpl) {
@@ -440,6 +487,9 @@ export function createRemoteWeaponRig(rigHolder, root) {
     },
     get swapping() {
       return swapping;
+    },
+    get wallMetrics() {
+      return wallMetrics;
     },
     setColor(colorHex) {
       _flashColor.set(colorHex).lerp(new THREE.Color(0xfff4d0), 0.65);
@@ -611,6 +661,7 @@ export function createRemoteWeaponRig(rigHolder, root) {
       _poleR.set(0.55, _localChestPos.y - 0.28, _localChestPos.z + 0.35).applyMatrix4(rigHolder.matrixWorld);
       _poleL.set(-0.55, _localChestPos.y - 0.32, _localChestPos.z + 0.25).applyMatrix4(rigHolder.matrixWorld);
 
+      wallMetrics.active = false;
       if (useLeftWeaponHand) {
         // Arma na mão esquerda; mão direita toca a superfície real da parede direita sem atravessar.
         if (bones.UpperArmL && bones.ForearmL) {
@@ -620,15 +671,30 @@ export function createRemoteWeaponRig(rigHolder, root) {
           bones.UpperArmR.updateMatrixWorld(true);
           bones.UpperArmR.getWorldPosition(_shoulderWorld);
           if (state === 'WallrunR' && wallContact?.point) {
-            computeSafeWallHandTarget(wallContact, _shoulderWorld, _freeHandWorld);
-            // Cotovelo apontado para baixo e para trás (paralelo à parede, nunca para dentro dela).
+            // Alinha a altura do toque exatamente à altura do ombro, um pouco à frente do corpo.
+            const contactAtShoulder = {
+              point: { x: wallContact.point.x, y: _shoulderWorld.y, z: wallContact.point.z },
+              normal: wallContact.normal,
+            };
+            computeSafeWallHandTarget(contactAtShoulder, _shoulderWorld, _freeHandWorld);
             _wallPole.set(0.18, _localChestPos.y - 0.55, _localChestPos.z + 0.35).applyMatrix4(rigHolder.matrixWorld);
-            solveTwoBoneArmIK(bones.UpperArmR, bones.ForearmR, _freeHandWorld, _wallPole, 0.92);
+            solveTwoBoneArmIK(bones.UpperArmR, bones.ForearmR, _freeHandWorld, _wallPole, 1.0, PALM_TIP_LEN);
+            const angleDeg = alignPalmNormalToWall(bones.ForearmR, 'R', wallContact.normal);
+            _palmWorld.set(0, PALM_TIP_LEN, 0).applyMatrix4(bones.ForearmR.matrixWorld);
+            const nx = wallContact.normal?.x ?? 0;
+            const nz = wallContact.normal?.z ?? 0;
+            wallMetrics.active = true;
+            wallMetrics.side = 'R';
+            wallMetrics.wallPoint = { ...contactAtShoulder.point };
+            wallMetrics.palmPos = { x: _palmWorld.x, y: _palmWorld.y, z: _palmWorld.z };
+            wallMetrics.shoulderDist = (_shoulderWorld.x - contactAtShoulder.point.x) * nx + (_shoulderWorld.z - contactAtShoulder.point.z) * nz;
+            wallMetrics.palmDist = (_palmWorld.x - contactAtShoulder.point.x) * nx + (_palmWorld.z - contactAtShoulder.point.z) * nz;
+            wallMetrics.palmAngleDeg = angleDeg;
           } else {
             const reachX = state === 'WallrunR' ? 0.38 : 0.48 + wallPush * 0.12;
             _freeHandWorld.set(reachX, _localChestPos.y + 0.04, _localChestPos.z - 0.16).applyMatrix4(rigHolder.matrixWorld);
             _wallPole.set(0.22, _localChestPos.y - 0.52, _localChestPos.z + 0.32).applyMatrix4(rigHolder.matrixWorld);
-            solveTwoBoneArmIK(bones.UpperArmR, bones.ForearmR, _freeHandWorld, _wallPole, state === 'WallrunR' ? 0.90 : Math.min(1, wallPush * 1.1));
+            solveTwoBoneArmIK(bones.UpperArmR, bones.ForearmR, _freeHandWorld, _wallPole, state === 'WallrunR' ? 0.90 : Math.min(1, wallPush * 1.1), PALM_TIP_LEN);
           }
         }
       } else {
@@ -642,21 +708,38 @@ export function createRemoteWeaponRig(rigHolder, root) {
             _freeHandWorld.set(-0.34, 0.14, _localChestPos.z + 0.08).applyMatrix4(rigHolder.matrixWorld);
             solveTwoBoneArmIK(bones.UpperArmL, bones.ForearmL, _freeHandWorld, _poleL, 0.90);
           } else if (state === 'WallrunL') {
-            // Corrida na parede à esquerda: mão esquerda para NA face real com folga de 1-2 cm!
+            // Corrida na parede à esquerda: palma para NA face real com folga de 2 cm!
             bones.UpperArmL.updateMatrixWorld(true);
             bones.UpperArmL.getWorldPosition(_shoulderWorld);
             if (wallContact?.point) {
-              computeSafeWallHandTarget(wallContact, _shoulderWorld, _freeHandWorld);
+              const contactAtShoulder = {
+                point: { x: wallContact.point.x, y: _shoulderWorld.y, z: wallContact.point.z },
+                normal: wallContact.normal,
+              };
+              computeSafeWallHandTarget(contactAtShoulder, _shoulderWorld, _freeHandWorld);
+              _wallPole.set(-0.18, _localChestPos.y - 0.55, _localChestPos.z + 0.35).applyMatrix4(rigHolder.matrixWorld);
+              solveTwoBoneArmIK(bones.UpperArmL, bones.ForearmL, _freeHandWorld, _wallPole, 1.0, PALM_TIP_LEN);
+              const angleDeg = alignPalmNormalToWall(bones.ForearmL, 'L', wallContact.normal);
+              _palmWorld.set(0, PALM_TIP_LEN, 0).applyMatrix4(bones.ForearmL.matrixWorld);
+              const nx = wallContact.normal?.x ?? 0;
+              const nz = wallContact.normal?.z ?? 0;
+              wallMetrics.active = true;
+              wallMetrics.side = 'L';
+              wallMetrics.wallPoint = { ...contactAtShoulder.point };
+              wallMetrics.palmPos = { x: _palmWorld.x, y: _palmWorld.y, z: _palmWorld.z };
+              wallMetrics.shoulderDist = (_shoulderWorld.x - contactAtShoulder.point.x) * nx + (_shoulderWorld.z - contactAtShoulder.point.z) * nz;
+              wallMetrics.palmDist = (_palmWorld.x - contactAtShoulder.point.x) * nx + (_palmWorld.z - contactAtShoulder.point.z) * nz;
+              wallMetrics.palmAngleDeg = angleDeg;
             } else {
               _freeHandWorld.set(-0.38, _localChestPos.y + 0.04, _localChestPos.z - 0.16).applyMatrix4(rigHolder.matrixWorld);
+              _wallPole.set(-0.18, _localChestPos.y - 0.55, _localChestPos.z + 0.35).applyMatrix4(rigHolder.matrixWorld);
+              solveTwoBoneArmIK(bones.UpperArmL, bones.ForearmL, _freeHandWorld, _wallPole, 0.90, PALM_TIP_LEN);
             }
-            _wallPole.set(-0.18, _localChestPos.y - 0.55, _localChestPos.z + 0.35).applyMatrix4(rigHolder.matrixWorld);
-            solveTwoBoneArmIK(bones.UpperArmL, bones.ForearmL, _freeHandWorld, _wallPole, 0.92);
           } else if (wallPush > 0.12 && wallPushSide === 'L') {
             // Empurrão ao pular da parede esquerda!
             _freeHandWorld.set(-0.48 - wallPush * 0.12, _localChestPos.y + 0.04, _localChestPos.z - 0.12).applyMatrix4(rigHolder.matrixWorld);
             _wallPole.set(-0.22, _localChestPos.y - 0.52, _localChestPos.z + 0.32).applyMatrix4(rigHolder.matrixWorld);
-            solveTwoBoneArmIK(bones.UpperArmL, bones.ForearmL, _freeHandWorld, _wallPole, Math.min(1, wallPush * 1.1));
+            solveTwoBoneArmIK(bones.UpperArmL, bones.ForearmL, _freeHandWorld, _wallPole, Math.min(1, wallPush * 1.1), PALM_TIP_LEN);
           } else {
             const leftBlend = cfg.leftBlend * stOff.leftScale * swap.leftFactor;
             if (leftBlend > 0.02) {
