@@ -71,8 +71,14 @@ const BLOCKED_WARNING_MS = 3000; // arquivo barrado: o aviso precisa sair bem an
 const VIEWPORT = { width: 1280, height: 720 };
 const FIRE_SETTLE_MS = 1500; // depois de cada tiro: a lata voa, explode e a explosão some
 const CLICK_SETTLE_MS = 400; // depois do clique, tempo para a tela inicial sumir e a imagem assentar
-const RESPAWN_SETTLE_MS = 700; // depois do tempo de renascer, margem para o jogo assentar
-const RESPAWN_SLOW_EXTRA_MS = 5000; // máquina lenta (CI com poucos quadros por segundo): espera a mais até renascer
+// --morrer: espera pelo estado do jogo (morte contada, jogador vivo de novo), não por tempo fixo.
+// O prazo só serve para não ficar preso: no desenho por software (CI) o jogo faz menos de 1 quadro
+// por segundo e o relógio do jogo anda bem mais devagar que o da parede.
+const DEATH_COUNT_TIMEOUT_MS = 10_000; // com placa de vídeo: até o jogo contar a morte
+const DEATH_COUNT_TIMEOUT_SOFTWARE_MS = 60_000; // desenho por software
+const RESPAWN_TIMEOUT_MS = Math.ceil(HEALTH.RESPAWN_DELAY * 1000) + 10_000; // com placa: até renascer
+const RESPAWN_TIMEOUT_SOFTWARE_MS = 180_000; // desenho por software
+const RESPAWN_SETTLE_FRAMES = 3; // quadros do jogo depois de renascer, para as contagens assentarem
 
 function parseArgs(argv) {
   const opts = { urlParams: '', out: 'shot.png', click: true, keys: [], hold: [], texts: [], fireAll: false, deaths: 0, noWebgl: false, browser: 'chromium', dev: false, block: '', webgpu: false, aura: false, uv: false, uvWarn: false, paintTrail: false, uvReveal: false, speedFx: false, shotFx: false };
@@ -172,19 +178,32 @@ async function dieRepeatedly(page, n) {
   const stats = () => page.evaluate(() => window.__teste?.stats() ?? null);
   const start = await stats();
   if (!start) return ['window.__teste não existe (o jogo não abriu com ?teste=1)'];
+  const software = await page.evaluate(() => window.__SOFTWARE === true).catch(() => false);
+  const countTimeout = software ? DEATH_COUNT_TIMEOUT_SOFTWARE_MS : DEATH_COUNT_TIMEOUT_MS;
+  const respawnTimeout = software ? RESPAWN_TIMEOUT_SOFTWARE_MS : RESPAWN_TIMEOUT_MS;
+  const waitState = (fn, arg, timeout) =>
+    page.waitForFunction(fn, arg, { timeout, polling: 100 }).then(() => true, () => false);
   let ref = null;
   for (let k = 1; k <= n; k++) {
     // Atira um pouco nesta vida (traços e marcador), como numa partida.
     await page.mouse.down();
     await page.waitForTimeout(150);
     await page.mouse.up();
+    const t0 = Date.now();
     await page.evaluate(() => window.__teste.kill());
-    await page.waitForTimeout(Math.ceil(HEALTH.RESPAWN_DELAY * 1000) + RESPAWN_SETTLE_MS);
-    // Numa máquina lenta o relógio do jogo anda menos que o da parede: espera o renascer de verdade.
-    await page
-      .waitForFunction((k) => { const t = window.__teste?.stats(); return t && !t.dead && t.deaths >= k; }, k, { timeout: RESPAWN_SLOW_EXTRA_MS })
-      .catch(() => {});
+    // 1. Espera o jogo contar esta morte (não segue adiante antes).
+    const counted = await waitState((k) => (window.__teste?.stats()?.deaths ?? 0) >= k, k, countTimeout);
+    const tCount = Date.now() - t0;
+    // 2. Espera o jogador estar vivo de novo, pelo estado do jogo (não por tempo fixo de relógio).
+    const alive = counted && (await waitState((k) => { const t = window.__teste?.stats(); return t && !t.dead && t.deaths >= k; }, k, respawnTimeout));
+    const tAlive = Date.now() - t0;
+    // 3. Alguns quadros do jogo depois de renascer, para as contagens assentarem.
+    if (alive) {
+      const f0 = await page.evaluate(() => window.__FRAMES ?? 0);
+      await waitState(({ f0, m }) => (window.__FRAMES ?? 0) >= f0 + m, { f0, m: RESPAWN_SETTLE_FRAMES }, respawnTimeout);
+    }
     const s = await stats();
+    console.log(`Morte ${k}: contada em ${(tCount / 1000).toFixed(1)} s, ${alive ? `renasceu em ${(tAlive / 1000).toFixed(1)} s` : 'não renasceu no prazo'} (quadro ${s.frames}${software ? ', desenho por software' : ''})`);
     if (s.dead) errors.push(`morte ${k}: o jogador não renasceu`);
     if (s.deaths !== k) errors.push(`morte ${k}: o jogo contou ${s.deaths} morte(s)`);
     if (k === 1) ref = s;
