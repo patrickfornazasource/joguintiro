@@ -232,6 +232,13 @@ window.addEventListener('keydown', (e) => {
   me.respawnNearest();
   circuit?.reset();
 });
+// F: inspeciona a arma na tela (~2 s, só visual; cancela ao atirar ou mover forte).
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyF' || e.repeat || me.dead) return;
+  const tag = e.target?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+  viewmodel.triggerInspect();
+});
 const deg = (rad) => Math.round((rad * 180) / Math.PI);
 const tracers = createTracers(scene);
 const targetMeshes = createTargetMeshes(scene, targets);

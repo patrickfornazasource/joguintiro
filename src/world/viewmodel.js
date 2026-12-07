@@ -47,6 +47,13 @@ const GLB_WEAPONS = Object.freeze({
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const smoothstep = (t) => {
+  const u = clamp01(t);
+  return u * u * (3 - 2 * u);
+};
+const lerpNum = (a, b, t) => a + (b - a) * t;
+
+const ZERO_POSE = Object.freeze({ x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 });
 
 /**
  * Força do coice no tempo t (s) desde o tiro: 0 antes e depois, 1 no pico.
@@ -102,6 +109,240 @@ export function switchPose(progress, cfg = VIEWMODEL, reduced = false) {
     pitch: sw.DRAW_PITCH * e * tilt,
     roll: sw.DRAW_ROLL * e * tilt,
     phase: 'draw',
+  };
+}
+
+/**
+ * Coreografia independente das mãos ao sacar/guardar (~0,30 s):
+ * - Guardar: mão esquerda (apoio) solta primeiro para baixo-esquerda; direita abaixa a arma.
+ * - Sacar: mão direita entra de baixo-direita agarrando a empunhadura e trazendo a arma;
+ *   mão esquerda entra logo em seguida e assenta firme no guarda-mão.
+ */
+export function switchHandPoses(progress, cfg = VIEWMODEL, reduced = false) {
+  const sw = cfg.SWITCH ?? VIEWMODEL.SWITCH;
+  const h = cfg.HANDS ?? VIEWMODEL.HANDS;
+  if (!(progress > 0) || progress >= 1) {
+    return { left: ZERO_POSE, right: ZERO_POSE };
+  }
+  const scale = reduced ? 0.45 : 1;
+  if (progress < sw.STOW_RATIO) {
+    const u = progress / sw.STOW_RATIO;
+    // Mão esquerda solta mais cedo no guardar
+    const lOut = smoothstep(u / 0.72) * scale;
+    const rOut = smoothstep(Math.max(0, (u - 0.35) / 0.65)) * 0.4 * scale;
+    return {
+      left: {
+        x: h.DRAW_LEFT_X * lOut,
+        y: h.DRAW_LEFT_Y * lOut,
+        z: h.DRAW_LEFT_Z * lOut,
+        rx: h.DRAW_LEFT_PITCH * lOut,
+        ry: h.DRAW_LEFT_YAW * lOut,
+        rz: h.DRAW_LEFT_ROLL * lOut,
+      },
+      right: {
+        x: h.DRAW_RIGHT_X * rOut,
+        y: h.DRAW_RIGHT_Y * rOut,
+        z: h.DRAW_RIGHT_Z * rOut,
+        rx: h.DRAW_RIGHT_PITCH * rOut,
+        ry: 0,
+        rz: h.DRAW_RIGHT_ROLL * rOut,
+      },
+    };
+  }
+  const u = (progress - sw.STOW_RATIO) / (1 - sw.STOW_RATIO);
+  // Mão direita entra primeiro e agarra a empunhadura (0..0.48), puxando a arma para a posição
+  const rIn = (1 - smoothstep(u / 0.48)) * scale;
+  // Mão esquerda entra de baixo-esquerda e assenta no guarda-mão (0.10..0.86) com leve encaixe final
+  const lIn = (1 - smoothstep((u - 0.1) / 0.76)) * scale;
+  const settle = u > 0.78 ? Math.sin(Math.PI * ((u - 0.78) / 0.22)) * 0.008 * scale : 0;
+  return {
+    left: {
+      x: h.DRAW_LEFT_X * lIn,
+      y: h.DRAW_LEFT_Y * lIn - settle,
+      z: h.DRAW_LEFT_Z * lIn,
+      rx: h.DRAW_LEFT_PITCH * lIn,
+      ry: h.DRAW_LEFT_YAW * lIn,
+      rz: h.DRAW_LEFT_ROLL * lIn,
+    },
+    right: {
+      x: h.DRAW_RIGHT_X * rIn,
+      y: h.DRAW_RIGHT_Y * rIn,
+      z: h.DRAW_RIGHT_Z * rIn,
+      rx: h.DRAW_RIGHT_PITCH * rIn,
+      ry: 0,
+      rz: h.DRAW_RIGHT_ROLL * rIn,
+    },
+  };
+}
+
+/**
+ * Reação da mão de apoio (esquerda) no guarda-mão durante o recuo (mais marcada no Rifle e no Sniper).
+ */
+export function supportHandRecoilPose(recoilK, weaponId, cfg = VIEWMODEL, reduced = false) {
+  if (!(recoilK > 0)) return ZERO_POSE;
+  const h = cfg.HANDS ?? VIEWMODEL.HANDS;
+  const spec = h.SUPPORT_RECOIL?.[weaponId] ?? h.SUPPORT_RECOIL?.rifle;
+  if (!spec) return ZERO_POSE;
+  const scale = reduced ? 0.45 : 1;
+  const k = clamp01(recoilK) * scale;
+  return {
+    x: 0,
+    y: spec.Y * k,
+    z: spec.Z * k,
+    rx: spec.PITCH * k,
+    ry: 0,
+    rz: spec.ROLL * k,
+  };
+}
+
+/**
+ * Pequeno ajuste raro de pegada depois de uma rajada ou disparo pesado (0..1).
+ * No Rifle e Sniper a mão de apoio ajeita no guarda-mão; no Spray e Lata a mão direita ajusta de leve.
+ */
+export function regripPose(progress, weaponId, cfg = VIEWMODEL, reduced = false) {
+  if (!(progress > 0) || progress >= 1) {
+    return { left: ZERO_POSE, right: ZERO_POSE, weaponRoll: 0 };
+  }
+  const rg = (cfg.HANDS ?? VIEWMODEL.HANDS).REGRIP;
+  const scale = reduced ? 0.35 : 1;
+  // Curva suave de levantar/reassentar (pico em 0,42, assento firme no final)
+  const lift = Math.sin(Math.PI * Math.pow(progress, 0.85)) * scale;
+  const shift = Math.sin(Math.PI * 2 * progress) * 0.5 * scale;
+  const isTwoHandedLong = weaponId === 'rifle' || weaponId === 'sniper';
+  if (isTwoHandedLong) {
+    return {
+      left: {
+        x: -0.004 * lift,
+        y: rg.LIFT_Y * lift,
+        z: rg.SHIFT_Z * shift,
+        rx: 0.05 * lift,
+        ry: 0,
+        rz: rg.ROLL * lift,
+      },
+      right: ZERO_POSE,
+      weaponRoll: rg.WEAPON_ROLL * lift,
+    };
+  }
+  return {
+    left: ZERO_POSE,
+    right: {
+      x: 0.004 * lift,
+      y: rg.LIFT_Y * 0.75 * lift,
+      z: rg.SHIFT_Z * 0.6 * shift,
+      rx: -0.04 * lift,
+      ry: 0,
+      rz: -rg.ROLL * 0.7 * lift,
+    },
+    weaponRoll: -rg.WEAPON_ROLL * 0.7 * lift,
+  };
+}
+
+/**
+ * Inspecionar a arma (tecla F, ~2 s): gira e mostra o grafite lateral e depois o trilho neon superior.
+ * Só visual; cancela ao atirar ou mover forte.
+ */
+export function inspectPose(progress, cfg = VIEWMODEL, reduced = false) {
+  if (!(progress > 0) || progress >= 1) {
+    return { weapon: ZERO_POSE, left: ZERO_POSE, right: ZERO_POSE };
+  }
+  const ins = cfg.INSPECT ?? VIEWMODEL.INSPECT;
+  const rotScale = reduced ? 0.6 : 1;
+  let wx = 0, wy = 0, wz = 0, wrx = 0, wry = 0, wrz = 0;
+  let lx = 0, ly = 0, lz = 0, lrx = 0, lry = 0, lrz = 0;
+  let rx = 0, ry = 0, rz = 0, rrx = 0, rry = 0, rrz = 0;
+
+  if (progress < 0.22) {
+    // 1. Levanta e gira a lateral esquerda (grafite) para a câmera
+    const u = smoothstep(progress / 0.22);
+    wx = ins.LEFT_VIEW_X * u;
+    wy = ins.LEFT_VIEW_Y * u;
+    wz = ins.LEFT_VIEW_Z * u;
+    wrx = ins.LEFT_VIEW_PITCH * u * rotScale;
+    wry = ins.LEFT_VIEW_YAW * u * rotScale;
+    wrz = ins.LEFT_VIEW_ROLL * u * rotScale;
+    lx = -0.025 * u;
+    ly = -0.022 * u;
+    lz = 0.042 * u;
+    lrz = 0.14 * u * rotScale;
+  } else if (progress < 0.56) {
+    // 2. Segura e desliza devagar mostrando os adesivos e grafites da lateral
+    const u = smoothstep((progress - 0.22) / 0.34);
+    wx = ins.LEFT_VIEW_X - 0.012 * u;
+    wy = ins.LEFT_VIEW_Y + 0.008 * Math.sin(Math.PI * u);
+    wz = ins.LEFT_VIEW_Z + 0.01 * u;
+    wrx = (ins.LEFT_VIEW_PITCH + 0.06 * u) * rotScale;
+    wry = (ins.LEFT_VIEW_YAW + 0.12 * u) * rotScale;
+    wrz = (ins.LEFT_VIEW_ROLL - 0.05 * u) * rotScale;
+    lx = -0.025 - 0.008 * u;
+    ly = -0.022;
+    lz = 0.042 + 0.01 * u;
+    lrz = 0.14 * rotScale;
+  } else if (progress < 0.84) {
+    // 3. Gira para o outro lado mostrando o trilho neon superior e a outra lateral; mão esquerda afasta de leve
+    const u = smoothstep((progress - 0.56) / 0.28);
+    wx = lerpNum(ins.LEFT_VIEW_X - 0.012, ins.TOP_VIEW_X, u);
+    wy = lerpNum(ins.LEFT_VIEW_Y, ins.TOP_VIEW_Y, u);
+    wz = lerpNum(ins.LEFT_VIEW_Z + 0.01, ins.TOP_VIEW_Z, u);
+    wrx = lerpNum(ins.LEFT_VIEW_PITCH + 0.06, ins.TOP_VIEW_PITCH, u) * rotScale;
+    wry = lerpNum(ins.LEFT_VIEW_YAW + 0.12, ins.TOP_VIEW_YAW, u) * rotScale;
+    wrz = lerpNum(ins.LEFT_VIEW_ROLL - 0.05, ins.TOP_VIEW_ROLL, u) * rotScale;
+    lx = lerpNum(-0.033, -0.072, u);
+    ly = lerpNum(-0.022, -0.095, u);
+    lz = lerpNum(0.052, 0.065, u);
+    lrx = -0.22 * u * rotScale;
+    lrz = lerpNum(0.14, 0.28, u) * rotScale;
+    rx = 0.008 * u;
+    rrz = -0.1 * u * rotScale;
+  } else {
+    // 4. Volta suave à posição pronta e a mão esquerda reassenta no guarda-mão
+    const u = 1 - smoothstep((progress - 0.84) / 0.16);
+    wx = ins.TOP_VIEW_X * u;
+    wy = ins.TOP_VIEW_Y * u;
+    wz = ins.TOP_VIEW_Z * u;
+    wrx = ins.TOP_VIEW_PITCH * u * rotScale;
+    wry = ins.TOP_VIEW_YAW * u * rotScale;
+    wrz = ins.TOP_VIEW_ROLL * u * rotScale;
+    lx = -0.072 * u;
+    ly = -0.095 * u;
+    lz = 0.065 * u;
+    lrx = -0.22 * u * rotScale;
+    lrz = 0.28 * u * rotScale;
+    rx = 0.008 * u;
+    rrz = -0.1 * u * rotScale;
+  }
+
+  return {
+    weapon: { x: wx, y: wy, z: wz, rx: wrx, ry: wry, rz: wrz },
+    left: { x: lx, y: ly, z: lz, rx: lrx, ry: lry, rz: lrz },
+    right: { x: rx, y: ry, z: rz, rx: rrx, ry: rry, rz: rrz },
+  };
+}
+
+/**
+ * Reação secundária dos braços ao pouso de pulo e ao deslize (zerada em ?reduzir=1).
+ */
+export function armReactionPose(landImpact, slideBlend, cfg = VIEWMODEL, reduced = false) {
+  if (reduced) return { left: ZERO_POSE, right: ZERO_POSE };
+  const h = cfg.HANDS ?? VIEWMODEL.HANDS;
+  const land = clamp01(landImpact);
+  const sl = clamp01(slideBlend);
+  return {
+    left: {
+      x: h.SLIDE_LEFT_X * sl,
+      y: h.LAND_ARM_Y * land + h.SLIDE_LEFT_Y * sl,
+      z: h.LAND_ARM_Z * land + h.SLIDE_LEFT_Z * sl,
+      rx: h.LAND_ARM_PITCH * land,
+      ry: 0,
+      rz: h.SLIDE_LEFT_ROLL * sl,
+    },
+    right: {
+      x: h.SLIDE_RIGHT_X * sl,
+      y: h.LAND_ARM_Y * 0.85 * land + h.SLIDE_RIGHT_Y * sl,
+      z: h.LAND_ARM_Z * 0.8 * land,
+      rx: h.LAND_ARM_PITCH * 0.85 * land,
+      ry: 0,
+      rz: h.SLIDE_RIGHT_ROLL * sl,
+    },
   };
 }
 
@@ -370,10 +611,24 @@ export function createViewmodel(cfg = VIEWMODEL) {
   const materials = createWeaponMaterials();
   const models = {};
   const neons = {};
+  const rigs = {};
   for (const id of Object.keys(cfg.COLORS)) {
     const neon = new THREE.MeshStandardMaterial({ color: NEON_BASE, emissive: cfg.COLORS[id], emissiveIntensity: cfg.GLOW_MIN });
     neons[id] = neon;
     models[id] = buildPunkWeapon(id, materials, neon);
+    const leftFallback = new THREE.Group();
+    leftFallback.name = 'LeftArmPivot';
+    const rightFallback = new THREE.Group();
+    rightFallback.name = 'RightArmPivot';
+    models[id].add(leftFallback, rightFallback);
+    rigs[id] = {
+      left: leftFallback,
+      right: rightFallback,
+      leftRestPos: leftFallback.position.clone(),
+      leftRestRot: leftFallback.rotation.clone(),
+      rightRestPos: rightFallback.position.clone(),
+      rightRestRot: rightFallback.rotation.clone(),
+    };
     models[id].visible = false;
     holder.add(models[id]);
   }
@@ -431,11 +686,20 @@ export function createViewmodel(cfg = VIEWMODEL) {
   let recoil = null; // { kind, t }
   let handPulse = null; // { kind, t }
   let switchState = null; // { from, to, t }
+  let inspectState = null; // { t, cancelling, weight }
+  let regripState = null; // { weaponId, t }
+  let pendingRegrip = null; // { weaponId, delay }
+  let regripShotCount = 0;
+  let elapsed = 0;
+  let lastRegripAt = -100;
   let phase = 0;
   let amp = 0;
   let slideBlend = 0;
   let airY = 0;
   let airPitch = 0;
+  let wasAirborne = false;
+  let lastVelY = 0;
+  let landArmImpact = 0;
   let swayX = 0;
   let swayY = 0;
   let swayYaw = 0;
@@ -448,6 +712,38 @@ export function createViewmodel(cfg = VIEWMODEL) {
   const mvCfg = cfg.MOVE_ANIM ?? VIEWMODEL.MOVE_ANIM;
   const swayCfg = cfg.SWAY ?? VIEWMODEL.SWAY;
   const hpCfg = cfg.HAND_PULSE ?? VIEWMODEL.HAND_PULSE;
+  const handsCfg = cfg.HANDS ?? VIEWMODEL.HANDS;
+  const inspectCfg = cfg.INSPECT ?? VIEWMODEL.INSPECT;
+
+  function resetArmRig(id) {
+    const rig = rigs[id];
+    if (!rig) return;
+    if (rig.left) {
+      rig.left.position.copy(rig.leftRestPos);
+      rig.left.rotation.copy(rig.leftRestRot);
+    }
+    if (rig.right) {
+      rig.right.position.copy(rig.rightRestPos);
+      rig.right.rotation.copy(rig.rightRestRot);
+    }
+  }
+
+  function applyArmRig(id, lx, ly, lz, lrx, lry, lrz, rx, ry, rz, rrx, rry, rrz) {
+    const rig = rigs[id];
+    if (!rig) return;
+    if (rig.left) {
+      rig.left.position.set(rig.leftRestPos.x + lx, rig.leftRestPos.y + ly, rig.leftRestPos.z + lz);
+      rig.left.rotation.set(rig.leftRestRot.x + lrx, rig.leftRestRot.y + lry, rig.leftRestRot.z + lrz);
+    }
+    if (rig.right) {
+      rig.right.position.set(rig.rightRestPos.x + rx, rig.rightRestPos.y + ry, rig.rightRestPos.z + rz);
+      rig.right.rotation.set(rig.rightRestRot.x + rrx, rig.rightRestRot.y + rry, rig.rightRestRot.z + rrz);
+    }
+  }
+
+  function cancelInspect() {
+    if (inspectState) inspectState.cancelling = true;
+  }
 
   function setVisibleWeapon(id) {
     if (models[shown]) models[shown].visible = false;
@@ -550,6 +846,16 @@ export function createViewmodel(cfg = VIEWMODEL) {
       muzzleTips[id][2] = Math.max(-0.55, Math.min(-0.14, glbBox.min.z - 0.005));
     }
     container.add(root);
+    const leftPivot = gltfScene.getObjectByName('LeftArmPivot') ?? null;
+    const rightPivot = gltfScene.getObjectByName('RightArmPivot') ?? null;
+    rigs[id] = {
+      left: leftPivot,
+      right: rightPivot,
+      leftRestPos: leftPivot ? leftPivot.position.clone() : new THREE.Vector3(),
+      leftRestRot: leftPivot ? leftPivot.rotation.clone() : new THREE.Euler(),
+      rightRestPos: rightPivot ? rightPivot.position.clone() : new THREE.Vector3(),
+      rightRestRot: rightPivot ? rightPivot.rotation.clone() : new THREE.Euler(),
+    };
   }
 
   return {
@@ -566,10 +872,31 @@ export function createViewmodel(cfg = VIEWMODEL) {
     get shown() {
       return shown;
     },
-    /** true durante a animação de troca de arma (~0,25 s). */
+    /** true durante a animação de troca de arma (~0,30 s). */
     get switching() {
       return switchState !== null;
     },
+    /** true enquanto a inspeção da arma (tecla F, ~2 s) está ativa. */
+    get inspecting() {
+      return inspectState !== null && !inspectState.cancelling;
+    },
+    /** true durante o ajuste raro de pegada depois de uma rajada ou tiro pesado. */
+    get regripping() {
+      return regripState !== null;
+    },
+    /** Referência ao rig das mãos (LeftArmPivot / RightArmPivot) de uma arma. */
+    armRig(id = shown ?? current) {
+      return rigs[id] ?? null;
+    },
+    /** Inicia a inspeção visual da arma (tecla F, ~2 s). Ignora se estiver trocando ou atirando. */
+    triggerInspect() {
+      if (switchState || recoil || !current) return false;
+      regripState = null;
+      pendingRegrip = null;
+      inspectState = { t: 0, cancelling: false, weight: 1 };
+      return true;
+    },
+    cancelInspect,
     /** Opção de reduzir efeitos (?reduzir=1 / ?reduzir-efeitos=1). */
     get reduced() {
       return reducedEffects;
@@ -606,6 +933,21 @@ export function createViewmodel(cfg = VIEWMODEL) {
       if (kind && cfg.RECOIL[kind]) {
         recoil = { kind, t: 0 };
         handPulse = { kind, t: 0 };
+        cancelInspect();
+        regripState = null;
+        // Conta rajadas/tiros pesados (no Rifle só o 1º tiro da rajada conta) para o ajuste raro de pegada.
+        if (e.burstIndex === undefined || e.burstIndex === 1) {
+          regripShotCount++;
+          const rg = handsCfg.REGRIP;
+          if (regripShotCount % rg.EVERY_N_SHOTS === 0 && elapsed - lastRegripAt >= rg.MIN_COOLDOWN) {
+            pendingRegrip = { weaponId: kind === 'discharge' ? (current ?? 'rifle') : kind, delay: rg.DELAY_AFTER_SHOT };
+          } else {
+            pendingRegrip = null;
+          }
+        } else if (pendingRegrip) {
+          // Rajada ainda em curso: adia o início do ajuste para depois do último tiro da rajada.
+          pendingRegrip.delay = handsCfg.REGRIP.DELAY_AFTER_SHOT;
+        }
       }
       if (kind && MUZZLE_FLASH.WEAPON[kind]) {
         flashRollSeq = (flashRollSeq + 1) | 0;
@@ -636,8 +978,9 @@ export function createViewmodel(cfg = VIEWMODEL) {
       const isReduced = !!reduced;
       reducedEffects = isReduced;
       const step = Math.max(0, dt);
+      elapsed += step;
 
-      // Troca de arma: na primeira abertura equipa direto; depois anima tirar (0,10 s) + pôr (0,15 s).
+      // Troca de arma: na primeira abertura equipa direto; depois anima guardar/sacar em ~0,30 s.
       if (weaponId !== current) {
         if (current === null) {
           setVisibleWeapon(weaponId);
@@ -646,6 +989,9 @@ export function createViewmodel(cfg = VIEWMODEL) {
         } else {
           current = weaponId;
           recoil = null;
+          regripState = null;
+          pendingRegrip = null;
+          inspectState = null;
           const stowTime = swCfg.TIME * swCfg.STOW_RATIO;
           if (!switchState) {
             switchState = { from: shown, to: weaponId, t: 0 };
@@ -658,15 +1004,19 @@ export function createViewmodel(cfg = VIEWMODEL) {
         }
       }
 
-      // Avança a troca de arma e troca o modelo visível no ponto mais baixo (fim do "tirar").
+      // Avança a troca de arma e troca o modelo visível no ponto mais baixo (fim do guardar).
       let swPose = { y: 0, z: 0, pitch: 0, roll: 0, phase: 'idle' };
+      let swHands = { left: ZERO_POSE, right: ZERO_POSE };
       if (switchState) {
         const stowTime = swCfg.TIME * swCfg.STOW_RATIO;
         switchState.t += step;
         if (switchState.t >= stowTime && shown !== switchState.to) {
+          resetArmRig(shown);
           setVisibleWeapon(switchState.to);
         }
-        swPose = switchPose(switchState.t / swCfg.TIME, cfg, isReduced);
+        const swProg = switchState.t / swCfg.TIME;
+        swPose = switchPose(swProg, cfg, isReduced);
+        swHands = switchHandPoses(swProg, cfg, isReduced);
         if (switchState.t >= swCfg.TIME) {
           setVisibleWeapon(current);
           switchState = null;
@@ -692,15 +1042,72 @@ export function createViewmodel(cfg = VIEWMODEL) {
       }
       applyArmNeon(pulseVal);
 
+      // Movimento forte cancela a inspeção (tecla F) suavemente.
+      const strongMove =
+        speed > inspectCfg.CANCEL_SPEED ||
+        state === 'slide' ||
+        state === 'dash' ||
+        state === 'wallrun' ||
+        velY > inspectCfg.CANCEL_VEL_Y;
+      if (strongMove && inspectState && !inspectState.cancelling) {
+        inspectState.cancelling = true;
+      }
+
+      let insPose = { weapon: ZERO_POSE, left: ZERO_POSE, right: ZERO_POSE };
+      let insWeight = 0;
+      if (inspectState) {
+        if (inspectState.cancelling) {
+          inspectState.weight *= Math.exp(-inspectCfg.BLEND_OUT_RATE * step);
+          if (inspectState.weight < 0.01) {
+            inspectState = null;
+          } else {
+            insPose = inspectPose(inspectState.t / inspectCfg.TIME, cfg, isReduced);
+            insWeight = inspectState.weight;
+          }
+        } else {
+          inspectState.t += step;
+          if (inspectState.t >= inspectCfg.TIME) {
+            inspectState = null;
+          } else {
+            insPose = inspectPose(inspectState.t / inspectCfg.TIME, cfg, isReduced);
+            insWeight = inspectState.weight;
+          }
+        }
+      }
+
+      // Pequeno ajuste raro de pegada depois de uma rajada ou disparo pesado.
+      let startedRegrip = false;
+      if (pendingRegrip && !recoil && !switchState && !inspectState) {
+        pendingRegrip.delay -= step;
+        if (pendingRegrip.delay <= 0) {
+          regripState = { weaponId: pendingRegrip.weaponId, t: 0 };
+          pendingRegrip = null;
+          lastRegripAt = elapsed;
+          startedRegrip = true;
+        }
+      }
+      let rgPose = { left: ZERO_POSE, right: ZERO_POSE, weaponRoll: 0 };
+      if (regripState) {
+        if (!startedRegrip) regripState.t += step;
+        const rgTime = handsCfg.REGRIP.TIME;
+        if (regripState.t >= rgTime) {
+          regripState = null;
+        } else {
+          rgPose = regripPose(regripState.t / rgTime, regripState.weaponId, cfg, isReduced);
+        }
+      }
+
       // Balanço ao andar/correr, deslize, ar/pulo e inércia ao mirar (zerados em ?reduzir=1).
       let bob = { x: 0, y: 0 };
       let bobRoll = 0;
       let effectiveLandDip = 0;
+      const airborne = !walking && state !== 'slide' && state !== 'crouch';
       if (isReduced) {
         amp = 0;
         slideBlend = 0;
         airY = 0;
         airPitch = 0;
+        landArmImpact = 0;
         swayX = 0;
         swayY = 0;
         swayYaw = 0;
@@ -721,13 +1128,25 @@ export function createViewmodel(cfg = VIEWMODEL) {
         slideBlend += (slideTarget - slideBlend) * moveAlpha;
         if (Math.abs(slideTarget - slideBlend) < 1e-4) slideBlend = slideTarget;
 
-        const airborne = !walking && state !== 'slide' && state !== 'crouch';
         const airYTarget = airborne ? clamp(-velY * mvCfg.AIR_Y_SCALE, -mvCfg.AIR_Y_MAX, mvCfg.AIR_Y_MAX) : 0;
         const airPitchTarget = airborne ? clamp(-velY * mvCfg.AIR_PITCH_SCALE, -mvCfg.AIR_PITCH_MAX, mvCfg.AIR_PITCH_MAX) : 0;
         airY += (airYTarget - airY) * moveAlpha;
         airPitch += (airPitchTarget - airPitch) * moveAlpha;
         if (Math.abs(airY) < 1e-5 && airYTarget === 0) airY = 0;
         if (Math.abs(airPitch) < 1e-5 && airPitchTarget === 0) airPitch = 0;
+
+        // Reação secundária do braço ao pouso (acompanha landDip e pequenos pulos ao tocar o chão).
+        if (wasAirborne && !airborne && lastVelY < -2.2) {
+          landArmImpact = Math.max(landArmImpact, clamp01(-lastVelY / 11));
+        }
+        const landFromCamera = landDip > 0 ? clamp01(landDip / 0.14) : 0;
+        const landTarget = Math.max(landFromCamera, 0);
+        if (landTarget > landArmImpact) {
+          landArmImpact = landTarget;
+        } else {
+          landArmImpact *= Math.exp(-handsCfg.LAND_SMOOTH_RATE * step);
+          if (landArmImpact < 1e-4) landArmImpact = 0;
+        }
 
         // Inércia ao mirar: atraso suave e limitado, independente de FPS.
         if (Number.isFinite(lookDx) && lookDx !== 0) {
@@ -753,32 +1172,54 @@ export function createViewmodel(cfg = VIEWMODEL) {
 
         effectiveLandDip = landDip * cfg.LAND_FACTOR;
       }
+      wasAirborne = airborne;
+      lastVelY = velY;
 
       // Coice: recua, sobe a ponta e dá leve giro lateral, depois volta suave.
       let back = 0;
       let lift = 0;
       let recoilRoll = 0;
       let recoilDrop = 0;
+      let recoilK = 0;
+      let recoilWeapon = activeId;
       if (recoil) {
         const r = cfg.RECOIL[recoil.kind];
-        const k = recoilAmount(recoil.t, r.TIME, cfg.RECOIL_PEAK);
-        back = r.BACK * k;
-        lift = r.LIFT * k * (isReduced ? 0.65 : 1);
-        recoilRoll = (r.ROLL ?? 0) * k * (isReduced ? 0.35 : 1);
-        recoilDrop = (r.DROP ?? 0) * k * (isReduced ? 0.5 : 1);
+        recoilWeapon = recoil.kind;
+        recoilK = recoilAmount(recoil.t, r.TIME, cfg.RECOIL_PEAK);
+        back = r.BACK * recoilK;
+        lift = r.LIFT * recoilK * (isReduced ? 0.65 : 1);
+        recoilRoll = (r.ROLL ?? 0) * recoilK * (isReduced ? 0.35 : 1);
+        recoilDrop = (r.DROP ?? 0) * recoilK * (isReduced ? 0.5 : 1);
         recoil.t += step;
         if (recoil.t >= r.TIME) recoil = null;
       }
 
-      const posX = cfg.POS_X + bob.x + mvCfg.SLIDE_X * slideBlend + swayX;
-      const posY = cfg.POS_Y + bob.y + mvCfg.SLIDE_Y * slideBlend + airY - effectiveLandDip - recoilDrop + swayY + swPose.y;
-      const posZ = cfg.POS_Z + back + swPose.z;
-      const rotX = lift + airPitch + swayPitch + swPose.pitch;
-      const rotY = cfg.YAW + swayYaw;
-      const rotZ = bobRoll + mvCfg.SLIDE_ROLL * slideBlend + swayRoll + recoilRoll + swPose.roll;
+      const posX = cfg.POS_X + bob.x + mvCfg.SLIDE_X * slideBlend + swayX + insPose.weapon.x * insWeight;
+      const posY = cfg.POS_Y + bob.y + mvCfg.SLIDE_Y * slideBlend + airY - effectiveLandDip - recoilDrop + swayY + swPose.y + insPose.weapon.y * insWeight;
+      const posZ = cfg.POS_Z + back + swPose.z + insPose.weapon.z * insWeight;
+      const rotX = lift + airPitch + swayPitch + swPose.pitch + insPose.weapon.rx * insWeight;
+      const rotY = cfg.YAW + swayYaw + insPose.weapon.ry * insWeight;
+      const rotZ = bobRoll + mvCfg.SLIDE_ROLL * slideBlend + swayRoll + recoilRoll + swPose.roll + rgPose.weaponRoll + insPose.weapon.rz * insWeight;
 
       holder.position.set(posX, posY, posZ);
       holder.rotation.set(rotX, rotY, rotZ);
+
+      // Articulação independente das mãos (sacar/guardar + apoio no recuo + ajuste raro + inspeção + pouso/deslize).
+      const supRec = supportHandRecoilPose(recoilK, recoilWeapon, cfg, isReduced);
+      const react = armReactionPose(landArmImpact, slideBlend, cfg, isReduced);
+      const lx = swHands.left.x + supRec.x + rgPose.left.x + insPose.left.x * insWeight + react.left.x;
+      const ly = swHands.left.y + supRec.y + rgPose.left.y + insPose.left.y * insWeight + react.left.y;
+      const lz = swHands.left.z + supRec.z + rgPose.left.z + insPose.left.z * insWeight + react.left.z;
+      const lrx = swHands.left.rx + supRec.rx + rgPose.left.rx + insPose.left.rx * insWeight + react.left.rx;
+      const lry = swHands.left.ry + supRec.ry + rgPose.left.ry + insPose.left.ry * insWeight + react.left.ry;
+      const lrz = swHands.left.rz + supRec.rz + rgPose.left.rz + insPose.left.rz * insWeight + react.left.rz;
+      const rx = swHands.right.x + rgPose.right.x + insPose.right.x * insWeight + react.right.x;
+      const ry = swHands.right.y + rgPose.right.y + insPose.right.y * insWeight + react.right.y;
+      const rz = swHands.right.z + rgPose.right.z + insPose.right.z * insWeight + react.right.z;
+      const rrx = swHands.right.rx + rgPose.right.rx + insPose.right.rx * insWeight + react.right.rx;
+      const rry = swHands.right.ry + rgPose.right.ry + insPose.right.ry * insWeight + react.right.ry;
+      const rrz = swHands.right.rz + rgPose.right.rz + insPose.right.rz * insWeight + react.right.rz;
+      applyArmRig(activeId, lx, ly, lz, lrx, lry, lrz, rx, ry, rz, rrx, rry, rrz);
 
       // Clarão do cano: curto, na cor da arma, sem luz real e suavizado em ?reduzir=1.
       if (flashState) {
