@@ -536,13 +536,25 @@ const loop = createLoop({
       circuit.update(me.player.pos, now / 1000);
       timerDisplay.show(circuit);
     }
+    // Lado da parede na corrida na parede (somente leitura visual: +1 direita, -1 esquerda, 0 fora).
+    let wallSide = 0;
+    if (me.player.wallrun) {
+      const wn = me.player.wallrun.normal;
+      const wrx = Math.cos(me.yaw);
+      const wrz = -Math.sin(me.yaw);
+      const wdot = -(wn.x * wrx + wn.z * wrz);
+      if (Math.abs(wdot) > 0.2) wallSide = Math.sign(wdot);
+    }
     viewmodel.update({
       weaponId: me.weapon?.id,
       charge: me.charge.value,
       chargeMax: me.chargeCfg.CHARGE_MAX,
       speed: me.speed,
       walking: me.player.onGround && me.player.state === 'ground',
+      onGround: me.player.onGround,
       state: me.player.state,
+      wallSide,
+      playerY: me.player.pos.y,
       velY: me.player.vel.y,
       landDip: me.landDip,
       lookDx: lastFrameMouse.x * me.sensitivity,

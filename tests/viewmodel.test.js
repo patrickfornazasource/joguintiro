@@ -12,6 +12,10 @@ import {
   regripPose,
   inspectPose,
   armReactionPose,
+  wallrunPose,
+  railPose,
+  boostPullPose,
+  landingCushionForHeight,
   glowForCharge,
   recoilKind,
   bobOffset,
@@ -201,21 +205,23 @@ test('deslize, pulo e inércia ao mirar movem a arma de leve e ?reduzir=1 zera t
   near(holder.rotation.z, 0, 1e-6);
 });
 
-test('mão neon: pulsa brilho ao atirar e volta ao normal sem criar luzes novas', () => {
+test('mão neon: brilho contido em repouso, pulso curto (<= +30%) ao atirar e volta ao normal sem criar luzes novas', () => {
   const vm = createViewmodel();
   const lightsBefore = vm.scene.children.filter((c) => c.isLight).length;
   vm.update({ weaponId: 'sniper', dt: 1 / 60 });
   const baseLed = vm.armLedIntensity;
   const baseGlow = vm.armGlowOpacity;
+  assert.ok(baseLed <= 0.9, 'brilho em repouso contido (~40-50% menor que antes)');
+  assert.ok(baseGlow <= 0.22, 'halo em repouso contido, sem estourar em branco');
   assert.equal(vm.handPulse, 0);
 
   vm.onEvent({ type: 'shot', weapon: 'sniper' });
   const peakTime = VIEWMODEL.HAND_PULSE.BY_KIND.sniper.TIME * VIEWMODEL.HAND_PULSE.PEAK;
   vm.update({ weaponId: 'sniper', dt: peakTime });
   vm.update({ weaponId: 'sniper', dt: 0 });
-  assert.ok(vm.handPulse > 1.0, 'pulso forte na Sniper');
-  assert.ok(vm.armLedIntensity > baseLed + 1.5, 'LED da mão acende mais no tiro');
-  assert.ok(vm.armGlowOpacity > baseGlow + 0.2, 'halo da mão pulsa no tiro');
+  assert.ok(vm.handPulse > 0.9, 'pulso ativo na Sniper');
+  assert.ok(vm.armLedIntensity > baseLed * 1.15 && vm.armLedIntensity <= baseLed * 1.3 + 1e-6, 'pulso do LED fica entre +15% e +30% sobre o repouso');
+  assert.ok(vm.armGlowOpacity > baseGlow + 0.03 && vm.armGlowOpacity <= VIEWMODEL.HAND_PULSE.GLOW_MAX_OPACITY + 1e-6, 'halo pulsa de leve sem lavar');
   assert.ok(handPulseAmount(peakTime, VIEWMODEL.HAND_PULSE.BY_KIND.sniper.TIME) > 0.99);
 
   // Depois da duração do pulso, volta ao valor base
@@ -299,4 +305,54 @@ test('braço reage ao pouso de pulo e ao deslize, e ?reduzir=1 zera a reação',
   vm.update({ weaponId: 'rifle', state: 'slide', speed: 15, landDip: 0.15, dt: 1 / 60 });
   near(vm.armRig('rifle').left.position.y, 0, 1e-6);
   near(vm.armRig('rifle').right.position.y, 0, 1e-6);
+});
+
+test('movimento FP: deslize abaixa mão livre perto do chão, parede esquerda/direita posicionam mão na parede e empurram ao sair', () => {
+  // Parede à esquerda: mão esquerda vai para a parede (-x) e arma desloca um pouco para a direita (+x)
+  const wl = wallrunPose(1, 0, 0.2, 16, null);
+  assert.ok(wl.left.x < -0.15 && wl.left.rz > 0.5, 'mão esquerda aberta na parede esquerda');
+  assert.ok(wl.weapon.x > 0.02, 'arma desloca para a direita na parede esquerda');
+
+  // Parede à direita: arma vai para a esquerda (-x) e mão direita toca a parede direita (+x)
+  const wr = wallrunPose(0, 1, 0.2, 16, null);
+  assert.ok(wr.right.x > 0.12 && wr.right.rz < -0.5, 'mão direita aberta na parede direita');
+  assert.ok(wr.weapon.x < -0.1, 'arma vai para o outro lado na parede direita');
+
+  // Empurrão ao sair da parede esquerda
+  const pushL = wallrunPose(0, 0, 0.2, 16, { side: -1, t: VIEWMODEL.HANDS.WALLRUN.PUSH_TIME * 0.5 });
+  assert.ok(pushL.left.x < -0.03, 'mão esquerda empurra a parede ao soltar');
+
+  // Corrimão: mão esquerda desliza sobre o trilho
+  const rl = railPose(1, 0.3, 18);
+  assert.ok(rl.left.y < -0.08 && rl.left.x < -0.08, 'mão esquerda desliza no corrimão');
+
+  // Pulo duplo / pulo na parede / dash: puxada curta dos braços
+  const bp = boostPullPose(0.45);
+  assert.ok(bp.arm.y < -0.015 && bp.weapon.y < -0.015, 'puxada curta dos braços no impulso');
+  near(boostPullPose(0.45, VIEWMODEL, true).arm.y, 0);
+
+  // Pouso proporcional à altura da queda
+  assert.equal(landingCushionForHeight(0.2), 0, 'degrau pequeno não dispara amortecimento');
+  const low = landingCushionForHeight(1.5);
+  const high = landingCushionForHeight(6.5);
+  assert.ok(low > 0 && high > low && high >= 0.99, 'amortecimento cresce com a altura da queda');
+
+  // Integração no viewmodel: queda de 5 m produz amortecimento maior e wallrun/doubleJump funcionam
+  const vm = createViewmodel();
+  const holder = vm.scene.children.find((c) => c.type === 'Group');
+  vm.update({ weaponId: 'rifle', onGround: true, state: 'ground', playerY: 5, dt: 1 / 60 });
+  vm.update({ weaponId: 'rifle', onGround: false, state: 'air', playerY: 5, velY: -6, dt: 1 / 60 });
+  vm.update({ weaponId: 'rifle', onGround: true, state: 'ground', playerY: 0, velY: 0, dt: 1 / 60 });
+  near(vm.lastFallHeight, 5, 1e-6);
+  vm.update({ weaponId: 'rifle', onGround: true, state: 'ground', playerY: 0, velY: 0, dt: 0.08 });
+  assert.ok(holder.position.y < VIEWMODEL.POS_Y - 0.02, 'arma amortece pouso de 5 m');
+  assert.ok(vm.armRig('rifle').left.position.y < -0.015, 'braço amortece pouso de 5 m');
+
+  // Corrida na parede direita no viewmodel
+  for (let i = 0; i < 20; i++) {
+    vm.update({ weaponId: 'rifle', onGround: false, state: 'wallrun', wallSide: 1, speed: 16, dt: 1 / 60 });
+  }
+  assert.equal(vm.wallSide, 1);
+  assert.ok(holder.position.x < VIEWMODEL.POS_X - 0.1, 'arma foi para o lado esquerdo na parede direita');
+  assert.ok(vm.armRig('rifle').right.position.x > 0.1, 'mão direita alcançou a parede direita');
 });

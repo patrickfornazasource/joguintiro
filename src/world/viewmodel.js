@@ -18,28 +18,29 @@ const MAX_WORLD_POINT_LIGHTS = 6;
 
 // Modelos .glb com PBR 2K (Poly Haven CC0), decalques 2K nítidos e mãos cyberpunk em primeira pessoa.
 // O holder já tem VIEWMODEL.YAW (+0.05 rad), então rot.y = -0.035 deixa o cano quase reto para frente.
+// Rifle e Sniper ficam levemente mais à frente/esquerda para enquadrar os DOIS braços (apoio no guarda-mão + empunhadura) sem tapar a mira.
 const GLB_WEAPONS = Object.freeze({
   rifle: Object.freeze({
     url: '/models/rifle.glb',
-    pos: [-0.015, 0.035, 0.14],
+    pos: [-0.045, 0.046, 0.04],
     rot: [0.0, -0.035, 0.0],
     scale: 0.94,
   }),
   spray: Object.freeze({
     url: '/models/spray.glb',
-    pos: [-0.015, 0.038, 0.16],
+    pos: [-0.025, 0.04, 0.11],
     rot: [0.0, -0.035, 0.0],
     scale: 0.96,
   }),
   can: Object.freeze({
     url: '/models/can.glb',
-    pos: [-0.012, 0.024, 0.15],
+    pos: [-0.02, 0.028, 0.11],
     rot: [0.0, -0.035, 0.0],
     scale: 0.92,
   }),
   sniper: Object.freeze({
     url: '/models/sniper.glb',
-    pos: [-0.015, 0.030, 0.12],
+    pos: [-0.045, 0.042, 0.02],
     rot: [0.0, -0.035, 0.0],
     scale: 0.90,
   }),
@@ -319,30 +320,130 @@ export function inspectPose(progress, cfg = VIEWMODEL, reduced = false) {
 }
 
 /**
- * Reação secundária dos braços ao pouso de pulo e ao deslize (zerada em ?reduzir=1).
+ * Força de amortecimento ao pousar (0 a 1), proporcional à altura da queda em metros.
  */
-export function armReactionPose(landImpact, slideBlend, cfg = VIEWMODEL, reduced = false) {
+export function landingCushionForHeight(fallHeight, cfg = VIEWMODEL) {
+  const h = cfg.HANDS ?? VIEWMODEL.HANDS;
+  if (!(fallHeight > h.LAND_MIN_HEIGHT)) return 0;
+  const span = Math.max(1e-6, h.LAND_FULL_HEIGHT - h.LAND_MIN_HEIGHT);
+  return clamp01((fallHeight - h.LAND_MIN_HEIGHT) / span);
+}
+
+/**
+ * Reação secundária dos braços ao pouso de pulo e ao deslize (mão livre perto do chão com leve tremor de atrito).
+ * Zerada em ?reduzir=1 / ?reduzir-efeitos=1.
+ */
+export function armReactionPose(landImpact, slideBlend, cfg = VIEWMODEL, reduced = false, time = 0, speed = 12) {
   if (reduced) return { left: ZERO_POSE, right: ZERO_POSE };
   const h = cfg.HANDS ?? VIEWMODEL.HANDS;
   const land = clamp01(landImpact);
   const sl = clamp01(slideBlend);
+  const spdScale = clamp01(speed / 16);
+  const tremX = sl > 0.01 ? Math.sin(time * h.SLIDE_TREMOR_FREQ) * h.SLIDE_TREMOR_AMP * sl * spdScale : 0;
+  const tremY = sl > 0.01 ? Math.cos(time * h.SLIDE_TREMOR_FREQ * 1.23) * h.SLIDE_TREMOR_AMP * 0.8 * sl * spdScale : 0;
   return {
     left: {
-      x: h.SLIDE_LEFT_X * sl,
-      y: h.LAND_ARM_Y * land + h.SLIDE_LEFT_Y * sl,
+      x: h.SLIDE_LEFT_X * sl + tremX,
+      y: h.LAND_ARM_Y * land + h.SLIDE_LEFT_Y * sl + tremY,
       z: h.LAND_ARM_Z * land + h.SLIDE_LEFT_Z * sl,
-      rx: h.LAND_ARM_PITCH * land,
-      ry: 0,
+      rx: h.LAND_ARM_PITCH * land + (h.SLIDE_LEFT_PITCH ?? 0) * sl,
+      ry: (h.SLIDE_LEFT_YAW ?? 0) * sl,
       rz: h.SLIDE_LEFT_ROLL * sl,
     },
     right: {
-      x: h.SLIDE_RIGHT_X * sl,
-      y: h.LAND_ARM_Y * 0.85 * land + h.SLIDE_RIGHT_Y * sl,
+      x: h.SLIDE_RIGHT_X * sl + tremX * 0.35,
+      y: h.LAND_ARM_Y * 0.85 * land + h.SLIDE_RIGHT_Y * sl + tremY * 0.35,
       z: h.LAND_ARM_Z * 0.8 * land,
       rx: h.LAND_ARM_PITCH * 0.85 * land,
       ry: 0,
       rz: h.SLIDE_RIGHT_ROLL * sl,
     },
+  };
+}
+
+/**
+ * Corrida na parede (wall ride): a mão livre do lado da parede toca e desliza na parede com palma aberta,
+ * enquanto a arma vai para o outro lado; ao sair ou pular, a mão dá um empurrão curto na parede.
+ */
+export function wallrunPose(leftWall, rightWall, time = 0, speed = 12, push = null, cfg = VIEWMODEL, reduced = false) {
+  const wr = (cfg.HANDS ?? VIEWMODEL.HANDS).WALLRUN;
+  const lw = clamp01(leftWall);
+  const rw = clamp01(rightWall);
+  const hasPush = push && push.t < wr.PUSH_TIME && push.side !== 0;
+  if (lw <= 1e-4 && rw <= 1e-4 && !hasPush) {
+    return { weapon: ZERO_POSE, left: ZERO_POSE, right: ZERO_POSE };
+  }
+  const scale = reduced ? 0.35 : 1;
+  const osc = reduced ? 0 : Math.sin(time * wr.SLIDE_OSC_FREQ) * wr.SLIDE_OSC_AMP * clamp01(speed / 14);
+  let pushL = 0;
+  let pushR = 0;
+  if (hasPush) {
+    const p = Math.sin(Math.PI * clamp01(push.t / wr.PUSH_TIME)) * scale;
+    if (push.side < 0) pushL = p;
+    else if (push.side > 0) pushR = p;
+  }
+  return {
+    weapon: {
+      x: (wr.WEAPON_LEFT_WALL_X * lw + wr.WEAPON_RIGHT_WALL_X * rw) * scale,
+      y: (wr.WEAPON_LEFT_WALL_Y * lw + wr.WEAPON_RIGHT_WALL_Y * rw) * scale,
+      z: 0,
+      rx: 0,
+      ry: 0,
+      rz: (wr.WEAPON_LEFT_WALL_ROLL * lw + wr.WEAPON_RIGHT_WALL_ROLL * rw) * scale,
+    },
+    left: {
+      x: (wr.LEFT_HAND_X * lw - wr.PUSH_X * pushL) * scale,
+      y: (wr.LEFT_HAND_Y * lw + osc * lw) * scale,
+      z: (wr.LEFT_HAND_Z * lw + wr.PUSH_Z * pushL) * scale,
+      rx: wr.LEFT_HAND_PITCH * lw * scale,
+      ry: wr.LEFT_HAND_YAW * lw * scale,
+      rz: (wr.LEFT_HAND_ROLL * lw + wr.PUSH_ROLL * pushL) * scale,
+    },
+    right: {
+      x: (wr.RIGHT_HAND_X * rw + wr.PUSH_X * pushR) * scale,
+      y: (wr.RIGHT_HAND_Y * rw + osc * rw) * scale,
+      z: (wr.RIGHT_HAND_Z * rw + wr.PUSH_Z * pushR) * scale,
+      rx: wr.RIGHT_HAND_PITCH * rw * scale,
+      ry: wr.RIGHT_HAND_YAW * rw * scale,
+      rz: (wr.RIGHT_HAND_ROLL * rw - wr.PUSH_ROLL * pushR) * scale,
+    },
+  };
+}
+
+/**
+ * Corrimão (rail grind): mão esquerda desliza sobre o corrimão com leve vibração e arma equilibra do outro lado.
+ */
+export function railPose(railBlend, time = 0, speed = 12, cfg = VIEWMODEL, reduced = false) {
+  const r = (cfg.HANDS ?? VIEWMODEL.HANDS).RAIL;
+  const k = clamp01(railBlend);
+  if (k <= 1e-4) return { weapon: ZERO_POSE, left: ZERO_POSE };
+  const scale = reduced ? 0.35 : 1;
+  const vib = reduced ? 0 : Math.sin(time * r.GRIND_FREQ) * r.GRIND_AMP * k * clamp01(speed / 15);
+  return {
+    weapon: { x: r.WEAPON_X * k * scale, y: r.WEAPON_Y * k * scale + vib * 0.5, z: 0, rx: 0, ry: 0, rz: r.WEAPON_ROLL * k * scale },
+    left: {
+      x: r.LEFT_X * k * scale + vib,
+      y: r.LEFT_Y * k * scale + vib,
+      z: r.LEFT_Z * k * scale,
+      rx: r.LEFT_PITCH * k * scale,
+      ry: r.LEFT_YAW * k * scale,
+      rz: r.LEFT_ROLL * k * scale,
+    },
+  };
+}
+
+/**
+ * Pulo na parede, pulo duplo e dash: puxada curta dos braços e da arma (0..1).
+ */
+export function boostPullPose(progress, cfg = VIEWMODEL, reduced = false) {
+  if (reduced || !(progress > 0) || progress >= 1) {
+    return { weapon: ZERO_POSE, arm: ZERO_POSE };
+  }
+  const bp = (cfg.HANDS ?? VIEWMODEL.HANDS).BOOST_PULL;
+  const k = Math.sin(Math.PI * Math.pow(progress, 0.75));
+  return {
+    weapon: { x: 0, y: bp.WEAPON_Y * k, z: bp.WEAPON_Z * k, rx: bp.WEAPON_PITCH * k, ry: 0, rz: 0 },
+    arm: { x: 0, y: bp.ARM_Y * k, z: bp.ARM_Z * k, rx: bp.ARM_PITCH * k, ry: 0, rz: 0 },
   };
 }
 
@@ -461,25 +562,25 @@ export function createViewmodel(cfg = VIEWMODEL) {
   const _whiteColor = new THREE.Color(0xffffff);
   const _hsl = { h: 0, s: 0, l: 0 };
   let zoneInitialized = false;
-  let baseLedIntensity = 1.45;
-  let baseGlowOpacity = 0.44;
+  let baseLedIntensity = 0.78;
+  let baseGlowOpacity = 0.17;
 
-  // Materiais únicos pré-alocados para o neon colorido dos braços/luvas (emissivo acima do limiar do bloom + halo aditivo vivo).
+  // Materiais únicos pré-alocados para o neon colorido dos braços/luvas (brilho contido, sem estourar em branco, mantendo o PBR da luva legível).
   const armLedMat = new THREE.MeshStandardMaterial({
-    color: 0x008fb3,
-    emissive: 0x00f0ff,
-    emissiveIntensity: 1.45,
-    roughness: 0.14,
-    metalness: 0.05,
-    toneMapped: false,
+    color: 0x006680,
+    emissive: 0x00e5ff,
+    emissiveIntensity: 0.78,
+    roughness: 0.22,
+    metalness: 0.12,
+    toneMapped: true,
   });
   const armGlowMat = new THREE.MeshBasicMaterial({
-    color: 0x00f0ff,
+    color: 0x00e5ff,
     transparent: true,
-    opacity: 0.46,
+    opacity: 0.17,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
-    toneMapped: false,
+    toneMapped: true,
   });
   const opticGlassMat = new THREE.MeshStandardMaterial({
     color: 0x1a5c88,
@@ -584,23 +685,23 @@ export function createViewmodel(cfg = VIEWMODEL) {
       zoneBounceLight.intensity = 0.8 + 1.9 * zonePower;
       hemiLight.color.lerp(_smoothZone, 0.38 * zonePower);
 
-      // Neon colorido dos braços/luvas acompanha a zona com saturação cheia (acima do limiar do bloom, sem lavar para branco)
+      // Neon colorido dos braços/luvas acompanha a zona com brilho contido (sem estourar em branco)
       _smoothZone.getHSL(_hsl);
       if (_hsl.s > 0.20) {
-        _vividNeon.setHSL(_hsl.h, 1.0, 0.50);
+        _vividNeon.setHSL(_hsl.h, 0.95, 0.46);
       } else {
-        _vividNeon.setHex(0x00f0ff);
+        _vividNeon.setHex(0x00d8f0);
       }
       _baseArmColor.copy(_vividNeon);
-      baseLedIntensity = 1.35 + 0.35 * zonePower;
-      baseGlowOpacity = 0.42 + 0.14 * zonePower;
+      baseLedIntensity = 0.72 + 0.16 * zonePower;
+      baseGlowOpacity = 0.15 + 0.05 * zonePower;
     } else {
       zoneRimLight.color.setHex(0x9a70ff);
       zoneRimLight.intensity = 0.75;
       zoneBounceLight.intensity = 0;
-      _baseArmColor.setHex(0x00f0ff);
-      baseLedIntensity = 1.45;
-      baseGlowOpacity = 0.44;
+      _baseArmColor.setHex(0x00d8f0);
+      baseLedIntensity = 0.78;
+      baseGlowOpacity = 0.17;
     }
   }
 
@@ -698,8 +799,18 @@ export function createViewmodel(cfg = VIEWMODEL) {
   let airY = 0;
   let airPitch = 0;
   let wasAirborne = false;
+  let wasOnGround = true;
+  let airPeakY = null;
+  let lastFallHeight = 0;
   let lastVelY = 0;
   let landArmImpact = 0;
+  let landAnim = null; // { t, strength }
+  let wallLeftBlend = 0;
+  let wallRightBlend = 0;
+  let prevWallSide = 0;
+  let wallPush = null; // { side, t }
+  let railBlend = 0;
+  let boostPull = null; // { t }
   let swayX = 0;
   let swayY = 0;
   let swayYaw = 0;
@@ -761,16 +872,17 @@ export function createViewmodel(cfg = VIEWMODEL) {
     _pulseColor.copy(_baseArmColor);
     const k = clamp01(pulseVal);
     if (k > 0) {
-      const hex = cfg.COLORS[shown ?? current] ?? 0x00f0ff;
+      const hex = cfg.COLORS[shown ?? current] ?? 0x00d8f0;
       _weaponColor.setHex(hex);
       _pulseColor.lerp(_weaponColor, hpCfg.WEAPON_TINT * k);
-      _pulseColor.lerp(_whiteColor, hpCfg.HOT_WHITE * k);
+      if (hpCfg.HOT_WHITE > 0) _pulseColor.lerp(_whiteColor, hpCfg.HOT_WHITE * k);
     }
     armLedMat.emissive.copy(_pulseColor);
-    armLedMat.color.copy(_pulseColor).multiplyScalar(0.42);
-    armLedMat.emissiveIntensity = baseLedIntensity + hpCfg.LED_BOOST * pulseVal;
+    armLedMat.color.copy(_pulseColor).multiplyScalar(0.38);
+    const ledRatio = Math.min(0.3, (hpCfg.MAX_LED_RATIO ?? 0.28) * k);
+    armLedMat.emissiveIntensity = baseLedIntensity * (1 + ledRatio);
     armGlowMat.color.copy(_pulseColor);
-    armGlowMat.opacity = Math.min(hpCfg.GLOW_MAX_OPACITY, baseGlowOpacity + hpCfg.GLOW_BOOST * pulseVal);
+    armGlowMat.opacity = Math.min(hpCfg.GLOW_MAX_OPACITY, baseGlowOpacity + hpCfg.GLOW_BOOST * k);
   }
 
   function applyPaintedGlb(id, gltfScene, spec, renderer = null) {
@@ -888,6 +1000,14 @@ export function createViewmodel(cfg = VIEWMODEL) {
     armRig(id = shown ?? current) {
       return rigs[id] ?? null;
     },
+    /** Última altura de queda medida no pouso (m, só leitura visual). */
+    get lastFallHeight() {
+      return lastFallHeight;
+    },
+    /** Lado da parede no wallrun atual (-1 esquerda, +1 direita, 0 fora da parede). */
+    get wallSide() {
+      return prevWallSide;
+    },
     /** Inicia a inspeção visual da arma (tecla F, ~2 s). Ignora se estiver trocando ou atirando. */
     triggerInspect() {
       if (switchState || recoil || !current) return false;
@@ -929,6 +1049,13 @@ export function createViewmodel(cfg = VIEWMODEL) {
       return armGlowMat.opacity;
     },
     onEvent(e) {
+      if (e && (e.type === 'wallJump' || e.type === 'wallrunJump' || e.type === 'doubleJump' || e.type === 'dash' || e.type === 'pad')) {
+        boostPull = { t: 0 };
+        cancelInspect();
+        if ((e.type === 'wallJump' || e.type === 'wallrunJump') && prevWallSide !== 0) {
+          wallPush = { side: prevWallSide, t: 0 };
+        }
+      }
       const kind = recoilKind(e);
       if (kind && cfg.RECOIL[kind]) {
         recoil = { kind, t: 0 };
@@ -965,6 +1092,9 @@ export function createViewmodel(cfg = VIEWMODEL) {
       speed = 0,
       walking = false,
       state = walking ? 'ground' : 'air',
+      onGround = walking || state === 'slide' || state === 'crouch',
+      wallSide = 0,
+      playerY = null,
       velY = 0,
       landDip = 0,
       lookDx = 0,
@@ -1097,11 +1227,79 @@ export function createViewmodel(cfg = VIEWMODEL) {
         }
       }
 
-      // Balanço ao andar/correr, deslize, ar/pulo e inércia ao mirar (zerados em ?reduzir=1).
+      // Balanço ao andar/correr, deslize, parede, corrimão, pulos, pouso proporcional e inércia ao mirar.
       let bob = { x: 0, y: 0 };
       let bobRoll = 0;
       let effectiveLandDip = 0;
-      const airborne = !walking && state !== 'slide' && state !== 'crouch';
+      let landWeaponY = 0;
+      let landWeaponPitch = 0;
+      const airborne = !onGround && state !== 'slide' && state !== 'crouch' && state !== 'rail';
+      const activeWallSide = state === 'wallrun' ? (wallSide > 0 ? 1 : wallSide < 0 ? -1 : 0) : 0;
+
+      // Medição de altura da queda para amortecimento proporcional ao pousar (somente leitura visual).
+      if (playerY !== null && Number.isFinite(playerY)) {
+        if (!onGround && state !== 'rail') {
+          airPeakY = airPeakY === null ? playerY : Math.max(airPeakY, playerY);
+        } else if (!wasOnGround && onGround && airPeakY !== null) {
+          lastFallHeight = Math.max(0, airPeakY - playerY);
+          const strength = landingCushionForHeight(lastFallHeight, cfg);
+          if (strength > 0) {
+            landAnim = { t: 0, strength };
+            landArmImpact = Math.max(landArmImpact, strength);
+          }
+          airPeakY = null;
+        } else if (onGround) {
+          airPeakY = null;
+        }
+      }
+
+      // Detecta saída da corrida na parede para disparar empurrão da mão na parede.
+      if (prevWallSide !== 0 && activeWallSide === 0 && !wallPush) {
+        wallPush = { side: prevWallSide, t: 0 };
+      }
+      prevWallSide = activeWallSide;
+
+      // Avança impulsos curtos (empurrão da parede, puxada de pulo duplo/dash, amortecimento do pouso).
+      if (wallPush) {
+        wallPush.t += step;
+        if (wallPush.t >= handsCfg.WALLRUN.PUSH_TIME) wallPush = null;
+      }
+      let bpPose = { weapon: ZERO_POSE, arm: ZERO_POSE };
+      if (boostPull) {
+        boostPull.t += step;
+        if (boostPull.t >= handsCfg.BOOST_PULL.TIME) {
+          boostPull = null;
+        } else {
+          bpPose = boostPullPose(boostPull.t / handsCfg.BOOST_PULL.TIME, cfg, isReduced);
+        }
+      }
+      let landAnimK = 0;
+      if (landAnim) {
+        landAnim.t += step;
+        if (landAnim.t >= handsCfg.LAND_DURATION) {
+          landAnim = null;
+        } else if (!isReduced) {
+          const u = landAnim.t / handsCfg.LAND_DURATION;
+          landAnimK = Math.sin(Math.PI * Math.pow(u, 0.72)) * landAnim.strength;
+          landWeaponY = handsCfg.LAND_WEAPON_Y * landAnimK;
+          landWeaponPitch = handsCfg.LAND_WEAPON_PITCH * landAnimK;
+        }
+      }
+
+      // Misturas suaves de parede e corrimão.
+      const wrAlpha = 1 - Math.exp(-handsCfg.WALLRUN.SMOOTH_RATE * step);
+      const wlTarget = activeWallSide < 0 ? 1 : 0;
+      const wrTarget = activeWallSide > 0 ? 1 : 0;
+      wallLeftBlend += (wlTarget - wallLeftBlend) * wrAlpha;
+      wallRightBlend += (wrTarget - wallRightBlend) * wrAlpha;
+      if (Math.abs(wlTarget - wallLeftBlend) < 1e-4) wallLeftBlend = wlTarget;
+      if (Math.abs(wrTarget - wallRightBlend) < 1e-4) wallRightBlend = wrTarget;
+
+      const railAlpha = 1 - Math.exp(-handsCfg.RAIL.SMOOTH_RATE * step);
+      const railTarget = state === 'rail' ? 1 : 0;
+      railBlend += (railTarget - railBlend) * railAlpha;
+      if (Math.abs(railTarget - railBlend) < 1e-4) railBlend = railTarget;
+
       if (isReduced) {
         amp = 0;
         slideBlend = 0;
@@ -1135,12 +1333,12 @@ export function createViewmodel(cfg = VIEWMODEL) {
         if (Math.abs(airY) < 1e-5 && airYTarget === 0) airY = 0;
         if (Math.abs(airPitch) < 1e-5 && airPitchTarget === 0) airPitch = 0;
 
-        // Reação secundária do braço ao pouso (acompanha landDip e pequenos pulos ao tocar o chão).
-        if (wasAirborne && !airborne && lastVelY < -2.2) {
+        // Reação secundária do braço ao pouso (acompanha altura da queda, landDip e pequenos pulos).
+        if (wasAirborne && !airborne && lastVelY < -2.2 && !landAnim) {
           landArmImpact = Math.max(landArmImpact, clamp01(-lastVelY / 11));
         }
         const landFromCamera = landDip > 0 ? clamp01(landDip / 0.14) : 0;
-        const landTarget = Math.max(landFromCamera, 0);
+        const landTarget = Math.max(landFromCamera, landAnimK);
         if (landTarget > landArmImpact) {
           landArmImpact = landTarget;
         } else {
@@ -1173,7 +1371,11 @@ export function createViewmodel(cfg = VIEWMODEL) {
         effectiveLandDip = landDip * cfg.LAND_FACTOR;
       }
       wasAirborne = airborne;
+      wasOnGround = !!onGround;
       lastVelY = velY;
+
+      const wrPose = wallrunPose(wallLeftBlend, wallRightBlend, elapsed, speed, wallPush, cfg, isReduced);
+      const rlPose = railPose(railBlend, elapsed, speed, cfg, isReduced);
 
       // Coice: recua, sobe a ponta e dá leve giro lateral, depois volta suave.
       let back = 0;
@@ -1194,31 +1396,31 @@ export function createViewmodel(cfg = VIEWMODEL) {
         if (recoil.t >= r.TIME) recoil = null;
       }
 
-      const posX = cfg.POS_X + bob.x + mvCfg.SLIDE_X * slideBlend + swayX + insPose.weapon.x * insWeight;
-      const posY = cfg.POS_Y + bob.y + mvCfg.SLIDE_Y * slideBlend + airY - effectiveLandDip - recoilDrop + swayY + swPose.y + insPose.weapon.y * insWeight;
-      const posZ = cfg.POS_Z + back + swPose.z + insPose.weapon.z * insWeight;
-      const rotX = lift + airPitch + swayPitch + swPose.pitch + insPose.weapon.rx * insWeight;
+      const posX = cfg.POS_X + bob.x + mvCfg.SLIDE_X * slideBlend + swayX + insPose.weapon.x * insWeight + wrPose.weapon.x + rlPose.weapon.x;
+      const posY = cfg.POS_Y + bob.y + mvCfg.SLIDE_Y * slideBlend + airY - effectiveLandDip + landWeaponY - recoilDrop + swayY + swPose.y + insPose.weapon.y * insWeight + wrPose.weapon.y + rlPose.weapon.y + bpPose.weapon.y;
+      const posZ = cfg.POS_Z + back + swPose.z + insPose.weapon.z * insWeight + bpPose.weapon.z;
+      const rotX = lift + airPitch + landWeaponPitch + swayPitch + swPose.pitch + insPose.weapon.rx * insWeight + bpPose.weapon.rx;
       const rotY = cfg.YAW + swayYaw + insPose.weapon.ry * insWeight;
-      const rotZ = bobRoll + mvCfg.SLIDE_ROLL * slideBlend + swayRoll + recoilRoll + swPose.roll + rgPose.weaponRoll + insPose.weapon.rz * insWeight;
+      const rotZ = bobRoll + mvCfg.SLIDE_ROLL * slideBlend + swayRoll + recoilRoll + swPose.roll + rgPose.weaponRoll + insPose.weapon.rz * insWeight + wrPose.weapon.rz + rlPose.weapon.rz;
 
       holder.position.set(posX, posY, posZ);
       holder.rotation.set(rotX, rotY, rotZ);
 
-      // Articulação independente das mãos (sacar/guardar + apoio no recuo + ajuste raro + inspeção + pouso/deslize).
+      // Articulação independente das mãos (sacar/guardar + apoio no recuo + ajuste raro + inspeção + deslize/parede/corrimão/pulos/pouso).
       const supRec = supportHandRecoilPose(recoilK, recoilWeapon, cfg, isReduced);
-      const react = armReactionPose(landArmImpact, slideBlend, cfg, isReduced);
-      const lx = swHands.left.x + supRec.x + rgPose.left.x + insPose.left.x * insWeight + react.left.x;
-      const ly = swHands.left.y + supRec.y + rgPose.left.y + insPose.left.y * insWeight + react.left.y;
-      const lz = swHands.left.z + supRec.z + rgPose.left.z + insPose.left.z * insWeight + react.left.z;
-      const lrx = swHands.left.rx + supRec.rx + rgPose.left.rx + insPose.left.rx * insWeight + react.left.rx;
-      const lry = swHands.left.ry + supRec.ry + rgPose.left.ry + insPose.left.ry * insWeight + react.left.ry;
-      const lrz = swHands.left.rz + supRec.rz + rgPose.left.rz + insPose.left.rz * insWeight + react.left.rz;
-      const rx = swHands.right.x + rgPose.right.x + insPose.right.x * insWeight + react.right.x;
-      const ry = swHands.right.y + rgPose.right.y + insPose.right.y * insWeight + react.right.y;
-      const rz = swHands.right.z + rgPose.right.z + insPose.right.z * insWeight + react.right.z;
-      const rrx = swHands.right.rx + rgPose.right.rx + insPose.right.rx * insWeight + react.right.rx;
-      const rry = swHands.right.ry + rgPose.right.ry + insPose.right.ry * insWeight + react.right.ry;
-      const rrz = swHands.right.rz + rgPose.right.rz + insPose.right.rz * insWeight + react.right.rz;
+      const react = armReactionPose(landArmImpact, slideBlend, cfg, isReduced, elapsed, speed);
+      const lx = swHands.left.x + supRec.x + rgPose.left.x + insPose.left.x * insWeight + react.left.x + wrPose.left.x + rlPose.left.x;
+      const ly = swHands.left.y + supRec.y + rgPose.left.y + insPose.left.y * insWeight + react.left.y + wrPose.left.y + rlPose.left.y + bpPose.arm.y;
+      const lz = swHands.left.z + supRec.z + rgPose.left.z + insPose.left.z * insWeight + react.left.z + wrPose.left.z + rlPose.left.z + bpPose.arm.z;
+      const lrx = swHands.left.rx + supRec.rx + rgPose.left.rx + insPose.left.rx * insWeight + react.left.rx + wrPose.left.rx + rlPose.left.rx + bpPose.arm.rx;
+      const lry = swHands.left.ry + supRec.ry + rgPose.left.ry + insPose.left.ry * insWeight + react.left.ry + wrPose.left.ry + rlPose.left.ry;
+      const lrz = swHands.left.rz + supRec.rz + rgPose.left.rz + insPose.left.rz * insWeight + react.left.rz + wrPose.left.rz + rlPose.left.rz;
+      const rx = swHands.right.x + rgPose.right.x + insPose.right.x * insWeight + react.right.x + wrPose.right.x;
+      const ry = swHands.right.y + rgPose.right.y + insPose.right.y * insWeight + react.right.y + wrPose.right.y + bpPose.arm.y;
+      const rz = swHands.right.z + rgPose.right.z + insPose.right.z * insWeight + react.right.z + wrPose.right.z + bpPose.arm.z;
+      const rrx = swHands.right.rx + rgPose.right.rx + insPose.right.rx * insWeight + react.right.rx + wrPose.right.rx + bpPose.arm.rx;
+      const rry = swHands.right.ry + rgPose.right.ry + insPose.right.ry * insWeight + react.right.ry + wrPose.right.ry;
+      const rrz = swHands.right.rz + rgPose.right.rz + insPose.right.rz * insWeight + react.right.rz + wrPose.right.rz;
       applyArmRig(activeId, lx, ly, lz, lrx, lry, lrz, rx, ry, rz, rrx, rry, rrz);
 
       // Clarão do cano: curto, na cor da arma, sem luz real e suavizado em ?reduzir=1.
