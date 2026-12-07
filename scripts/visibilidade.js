@@ -31,6 +31,8 @@ const MODELS_TIMEOUT_MS = 90_000; // armas .glb e corredor.glb terminando de car
 // O que o jogador vê por padrão (sem isso, sem placa de vídeo o jogo usaria qualidade baixa e sem pós).
 const VIEW_PARAMS = 'qualidade=media&pos=1';
 const CLICK_SETTLE_MS = 400; // depois do clique, a tela inicial some
+const START_CLICK_TRIES = 3; // cliques para entrar no jogo antes de desistir
+const START_RETRY_MS = 1000; // espera entre um clique que não entrou e o próximo
 const PLACE_SETTLE_MS = 500; // depois de pôr o boneco, alguns quadros para tudo assentar
 
 function parseArgs(argv) {
@@ -137,9 +139,17 @@ async function openMap(page, base, mapId) {
   }
   await page.waitForFunction(() => !(window.__artPending > 0), null, { timeout: 5000 }).catch(() => {});
   const kind = await page.evaluate(() => `${window.__RENDERIZADOR ?? '?'}${window.__SOFTWARE ? ' (software)' : ''}`);
-  await page.mouse.click(VIEWPORT.width / 2, VIEWPORT.height / 2);
-  await page.waitForTimeout(CLICK_SETTLE_MS);
-  return kind;
+  // Entra no jogo: às vezes o 1º clique chega antes do jogo aceitar a trava do mouse e a tela
+  // inicial fica na frente do boneco (mediria o painel, não o jogador). Confere e clica de novo.
+  const startScreen = page.locator('#start-screen');
+  for (let i = 0; i < START_CLICK_TRIES; i++) {
+    await page.mouse.click(VIEWPORT.width / 2, VIEWPORT.height / 2);
+    await page.waitForTimeout(CLICK_SETTLE_MS);
+    if (!(await startScreen.isVisible().catch(() => false))) return kind;
+    console.log(`(${mapId}: a tela inicial continuou depois do clique ${i + 1}; clicando de novo)`);
+    await page.waitForTimeout(START_RETRY_MS);
+  }
+  throw new Error(`a tela inicial ("Clique para jogar") não sumiu depois de ${START_CLICK_TRIES} cliques`);
 }
 
 async function measure(page, decoder, point) {
