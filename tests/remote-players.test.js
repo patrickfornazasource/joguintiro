@@ -4,11 +4,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ghostPlayers, resolveAnimState, detectWallSide, detectWallContact, detectRailRide, computeLandingStrength, RUNNER_CLIPS } from '../src/world/remotePlayers.js';
+import { ghostPlayers, bodyFillScale, resolveAnimState, detectWallSide, detectWallContact, detectRailRide, computeLandingStrength, RUNNER_CLIPS } from '../src/world/remotePlayers.js';
 import { WEAPON_IDS, WEAPON_POSES, STATE_WEAPON_OFFSETS, remoteSwapPose, normalizeWeaponId, computeSafeWallHandTarget, WALL_HAND_CLEARANCE } from '../src/world/remoteWeapons.js';
 import { sandbox } from '../shared/maps/sandbox.js';
 import { treino } from '../shared/maps/treino.js';
-import { PLAYER } from '../shared/constants.js';
+import { PLAYER, PLAYER_COLORS } from '../shared/constants.js';
+import * as THREE from 'three';
 import { playerBox } from '../shared/combat/playerBox.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -160,4 +161,15 @@ test('IK de parede: palma para fora da face real com folga e nunca cruza a pared
   const tFar = computeSafeWallHandTarget(cSb, { x: 19.2, y: 2.2, z: -4.0 });
   assert.ok(tFar.x >= 18.25 + WALL_HAND_CLEARANCE - 1e-4);
   assert.ok(Math.hypot(tFar.x - 19.2, tFar.y - 2.2, tFar.z + 4.0) <= 0.52);
+});
+
+test('corpo: cores escuras em cinza (rosa, vermelho) levam todo o preenchimento; claras levam menos (sem pastel)', () => {
+  const s = (hex) => bodyFillScale(new THREE.Color(hex));
+  assert.equal(s('#ff2bd6'), 1);
+  assert.equal(s('#ff2a3d'), 1);
+  assert.ok(s('#7dff3a') < 0.4 && s('#22f2ff') < 0.4 && s('#f4f4ff') < 0.4);
+  for (const hex of PLAYER_COLORS) {
+    const v = s(hex);
+    assert.ok(v >= 0.2 && v <= 1, hex);
+  }
 });
