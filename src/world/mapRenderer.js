@@ -10,6 +10,10 @@ import { applyWorldMacroVertexColors } from './subsoloPbr.js';
 import { createSubsoloProps } from './subsoloProps.js';
 import { createIllustratedGraffitiLayer } from './illustratedGraffiti.js';
 import { createFloorDetails } from './subsoloFloorDetails.js';
+import { classifyCoverBlocks, createCoverDressing } from './coverDressing.js';
+
+/** Recuo (m) das pecas ilustradas nos blocos de cobertura: ficam pintadas sobre a chapa/tabua. */
+const COVER_PIECE_INSET = 0.07;
 
 /** Mescla uma lista de BufferGeometries ja transformadas em coordenadas de mundo e libera as temporarias. */
 function mergeWorldGeoms(geoms) {
@@ -331,6 +335,9 @@ export function createMapMeshes(map, { showUv = false, quality = null } = {}) {
   const unitEdges = new THREE.EdgesGeometry(unitBox);
   const mats = createSubsoloMaterials(map.id ?? 'sandbox', { quality });
   const { risers, stairBoxIndices } = detectStairRisers(map.boxes);
+  // Blocos de cobertura que viram conteineres e caixotes (so visual, dentro do volume do colisor)
+  const cover = classifyCoverBlocks(map.boxes, stairBoxIndices);
+  const paintByBox = new Map();
 
   let uvLine = null;
   const edgePositionsByMat = new Map();
@@ -387,6 +394,8 @@ export function createMapMeshes(map, { showUv = false, quality = null } = {}) {
       group.add(stripe);
       continue;
     }
+
+    if (cover.has(i)) continue; // desenhado em createCoverDressing
 
     const sx = b.max.x - b.min.x;
     const sy = b.max.y - b.min.y;
@@ -492,6 +501,23 @@ export function createMapMeshes(map, { showUv = false, quality = null } = {}) {
     const atlas = mats.getUniqueWallMaterial({ key: p.key, prevAtlasIndex });
     prevAtlasByWall.set(p.wallGroupKey, atlas.index);
 
+    const boxIndex = Number(p.wallGroupKey.split(':')[0]);
+    if (cover.has(boxIndex)) {
+      const h = hashKey(`${map.id}:${p.key}`);
+      const cropW = p.widthM < 8 ? 0.58 + ((h >>> 2) % 25) * 0.01 : 0.86 + ((h >>> 2) % 14) * 0.01;
+      const cropH = p.heightM < 5 ? 0.56 + ((h >>> 7) % 26) * 0.01 : 0.84 + ((h >>> 7) % 16) * 0.01;
+      const uStart = ((h >>> 12) % 100) / 100 * (1 - cropW);
+      const vStart = ((h >>> 19) % 100) / 100 * (1 - cropH);
+      if (!paintByBox.has(boxIndex)) paintByBox.set(boxIndex, []);
+      paintByBox.get(boxIndex).push({
+        panel: p,
+        atlasIndex: atlas.index,
+        material: atlas.material,
+        uvCrop: atlas.isOverlay ? { uStart, vStart, cropW, cropH } : null,
+      });
+      continue;
+    }
+
     const tileM = p.materialKind === 'brick' ? WALL_BRICK_TILE_M : WALL_CONCRETE_TILE_M;
     const cosR = Math.cos(p.rotY);
     const sinR = Math.sin(p.rotY);
@@ -576,7 +602,14 @@ export function createMapMeshes(map, { showUv = false, quality = null } = {}) {
   }
 
   // 3. Pichacao ilustrada limpa (24 pecas WebP em InstancedMesh)
-  group.add(createIllustratedGraffitiLayer(map.id ?? 'sandbox', wallPanels, mats.quality));
+  const illustratedPanels = wallPanels.map((p) => {
+    if (!cover.has(Number(p.wallGroupKey.split(':')[0]))) return p;
+    return { ...p, x: p.x - Math.sin(p.rotY) * COVER_PIECE_INSET, z: p.z - Math.cos(p.rotY) * COVER_PIECE_INSET };
+  });
+  group.add(createIllustratedGraffitiLayer(map.id ?? 'sandbox', illustratedPanels, mats.quality));
+
+  // 3b. Conteineres e caixotes nos blocos de cobertura (so visual, dentro do volume do colisor)
+  group.add(createCoverDressing(map.boxes, cover, { pbr: mats.pbr, paintByBox, mapId: map.id ?? 'sandbox' }));
 
   // 4. Frases pintadas a mao nos degraus das escadas detectadas (mescladas em 1 unica malha)
   const riserGeoms = [];
