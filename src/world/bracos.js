@@ -195,6 +195,10 @@ export function createBracos(cfg = VIEWMODEL) {
         const fb = bones[i];
         const ang = c ? (c[i] ?? 0) : 0;
         fb.bone.quaternion.copy(fb.bind);
+        if (name !== 'Polegar' && i === 0 && c && c[3]) {
+          // Afastar os dedos (mão aberta): gira a primeira falange para o lado, no plano da palma.
+          fb.bone.quaternion.multiply(_q1.setFromAxisAngle(_v1.set(0, 0, 1), c[3] * (arm.key === 'left' ? -1 : 1)));
+        }
         if (ang) fb.bone.quaternion.multiply(_q1.setFromAxisAngle(_X, -ang));
         if (name === 'Polegar' && i === 0 && c && c[3]) {
           // Oposição do polegar (gira para baixo da palma).

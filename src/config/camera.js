@@ -210,7 +210,8 @@ export const VIEWMODEL = Object.freeze({
    * palma encaixada no ponto de pegada de cada arma (LeftArmPivot/RightArmPivot). Posições no espaço
    * da câmera da arma (m); na pegada, POS (m), DEDOS (para onde apontam os dedos) e DORSO (para onde
    * olha o dorso da mão) no espaço do ponto de pegada (frente da arma = -Z, cima = +Y).
-   * CURL: quanto cada falange fecha (rad); no polegar o 4º valor é a oposição (para baixo da palma).
+   * CURL: quanto cada falange fecha (rad); no polegar o 4º valor é a oposição (para baixo da palma);
+   * nos outros dedos o 4º valor (opcional) afasta o dedo para o lado (mão aberta).
    */
   BRACOS: Object.freeze({
     URL: '/models/bracos.glb',
@@ -358,16 +359,16 @@ export const VIEWMODEL = Object.freeze({
      * A palma fica no mesmo ponto da tela que a parede, mas este tanto mais longe da câmera da arma:
      * a mão aparece menor (tamanho de mão perto da arma), cortada pela borda.
      */
-    WALL_DEPTH_SCALE: 1.75,
+    WALL_DEPTH_SCALE: 2.1,
     WALL_RAY_MAX: 2.0,
     /** Folga entre a palma e a parede (m). */
     PALM_GAP: 0.015,
     WALL_WEAPON_SHIFT: 0.035,
     WALL_WEAPON_ROLL: 0.07,
     /** Parede do lado da arma (direita): sem mão na parede, arma um pouco para dentro e inclinada. */
-    WALL_R_WEAPON_SHIFT: 0.015,
-    WALL_R_WEAPON_ROLL: 0.05,
-    WALL_FINGERS_UP: 0.05,
+    WALL_R_WEAPON_SHIFT: 0.02,
+    WALL_R_WEAPON_ROLL: 0.09,
+    WALL_FINGERS_UP: 0.4,
     WALL_SHOULDER: Object.freeze([0.34, -0.36, 0.14]),
     GLIDE_FREQ: 1.6,
     GLIDE_AMP: 0.012,
@@ -389,7 +390,8 @@ export const VIEWMODEL = Object.freeze({
     SLIDE_SHOULDER: Object.freeze([-0.3, -0.5, 0.05]),
     VIB_AMP: 0.0018,
     VIB_FREQ: 38,
-    CURL_WALL: Object.freeze({ Indicador: [0.12, 0.22, 0.12], Medio: [0.14, 0.24, 0.12], Anelar: [0.18, 0.28, 0.14], Minimo: [0.22, 0.32, 0.16], Polegar: [0.15, 0.15, 0.08, 0.35] }),
+    /** Palma aberta na parede: dedos estendidos e afastados, polegar aberto. */
+    CURL_WALL: Object.freeze({ Indicador: [0.04, 0.06, 0.03, 0.14], Medio: [0.04, 0.06, 0.03, 0.03], Anelar: [0.05, 0.07, 0.04, -0.08], Minimo: [0.06, 0.08, 0.05, -0.2], Polegar: [-0.1, 0.05, 0.03, -0.35] }),
     CURL_PUSH: Object.freeze({ Indicador: [-0.1, 0, 0], Medio: [-0.1, 0, 0], Anelar: [-0.08, 0, 0], Minimo: [-0.05, 0, 0], Polegar: [0, 0, 0, 0.4] }),
     CURL_SLIDE: Object.freeze({ Indicador: [0.55, 0.7, 0.45], Medio: [0.65, 0.8, 0.5], Anelar: [0.75, 0.85, 0.55], Minimo: [0.85, 0.9, 0.6], Polegar: [0.35, 0.4, 0.25, 0.6] }),
   }),
