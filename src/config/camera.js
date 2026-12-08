@@ -246,29 +246,32 @@ export const VIEWMODEL = Object.freeze({
     /** Reflexo do ambiente no braço (baixo: a manga e a luva reagem à luz da cena, sem brilho de plástico). */
     ENV_INTENSITY: 0.3,
     /**
-     * Luva: multiplicador da cor da textura (média ~0,02 linear, vezes 1,7 = albedo ~0,035, couro preto)
-     * e da rugosidade (o mapa vai de 0,3 a 0,8: couro usado, liso onde gasta, que pega o reflexo do neon).
+     * Luva: multiplicador da cor da textura (média ~0,025 linear, vezes 2,2 = albedo ~0,055, couro preto
+     * carvão) e da rugosidade (o mapa vai de 0,24 a 0,62, vezes 0,8: couro liso, com reflexo suave do neon).
      */
-    LUVA_COR: 1.7,
-    LUVA_ROUGHNESS: 1.0,
+    LUVA_COR: 2.2,
+    LUVA_ROUGHNESS: 0.8,
     /**
-     * Brilho de borda (rim) do braço: COR neutra puxada TINGE para a cor do céu da zona; FORCA no
-     * contorno e POTENCIA (maior = mais fino). Fraco de propósito: mostra a forma da luva preta contra o
-     * fundo escuro, sem cara de desenho.
+     * Brilho de borda (rim) do braço: COR fria, puxada só TINGE para a cor do céu da zona; FORCA no
+     * contorno e POTENCIA (maior = mais fino). Fraco de propósito: separa a luva preta do fundo escuro,
+     * sem cara de desenho nem azul chapado.
      */
-    BORDA: Object.freeze({ COR: Object.freeze([0.5, 0.52, 0.58]), TINGE: 0.4, FORCA: 0.16, POTENCIA: 3.0 }),
-    /** Por material do .glb: reflexo do ambiente (ENV) e fator do brilho de borda (BORDA). */
+    BORDA: Object.freeze({ COR: Object.freeze([0.42, 0.5, 0.64]), TINGE: 0.15, FORCA: 0.2, POTENCIA: 2.4 }),
+    /**
+     * Por material do .glb: reflexo do ambiente (ENV) e fator do brilho de borda (BORDA). O couro reflete
+     * mais o neon; borracha e camurça, foscas, quase nada; a linha da costura pega um pouco de luz.
+     */
     MATERIAIS: Object.freeze({
-      BracoLuva: Object.freeze({ ENV: 0.55 }),
+      BracoLuva: Object.freeze({ ENV: 1.15, BORDA: 1.5 }),
       BracoBorracha: Object.freeze({ ENV: 0.2, BORDA: 0.8 }),
-      BracoPalma: Object.freeze({ ENV: 0.15 }),
-      BracoSola: Object.freeze({ ENV: 0.25 }),
-      BracoManga: Object.freeze({ ENV: 0.3 }),
+      BracoPalma: Object.freeze({ ENV: 0.12, BORDA: 0.9 }),
+      BracoSola: Object.freeze({ ENV: 0.3, BORDA: 1.0 }),
+      BracoManga: Object.freeze({ ENV: 0.5, BORDA: 1.3 }),
       BracoPlaca: Object.freeze({ ENV: 0.9 }),
       BracoMetal: Object.freeze({ ENV: 1.1 }),
       BracoPele: Object.freeze({ ENV: 0.3, BORDA: 0.45 }),
       BracoUnha: Object.freeze({ ENV: 0.5, BORDA: 0.45 }),
-      BracoCostura: Object.freeze({ ENV: 0.2, BORDA: 0.6 }),
+      BracoCostura: Object.freeze({ ENV: 0.5, BORDA: 1.75 }),
     }),
     /**
      * Luzes do braço: as pontuais da cena vezes PONTO (a arma usa 1,55) e com a cor puxada para o

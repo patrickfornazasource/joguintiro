@@ -38,12 +38,12 @@ Os corpos das 4 armas foram refeitos por `scripts/art/design2_common.py` e `scri
 
 ## Braços em primeira pessoa (Executor Visual LUZ NEGRA; redesenho: Designer de Armas LUZ NEGRA, bracos design 1)
 
-`public/models/bracos.glb` (gerado por `scripts/art/build_bracos.py` no Blender 5.3), com esqueleto (ombro, cotovelo, pulso e dedos): luva tática de couro preto sem a ponta dos dedos (protetor de borracha nos nós, almofadas, palma de camurça, costura dupla, faixa de velcro com rebite), pontas dos dedos de pele, manga técnica preta com trama e hexágono discreto, punho com aba de velcro e placa fina no antebraço com um fio de neon pequeno. Os mapas são preparados por `scripts/art/preparar_texturas_bracos.py` em 1K (o hexágono da manga é desenhado por esse script, sem imagem de fora) e comprimidos em WebP.
+`public/models/bracos.glb` (gerado por `scripts/art/build_bracos.py` no Blender 5.3), com esqueleto (ombro, cotovelo, pulso e dedos): luva tática de couro preto sem a ponta dos dedos (protetor de borracha nos nós, almofadas, palma de camurça, costura dupla, faixa de velcro com rebite), pontas dos dedos de pele, manga técnica preta com trama e hexágono discreto, punho com aba de velcro e placa fina no antebraço com um fio de neon pequeno. Os mapas são preparados por `scripts/art/preparar_texturas_bracos.py` em 1K (o hexágono da manga é desenhado por esse script, sem imagem de fora) e comprimidos em WebP. Luva 2: os gomos da borracha dos nós e a fibra da camurça da palma também são desenhados por esse script (sem imagem de fora); o couro usa o relevo do Fabric Leather 02 mais forte e mais liso.
 
 | Recurso | Origem | Licenca | Mapas usados | Onde entra no projeto |
 | --- | --- | --- | --- | --- |
 | `bi_stretch` | [Poly Haven: Bi Stretch](https://polyhaven.com/a/bi_stretch) (colormass, Rico Cilliers) | CC0 1.0 | Diffuse 2K, Normal 2K, Roughness 2K (reduzidos para 1K) | Manga e faixas dos braços em `public/models/bracos.glb` |
-| `fabric_leather_02` | [Poly Haven: Fabric Leather 02](https://polyhaven.com/a/fabric_leather_02) (Rob Tuytel) | CC0 1.0 | Diffuse 2K, Normal 2K, Roughness 2K (reduzidos para 1K) | Luva, protetor de borracha e palma em `public/models/bracos.glb` |
+| `fabric_leather_02` | [Poly Haven: Fabric Leather 02](https://polyhaven.com/a/fabric_leather_02) (Rob Tuytel) | CC0 1.0 | Diffuse 2K, Normal 2K, Roughness 2K (reduzidos para 1K) | Couro da luva em `public/models/bracos.glb` |
 
 ## Sons de tinta das armas (Executor LUZ NEGRA)
 
