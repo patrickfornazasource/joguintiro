@@ -122,7 +122,7 @@ function createGodRayTexture() {
 }
 
 /** Zonas de luz pontual reais: ate 12 na qualidade alta (novo limite 16), 6 na media e 2 na baixa. */
-function zoneLightsForMap(mapId) {
+export function zoneLightsForMap(mapId) {
   if (mapId === 'treino') {
     return [
       // 6 luzes principais (usadas em media e alta; 2 primeiras em baixa)

@@ -119,6 +119,13 @@ export const VIEWMODEL = Object.freeze({
   /** Brilho neon pela Carga: intensidade com Carga 0 e com Carga cheia. */
   GLOW_MIN: 0,
   GLOW_MAX: 2.5,
+  /**
+   * Luz da arma (viewmodel): a cor do ambiente aparece como reflexo e contorno, sem tingir a arma
+   * inteira. *_BRANCO = quanto a cor da luz é puxada para o branco (0 a 1). PONTO multiplica as luzes
+   * pontuais da cena; luz a menos de DIST_MIN m da câmera é afastada até lá. CHAVE_MIN é o piso da luz
+   * principal (pintura legível em área escura). AMBIENTE_TINGE: quanto a luz ambiente pega a cor da zona.
+   */
+  ARMA_LUZ: Object.freeze({ PONTO: 1.25, PONTO_BRANCO: 0.55, DIST_MIN: 2.5, CHAVE_BRANCO: 0.5, CHAVE_MIN: 0.9, REBOTE_BRANCO: 0.6, AMBIENTE_TINGE: 0.1 }),
   /** Balanço ao andar no chão: altura e largura (m), passos por metro andado, velocidade do balanço cheio (m/s). */
   BOB_Y: 0.012,
   BOB_X: 0.008,
@@ -384,7 +391,10 @@ export const VIEWMODEL = Object.freeze({
     /** Parede do lado da arma (direita): sem mão na parede, arma um pouco para dentro e inclinada. */
     WALL_R_WEAPON_SHIFT: 0.02,
     WALL_R_WEAPON_ROLL: 0.09,
-    WALL_FINGERS_UP: 0.4,
+    WALL_FINGERS_UP: 0.2,
+    /** Mão empurrando a parede: dorso puxado para a câmera (diagonal leve) e ombro perto do corpo. */
+    WALL_BACK_TO_CAM: 0.2,
+    WALL_SHOULDER_PUSH: Object.freeze([0.1, -0.5, 0.12]),
     WALL_SHOULDER: Object.freeze([0.34, -0.36, 0.14]),
     GLIDE_FREQ: 1.6,
     GLIDE_AMP: 0.012,
@@ -407,7 +417,7 @@ export const VIEWMODEL = Object.freeze({
     VIB_AMP: 0.0018,
     VIB_FREQ: 38,
     /** Palma aberta na parede: dedos estendidos e afastados, polegar aberto. */
-    CURL_WALL: Object.freeze({ Indicador: [0.04, 0.06, 0.03, 0.14], Medio: [0.04, 0.06, 0.03, 0.03], Anelar: [0.05, 0.07, 0.04, -0.08], Minimo: [0.06, 0.08, 0.05, -0.2], Polegar: [-0.1, 0.05, 0.03, -0.35] }),
+    CURL_WALL: Object.freeze({ Indicador: [-0.12, 0.04, 0.02, 0.2], Medio: [-0.12, 0.04, 0.02, 0.05], Anelar: [-0.1, 0.05, 0.03, -0.1], Minimo: [-0.08, 0.06, 0.04, -0.26], Polegar: [-0.15, 0.05, 0.03, -0.5] }),
     CURL_PUSH: Object.freeze({ Indicador: [-0.1, 0, 0], Medio: [-0.1, 0, 0], Anelar: [-0.08, 0, 0], Minimo: [-0.05, 0, 0], Polegar: [0, 0, 0, 0.4] }),
     CURL_SLIDE: Object.freeze({ Indicador: [0.55, 0.7, 0.45], Medio: [0.65, 0.8, 0.5], Anelar: [0.75, 0.85, 0.55], Minimo: [0.85, 0.9, 0.6], Polegar: [0.35, 0.4, 0.25, 0.6] }),
   }),

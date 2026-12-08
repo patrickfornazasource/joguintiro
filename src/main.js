@@ -26,6 +26,7 @@ import { createGameRenderer, createPosProcessamento, isSoftwareRenderer } from '
 import { useLowQualityIfNotChosen } from './config/artPalette.js';
 import { comoNoWebGLEmTudo } from './world/semTonsDeFilme.js';
 import { applySubsoloLighting } from './world/subsoloLighting.js';
+import { montarArDoGalpao } from './world/nevoaFeixes.js';
 import { createScenarioAnim } from './world/scenarioAnim.js';
 import { createLocalPlayer, resolveSensitivity, resolveFov } from './player/localPlayer.js';
 import { createStartScreen } from './ui/startScreen.js';
@@ -93,6 +94,9 @@ scene.add(cube);
 
 // Luzes de subsolo, zonas de cor LED e claridade base (F5-05 / Etapa C)
 applySubsoloLighting(scene, map, renderer);
+
+// Ar do galpão: névoa de altura e feixes de luz (baixa e ?reduzir=1: simples; ?nevoa=0 desliga).
+montarArDoGalpao(scene, map);
 
 function onResize() {
   camera.aspect = window.innerWidth / window.innerHeight;

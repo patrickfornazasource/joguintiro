@@ -793,5 +793,6 @@ export function createSubsoloProps(map, mats) {
   }
   group.add(neonBuilder.buildGroup());
 
+  group.userData.ceilingLamps = neonBuilder.ceilingLamps; // feixes de luz (feixesLuz.js)
   return group;
 }

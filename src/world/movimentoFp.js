@@ -321,11 +321,16 @@ export function createMovimentoFp(cfg = VIEWMODEL) {
           const glide = reduced ? 0 : Math.sin(elapsed * mc.GLIDE_FREQ * (0.6 + spd)) * mc.GLIDE_AMP * spd;
           ov.pos.z += glide;
           dirToVm(worldCamera, h.normal, _n);
+          // Dorso virado um pouco para a câmera (diagonal leve): a palma continua de frente para a parede.
+          _p.copy(ov.pos).negate().normalize();
+          _n.addScaledVector(_p, mc.WALL_BACK_TO_CAM ?? 0).normalize();
           _up.set(0, 1, 0);
           _f.set(0, mc.WALL_FINGERS_UP, -1).normalize();
           handQuat(_n, _f, ov.quat);
           ov.pole.set(sideSign * 0.7, -1, 0.15);
-          ov.shoulder.set(sideSign * mc.WALL_SHOULDER[0], mc.WALL_SHOULDER[1], mc.WALL_SHOULDER[2]);
+          // Ombro perto do corpo: o antebraço vai em direção à parede e o pulso dobra (mão empurrando).
+          const sh = mc.WALL_SHOULDER_PUSH ?? mc.WALL_SHOULDER;
+          ov.shoulder.set(sideSign * sh[0], sh[1], sh[2]);
           ov.curl = pushing ? mc.CURL_PUSH : mc.CURL_WALL;
           if (pushing) {
             // Empurrão: dedos abertos e punho estendido no começo do pulo.

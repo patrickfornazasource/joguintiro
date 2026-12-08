@@ -480,6 +480,7 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
   const _smoothZone = new THREE.Color(0x9a70ff);
   const _vividNeon = new THREE.Color(0x00eeff);
   const _white = new THREE.Color(1, 1, 1);
+  const weaponLightCfg = cfg.ARMA_LUZ ?? VIEWMODEL.ARMA_LUZ;
   const armLightCfg = (cfg.BRACOS ?? VIEWMODEL.BRACOS).LUZ ?? VIEWMODEL.BRACOS.LUZ;
   const _baseArmColor = new THREE.Color(0x00f0ff);
   const _pulseColor = new THREE.Color(0x00f0ff);
@@ -550,8 +551,9 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
 
     // 2. Espelha luz direcional da cena girada para o referencial da câmera
     if (cachedDir) {
-      dirLight.color.copy(cachedDir.color);
-      dirLight.intensity = cachedDir.intensity * 1.15;
+      // Luz principal da arma: cor da cena puxada para o branco e com um piso (a pintura fica legível).
+      dirLight.color.copy(cachedDir.color).lerp(_white, weaponLightCfg.CHAVE_BRANCO);
+      dirLight.intensity = Math.max(cachedDir.intensity * 1.15, weaponLightCfg.CHAVE_MIN);
       _dirVec.copy(cachedDir.position).applyQuaternion(_invQuat);
       dirLight.position.copy(_dirVec);
     }
@@ -578,9 +580,11 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
       const dist = Math.sqrt(distSq);
       _lightPos.applyQuaternion(_invQuat);
       dst.position.copy(_lightPos);
-      dst.color.copy(src.color);
-      // Amplifica moderadamente a luz pontual para o metal do viewmodel reagir bem ao neon do teto
-      dst.intensity = src.intensity * 1.55;
+      // Luz pontual na arma: a cor da zona fica no reflexo e no brilho, mas puxada para o branco
+      // (sem virar uma mancha de uma cor só) e sem estourar quando a lâmpada está muito perto.
+      if (dist < weaponLightCfg.DIST_MIN) dst.position.setLength(weaponLightCfg.DIST_MIN);
+      dst.color.copy(src.color).lerp(_white, weaponLightCfg.PONTO_BRANCO);
+      dst.intensity = src.intensity * weaponLightCfg.PONTO;
       dst.distance = src.distance;
       dst.decay = src.decay;
       // Luz muito perto da câmera não estoura a luva (a mão fica a outra distância no espaço da arma).
@@ -619,9 +623,10 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
       // Contorno e rebote local da zona neon + leve tingimento na luz hemisférica
       zoneRimLight.color.copy(_smoothZone);
       zoneRimLight.intensity = 1.1 + 1.9 * zonePower;
-      zoneBounceLight.color.copy(_smoothZone);
-      zoneBounceLight.intensity = 0.8 + 1.9 * zonePower;
-      hemiLight.color.lerp(_smoothZone, 0.38 * zonePower);
+      // Rebote de frente quase neutro (a cor da zona fica no contorno, não na arma inteira).
+      zoneBounceLight.color.copy(_smoothZone).lerp(_white, weaponLightCfg.REBOTE_BRANCO);
+      zoneBounceLight.intensity = 0.6 + 1.0 * zonePower;
+      hemiLight.color.lerp(_smoothZone, weaponLightCfg.AMBIENTE_TINGE * zonePower);
 
       // Neon colorido dos braços/luvas acompanha a zona com brilho contido (sem estourar em branco)
       _smoothZone.getHSL(_hsl);
