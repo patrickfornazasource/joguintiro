@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { createSeededRng } from './graffiti.js';
 import { carregarArteKtx2 } from './ktx2.js';
 
-/** Catalogo das 24 pecas ilustradas aprovadas em public/art/pecas/ (512x512 WebP transparente). */
+/** Catalogo das 24 pecas ilustradas aprovadas em public/art/pecas/ (fontes WebP 512 e 1024 transparentes). */
 export const ILLUSTRATED_PIECES = Object.freeze([
   { id: '01-luz-negra-wildstyle', url: '/art/pecas/01-luz-negra-wildstyle.webp', kind: 'word', scaleBias: 1.18 },
   { id: '02-subsolo-throwup', url: '/art/pecas/02-subsolo-throwup.webp', kind: 'word', scaleBias: 1.12 },
@@ -237,8 +237,8 @@ function loadStableTexture(url) {
   // Cópia comprimida na placa (KTX2) quando disponível; senão o webp de sempre.
   const tex = carregarArteKtx2(url, done) ?? sharedTextureLoader.load(url, done, undefined, done);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  tex.generateMipmaps = !tex.isCompressedTexture;
+  tex.anisotropy = 16;
+  tex.generateMipmaps = !tex.isCompressedTexture; // a cópia KTX2 já traz os mipmaps
   pieceTexCache.set(url, tex);
   return tex;
 }

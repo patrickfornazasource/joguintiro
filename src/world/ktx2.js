@@ -57,9 +57,9 @@ export function ktx2Ativo() {
   return ativo;
 }
 
-/** Endereço da cópia comprimida de uma imagem do mapa ou de pichação (/art/x/y.webp -> /art/ktx2/x/y.ktx2). */
+/** Endereço da cópia comprimida de uma imagem do mapa, de pichação ou de decalque do chão (/art/x/y.webp -> /art/ktx2/x/y.ktx2). */
 export function urlKtx2DaArte(url) {
-  return url.replace(/^\/art\/(superficies|pecas)\/([^/]+)\.webp$/, '/art/ktx2/$1/$2.ktx2');
+  return url.replace(/^\/art\/(superficies|pecas|piso)\/([^/]+)\.webp$/, '/art/ktx2/$1/$2.ktx2');
 }
 
 /** Endereço do modelo com texturas comprimidas (/models/x.glb -> /models/ktx2/x.glb). */

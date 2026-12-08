@@ -38,9 +38,9 @@ const BYTES_PER_WALL_PX = 4 * 1.25 * 1.34;
 
 /**
  * Perfis de qualidade:
- * - baixa: bases PBR 1024 (cor), 4 atlas de pichacao 512 -> ~58 MB (< 80 MB)
- * - media: bases PBR 1024 (cor + normal + roughness), 6 atlas de pichacao 512 -> ~72 MB (< 80 MB)
- * - alta: bases PBR 2048 (cor + normal + roughness), 6 atlas de pichacao 1024 -> ~227 MB (< 250 MB)
+ * - baixa: bases PBR 1024 (cor), 2 atlas de pichacao 512 -> ~53 MB (< 80 MB)
+ * - media: bases PBR 1024 (cor + normal + roughness), 2 atlas de pichacao 1024 + decalques piso -> ~77 MB (< 80 MB)
+ * - alta: bases PBR 2048 (cor + normal + roughness), 6 atlas de pichacao 1024 -> ~229 MB (< 250 MB)
  */
 export const QUALITY_PRESETS = Object.freeze({
   baixa: Object.freeze({
@@ -54,12 +54,12 @@ export const QUALITY_PRESETS = Object.freeze({
   }),
   media: Object.freeze({
     basePbrSize: PBR_PROFILES.media.baseSize,
-    atlasCount: 6,
-    atlasSize: 512,
-    pxPerMeter: 48,
+    atlasCount: 2,
+    atlasSize: 768,
+    pxPerMeter: 56,
     maxSide: 768,
     minSide: 128,
-    budgetBytes: 78.5 * 1024 * 1024,
+    budgetBytes: 78.8 * 1024 * 1024,
   }),
   alta: Object.freeze({
     basePbrSize: PBR_PROFILES.alta.baseSize,

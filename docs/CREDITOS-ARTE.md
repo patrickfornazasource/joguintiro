@@ -73,3 +73,16 @@ Fontes livres, servidas pelo próprio jogo em `public/fonts/` (sem pedir nada a 
 | JetBrains Mono | `jetbrains-mono-latin-400-normal.woff2`, `jetbrains-mono-latin-700-normal.woff2` | The JetBrains Mono Project Authors | [github.com/JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono), OFL 1.1 (`OFL-jetbrains-mono.txt`) |
 
 Enfeites do HUD (mira stencil, respingo de spray, pingos, fitas e rabiscos): SVG e CSS desenhados em código para o LUZ NEGRA (`src/ui/hudDecor.js`), sem imagem de fora.
+
+## Polimento de cenário: pichações HD e decalques de piso (Artista LUZ NEGRA)
+
+- **Pichações refeitas em alta resolução (`1024x1024` WebP RGBA em `public/art/pecas/`):** `01-luz-negra-wildstyle.webp`, `02-subsolo-throwup.webp`, `03-corre-wildstyle.webp`, `07-frase-sem-freio.webp`, `17-velocidade-wildstyle.webp`, `18-caos-throwup.webp`, `19-pulso-tag.webp` e `20-fuga-subway.webp` (geradas exclusivamente com o gerador nativo do Gemini/Antigravity, recortadas com fundo transparente limpo e prontas para compressão KTX2).
+- **Decalques discretos do chão (`public/art/piso/`):** combinam texturas base CC0 1.0 da ambientCG com composição própria de respingos UV e stencils industriais de subsolo.
+
+| Uso no jogo | Arquivo em `public/art/piso/` | Base original | Fonte e licença |
+| :--- | :--- | :--- | :--- |
+| Marcas de pneu e sujeira no piso | `marcas-pneu.webp` | `TireTracks001` (Ambient Occlusion e Displacement 1K) | [ambientCG: TireTracks001](https://ambientcg.com/view?id=TireTracks001) (CC0 1.0) |
+| Poças úmidas refletoras de neon | `poca-neon.webp` | `Leaking013A` (Roughness 1K para microvariação de borda) | [ambientCG: Leaking013A](https://ambientcg.com/view?id=Leaking013A) (CC0 1.0) |
+| Respingos de tinta e Tinta UV no chão | `respingo-tinta-uv.webp` | `Leaking012A` (máscara de desgaste 1K) + arte procedural do projeto | [ambientCG: Leaking012A](https://ambientcg.com/view?id=Leaking012A) (CC0 1.0) |
+| Pequenas pichações / stencils no piso | `stencil-piso.webp` | `Leaking012A` (máscara de desgaste 1K) + stencil tipográfico do projeto | [ambientCG: Leaking012A](https://ambientcg.com/view?id=Leaking012A) (CC0 1.0) |
+

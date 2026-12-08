@@ -8,10 +8,11 @@
 // a versão da qualidade baixa):
 //   public/art/superficies/*.webp -> public/art/ktx2/superficies/*.ktx2   (paredes, chão, teto, caixas)
 //   public/art/pecas/*.webp       -> public/art/ktx2/pecas/*.ktx2         (pichações)
+//   public/art/piso/*.webp        -> public/art/ktx2/piso/*.ktx2          (decalques do chão)
 //   public/models/*.glb           -> public/models/ktx2/*.glb             (armas, braços, corredor)
 //
 // Modo de cada textura (pedido do Gerente):
-//   - normal e pichação: UASTC (qualidade alta, vira BC7/ASTC na placa)
+//   - normal, pichação e decalque do chão: UASTC (qualidade alta, vira BC7/ASTC na placa)
 //   - o resto (cor, rugosidade, ORM): ETC1S (arquivo pequeno)
 // As texturas do mapa e das pichações são viradas de cabeça para baixo (flipY), como o TextureLoader faz;
 // as do glb não (o glTF já vem na orientação certa).
@@ -122,7 +123,7 @@ async function principal() {
   const t0 = Date.now();
 
   // 1) Superfícies do mapa e 2) pichações.
-  for (const [pasta, modoFixo] of [['superficies', null], ['pecas', 'picho']]) {
+  for (const [pasta, modoFixo] of [['superficies', null], ['pecas', 'picho'], ['piso', 'picho']]) {
     const de = path.join(PUB, 'art', pasta);
     const para = path.join(PUB, 'art', 'ktx2', pasta);
     fs.mkdirSync(para, { recursive: true });
