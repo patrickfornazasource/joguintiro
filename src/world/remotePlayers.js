@@ -65,14 +65,21 @@ const FALLBACK_BOX = new THREE.BoxGeometry(1, 1, 1);
 
 /** Objetos temporários pré-alocados (zero alocação por quadro). */
 const _tmpColor = new THREE.Color();
-const _darkCloth = new THREE.Color(0x343846);
+const _darkCloth = new THREE.Color(0x1a1d25);
+const _darkPlate = new THREE.Color(0x0d0e13);
 /**
- * Preenchimento do corpo na cor do jogador (F5-11): brilho próprio mínimo mesmo de perto, para o corpo
- * não virar só contorno em cinza contra painéis acesos e murais; cresce com a distância (corpo cheio).
+ * Traje de perto x silhueta de longe (F5-08/F5-11). De perto: tecido técnico grafite e placas foscas escuras,
+ * a cor do jogador só nos circuitos, frisos e visor. De `nearDist` a `farDist` o corpo acende na cor do jogador
+ * (tecido, placas e o miolo do neon), para o corredor seguir o elemento mais visível em cinza.
+ * `far` é a fração da distância nessa faixa, elevada a `curve` (sobe mais cedo, sem pular).
  */
 const BODY_FILL = {
-  tint: 0.30, jacketNear: 0.24, jacketFar: 1.3, baseNear: 0.14, baseFar: 0.85, nearDist: 4, farDist: 12,
-  neon: 1.55, neonLift: 0.22, baseGain: 1.5, refLum: 0.28, minScale: 0.2,
+  nearDist: 3.5, farDist: 12, curve: 0.5, neonNear: 0.55, outlineNear: 0.5, outlineFar: 0.95,
+  tintNear: 0.05, tintFar: 0.30,
+  jacketNear: 0.0, jacketFar: 1.7, baseNear: 0.0, baseFar: 1.15,
+  baseGainNear: 0.62, baseGainFar: 1.5,
+  glowNear: 0.10, glowFar: 1.0, glowTintNear: 0.12,
+  neon: 1.55, neonLift: 0.22, refLum: 0.28, minScale: 0.2,
 };
 
 /**
@@ -386,6 +393,18 @@ function createAvatar() {
     metalness: 0.0,
     side: THREE.BackSide,
   });
+  // Placas largas (peito, ombros, braços, coxas, canelas): de perto, compósito fosco escuro com leve brilho
+  // de fundo; de longe acendem na cor do jogador e enchem a silhueta.
+  const glowMat = new THREE.MeshStandardMaterial({
+    color: 0x0d0e13,
+    emissive: 0xffffff,
+    emissiveIntensity: 0,
+    roughness: 0.62,
+    metalness: 0.35,
+  });
+  const playerColor = new THREE.Color(0xffffff);
+  let lastFar = -1;
+  let neonFull = BLOOM_SCALE.PLAYER_ACCENT * BODY_FILL.neon; // brilho máximo do neon desta cor
 
   // Clones leves do material PBR base (compartilham as mesmas texturas do atlas único na GPU).
   let jacketMat = null;
@@ -440,27 +459,47 @@ function createAvatar() {
   let dashTimer = 0;
   let fill = 1; // parte do preenchimento que esta cor precisa (bodyFillScale)
 
+  /**
+   * Aplica a mistura perto/longe (0 = traje escuro de perto, 1 = silhueta cheia de longe). Só mexe em
+   * números e cores já existentes (sem alocar); chamada por quadro só quando a distância muda o bastante.
+   */
+  function applyDistanceFill(far) {
+    const lerp = (a, b) => a + (b - a) * far;
+    neonMat.emissive.copy(playerColor).lerp(_white, BODY_FILL.neonLift * fill * far);
+    neonMat.color.copy(neonMat.emissive);
+    // Contorno só marca a borda de perto; fica mais forte de longe, junto com o preenchimento.
+    outlineMat.emissiveIntensity = lerp(BODY_FILL.outlineNear, BODY_FILL.outlineFar);
+
+    glowMat.color.copy(_darkPlate).lerp(playerColor, lerp(BODY_FILL.glowTintNear, 1) * (0.5 + 0.5 * fill));
+    glowMat.emissive.copy(neonMat.emissive);
+    // De perto o neon brilha menos (o halo do bloom não cobre o tecido); de longe volta ao máximo.
+    neonMat.emissiveIntensity = neonFull * lerp(BODY_FILL.neonNear, 1);
+    glowMat.emissiveIntensity = neonFull * lerp(BODY_FILL.glowNear, BODY_FILL.glowFar);
+
+    if (jacketMat) {
+      jacketMat.color.copy(_darkCloth).lerp(playerColor, lerp(BODY_FILL.tintNear, BODY_FILL.tintFar) * (0.5 + 0.5 * fill));
+      jacketMat.emissiveIntensity = fill * lerp(BODY_FILL.jacketNear, BODY_FILL.jacketFar);
+    }
+    if (baseMat) {
+      const g = lerp(BODY_FILL.baseGainNear, BODY_FILL.baseGainFar);
+      baseMat.color.setRGB(0.95 * g, 0.96 * g, 1.04 * g);
+      baseMat.emissiveIntensity = fill * lerp(BODY_FILL.baseNear, BODY_FILL.baseFar);
+    }
+    lastFar = far;
+  }
+
   function applyPlayerColor(colorHex) {
     _tmpColor.set(colorHex);
+    playerColor.copy(_tmpColor);
     fill = bodyFillScale(_tmpColor);
     // Cores claras (verde, ciano, amarelo, branco) com neon um pouco mais baixo: seguem saturadas e acima do bloom.
-    neonMat.emissiveIntensity = BLOOM_SCALE.PLAYER_ACCENT * BODY_FILL.neon * (0.65 + 0.35 * fill);
-    neonMat.color.copy(_tmpColor).lerp(_white, BODY_FILL.neonLift * fill);
-    neonMat.emissive.copy(_tmpColor).lerp(_white, BODY_FILL.neonLift * fill);
+    neonFull = BLOOM_SCALE.PLAYER_ACCENT * BODY_FILL.neon * (0.65 + 0.35 * fill);
 
     outlineMat.color.copy(_tmpColor);
     outlineMat.emissive.copy(_tmpColor);
-
-    if (jacketMat) {
-      jacketMat.color.copy(_darkCloth).lerp(_tmpColor, BODY_FILL.tint * (0.5 + 0.5 * fill));
-      jacketMat.emissive.copy(_tmpColor);
-      jacketMat.emissiveIntensity = BODY_FILL.jacketNear * fill;
-    }
-    if (baseMat) {
-      baseMat.color.setRGB(0.95 * BODY_FILL.baseGain, 0.96 * BODY_FILL.baseGain, 1.04 * BODY_FILL.baseGain);
-      baseMat.emissive.copy(_tmpColor);
-      baseMat.emissiveIntensity = BODY_FILL.baseNear * fill;
-    }
+    if (jacketMat) jacketMat.emissive.copy(_tmpColor);
+    if (baseMat) baseMat.emissive.copy(_tmpColor);
+    applyDistanceFill(lastFar < 0 ? 0 : lastFar);
     weaponRig.setColor(colorHex);
   }
 
@@ -534,6 +573,8 @@ function createAvatar() {
         outlineMeshes.push(obj);
       } else if (obj.name.endsWith('Neon')) {
         obj.material = neonMat;
+      } else if (obj.name.endsWith('Glow')) {
+        obj.material = glowMat;
       } else if (obj.name.endsWith('Jacket')) {
         obj.material = jacketMat;
       } else {
@@ -805,9 +846,8 @@ function createAvatar() {
           activeCamera.getWorldPosition(_camPos);
           const dist = _camPos.distanceTo(root.position);
           outlineFactor = clamp((dist - 4.0) * 0.03, 0.0, 0.5);
-          const far = clamp((dist - BODY_FILL.nearDist) / (BODY_FILL.farDist - BODY_FILL.nearDist), 0.0, 1.0);
-          if (jacketMat) jacketMat.emissiveIntensity = fill * (BODY_FILL.jacketNear + far * (BODY_FILL.jacketFar - BODY_FILL.jacketNear));
-          if (baseMat) baseMat.emissiveIntensity = fill * (BODY_FILL.baseNear + far * (BODY_FILL.baseFar - BODY_FILL.baseNear));
+          const far = clamp((dist - BODY_FILL.nearDist) / (BODY_FILL.farDist - BODY_FILL.nearDist), 0.0, 1.0) ** BODY_FILL.curve;
+          if (Math.abs(far - lastFar) > 0.004) applyDistanceFill(far);
         }
         for (let i = 0; i < outlineMeshes.length; i++) {
           const m = outlineMeshes[i];
@@ -867,6 +907,7 @@ function createAvatar() {
       weaponRig.dispose();
       root.removeFromParent();
       neonMat.dispose();
+      glowMat.dispose();
       outlineMat.dispose();
       jacketMat?.dispose();
       baseMat?.dispose();

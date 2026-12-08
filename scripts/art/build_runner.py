@@ -876,6 +876,11 @@ def build_runner_parts():
     # Painel neon na frente da coxa (pernas cheias de cor de frente).
     leg_neon.append(shell('R_ThighGlow', leg, m_neon, 40, 140, 0.10, 0.36, 0.004, 0.004, nu=4, nv=6, bevel=0.0))
     leg_neon.append(shell('R_ShinGlow', leg, m_neon, 58, 122, 0.62, 0.86, 0.003, 0.004, nu=4, nv=5, bevel=0.0))
+    # Circuitos finos sobre as placas da coxa e da canela: de perto a cor fica nas trilhas, nao na placa.
+    leg_neon.append(ribbon('R_ThighTrace_A', leg, m_neon, [(62, 0.11), (62, 0.20), (74, 0.26), (74, 0.35)], 0.008, 0.009, 0.003, steps=3))
+    leg_neon.append(ribbon('R_ThighTrace_B', leg, m_neon, [(118, 0.11), (118, 0.17), (104, 0.23), (104, 0.35)], 0.008, 0.009, 0.003, steps=3))
+    leg_neon.append(ribbon('R_ThighTrace_C', leg, m_neon, [(74, 0.26), (104, 0.26)], 0.007, 0.009, 0.003, steps=3))
+    leg_neon.append(ribbon('R_ShinTrace', leg, m_neon, [(90, 0.63), (90, 0.72), (78, 0.78), (78, 0.85)], 0.008, 0.008, 0.003, steps=3))
 
     # Cano da bota (amortece e prende a calca).
     boot_cy = -0.014
@@ -1263,6 +1268,14 @@ def export_glb(objs, out_path):
     )
 
 
+GLOW_PANELS = ('ChestGlow', 'PauldronGlow', 'BracerGlow', 'BicepBand', 'ThighGlow', 'ShinGlow', 'SidePanel')
+
+
+def is_glow_panel(name):
+    """Placas neon largas (o visor continua neon puro)."""
+    return any(k in name for k in GLOW_PANELS)
+
+
 def main():
     clear_scene()
     parts = build_runner_parts()
@@ -1292,11 +1305,21 @@ def main():
         _, _, neon_l, pivot = parts[pname]
         pbr_obj = baked[pname]
         jack_obj = baked.get(f'{pname}Jacket')
-        neon_obj = join_list(neon_l, f'Runner{pname}Neon')
-        while len(neon_obj.data.uv_layers) > 0:
-            neon_obj.data.uv_layers.remove(neon_obj.data.uv_layers[0])
+        # Placas largas (peito, ombro, braco, coxa, canela) viram malha propria RunnerXGlow: de perto sao
+        # placas foscas escuras com as trilhas neon por cima; de longe acendem e enchem a silhueta.
+        glow_l = [o for o in neon_l if is_glow_panel(o.name)]
+        trace_l = [o for o in neon_l if not is_glow_panel(o.name)]
+        neon_obj = join_list(trace_l, f'Runner{pname}Neon')
+        glow_obj = join_list(glow_l, f'Runner{pname}Glow') if glow_l else None
+        for o in (neon_obj, glow_obj):
+            if o is None:
+                continue
+            while len(o.data.uv_layers) > 0:
+                o.data.uv_layers.remove(o.data.uv_layers[0])
+        if glow_obj is not None:
+            tris['neon'] += tri_count(glow_obj)
         out_obj = outline_objs[pname]
-        for o in (pbr_obj, neon_obj, out_obj, jack_obj):
+        for o in (pbr_obj, neon_obj, out_obj, jack_obj, glow_obj):
             if o is not None:
                 recenter_to_pivot(o, pivot)
                 export_objs.append(o)
