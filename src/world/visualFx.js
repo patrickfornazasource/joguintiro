@@ -20,6 +20,7 @@ import { Vector3 } from 'three';
 import { resolveReduceFx } from '../player/localPlayer.js';
 import { createSpeedLinesLayer } from './speedLines.js';
 import { createCombatFx } from './combatFx.js';
+import { createPoeiraAr } from './poeiraAr.js';
 import { getArtQuality, onArtSettingsChange } from '../config/artPalette.js';
 import { incomingShots, shooterEye } from '../../shared/combat/impact.js';
 import { colorOf } from '../../shared/net/colors.js';
@@ -33,7 +34,7 @@ import { PLAYER } from '../../shared/constants.js';
  *   ghosts?: { players: Array }|null }} ctx
  * @returns {{ speedLines: ReturnType<typeof createSpeedLinesLayer> }}
  */
-export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug = null, storage = null, search, win, tracers = null, netClient = null, post = null, scene = null, targets = null, ghosts = null }) {
+export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug = null, storage = null, search, win, tracers = null, netClient = null, post = null, scene = null, targets = null, ghosts = null, map = null }) {
   const w = win ?? (typeof window !== 'undefined' ? window : {});
   const query = search ?? w.location?.search ?? '';
   me.reduceFx = resolveReduceFx(query, storage);
@@ -54,6 +55,8 @@ export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, 
       combatFx.addHitMark(point, normal, color, isHead);
     });
   }
+  // Poeira no ar flutuando nos feixes de luz e perto dos neons (1 chamada de desenho, <= 2000 particulas).
+  const poeiraAr = scene && map ? createPoeiraAr(scene, map, { quality: me.quality, reduced: me.reduceFx }) : null;
   // Cor do dono do tiro para faíscas e marcas de impacto (local: cor 0 fora da sala; na sala acompanha o roster).
   tracers?.setSelfColor?.(colorOf(0));
 
@@ -62,6 +65,7 @@ export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, 
     uvLayer.setQuality?.(s.quality);
     tracers?.setQuality(s.quality);
     combatFx?.setQuality(s.quality);
+    poeiraAr?.setQuality(s.quality);
   });
   // F5-07: tiro de outro jogador que me acertou. Lê a fila de combate quando o jogo a lê (o jogo
   // continua recebendo as mesmas mensagens, na mesma ordem).
@@ -104,6 +108,7 @@ export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, 
       if (targets) combatFx.observeTargets(targets);
       combatFx.update(dt, camera.position);
     }
+    poeiraAr?.update(dt);
     debug?.set('efeitos de câmera (F5-09)', `${me.reduceFx ? 'reduzidos (?reduzir=0 volta)' : 'normais (?reduzir=1 reduz)'}, qualidade ${me.quality}, linhas ${Math.round(speedLines.amount * 100)}%`);
     drawViewmodel(r);
   };
@@ -130,11 +135,13 @@ export function iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, 
       aim: (yaw, pitch) => me.look(-(yaw - me.yaw) / me.sensitivity, -(pitch - me.pitch) / me.sensitivity),
       /** Efeitos de câmera agora (F5-09, npm run shot -- --conferir-velocidade). */
       camera: () => ({ lines: speedLines.amount, linesVisible: speedLines.visible, fov: me.fov, fovBase: me.fovBase, roll: me.roll, reduced: me.reduceFx, quality: me.quality, speed: me.speed }),
+      /** Poeira no ar nos feixes de luz (art/poeira-1). */
+      poeiraAr: () => (poeiraAr ? { count: poeiraAr.count, maxCount: poeiraAr.maxCount, visible: poeiraAr.visible, beams: poeiraAr.beamCount } : null),
       /** F5-11 (npm run visibilidade, com ?fantasma=1): boneco de teste parado à frente da câmera. */
       visibilidade: ghosts ? testDummy(ghosts.players, me, camera) : null,
     });
   }
-  return { speedLines, combatFx };
+  return { speedLines, combatFx, poeiraAr };
 }
 
 /**
