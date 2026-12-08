@@ -56,6 +56,8 @@ export const TUNING_GROUPS = Object.freeze([
     items: [
       ['SLIDE_MIN_SPEED', 'Velocidade mínima para deslizar', 'm/s', NUM],
       ['SLIDE_BUFFER', 'Deslize antecipado (aperto antes do chão)', 's', NUM],
+      ['SLIDE_AIR_MIN_SPEED', 'Velocidade mínima para deslizar ao pousar', 'm/s', NUM],
+      ['SLIDE_AIR_MIN_TIME', 'Duração mínima do deslize lento ao pousar', 's', NUM],
       ['SLIDE_BOOST', 'Impulso do deslize', 'm/s', NUM],
       ['SLIDE_BOOST_TIME', 'Tempo do impulso do deslize', 's', NUM],
       ['SLIDE_FRICTION', 'Atrito no deslize', '1/s', NUM],

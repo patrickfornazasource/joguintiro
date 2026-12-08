@@ -79,9 +79,11 @@ export function createPlayer(spawn, cfg = MOVE) {
     slideBuffer: 0,
     /**
      * Passos seguidos no ar até o começo deste passo. Pouso = primeiro passo no chão depois de pelo
-     * menos 2 no ar (quem acabou de nascer no chão passa 1 passo "no ar" e não conta como pouso).
+     * menos 1 no ar. Começa em -1: o primeiro passo de quem acabou de nascer não conta como pouso.
      */
-    airSteps: 0,
+    airSteps: -1,
+    /** O deslize atual veio do ar abaixo de SLIDE_MIN_SPEED? Então dura pelo menos SLIDE_AIR_MIN_TIME. */
+    slideSlow: false,
     /** No voo de um pulo do chão (bunny hop): abaixo da velocidade de andar, o ar acelera como o chão. */
     hopAccel: false,
     /** Corrida na parede em andamento: { box, normal, time }, ou null (F1-12). */
@@ -149,7 +151,7 @@ export function stepPlayer(p, input, map, dt, cfg = MOVE) {
   p.jumpBuffer = input.jumpPressed ? cfg.JUMP_BUFFER : Math.max(0, p.jumpBuffer - dt);
   // Deslize antecipado: o aperto vale por SLIDE_BUFFER; o primeiro passo no chão é o do pouso.
   p.slideBuffer = input.crouchPressed ? cfg.SLIDE_BUFFER : Math.max(0, p.slideBuffer - dt);
-  const landed = p.onGround && p.airSteps >= 2;
+  const landed = p.onGround && p.airSteps >= 1;
   p.airSteps = p.onGround ? 0 : p.airSteps + 1;
 
   // Pula se: está no chão (ou acabou de sair da borda) E apertou agora ou há pouco,
@@ -180,7 +182,9 @@ export function stepPlayer(p, input, map, dt, cfg = MOVE) {
   const onWall = wallrunning !== null || railJumped;
 
   const canJump = p.onGround || p.coyote > 0;
-  const wantsJump = p.jumpBuffer > 0 || (input.jump && p.onGround);
+  // Espaço segurado pula de novo ao pousar (bunny hop), menos com agachar segurado: aí o pouso desliza
+  // (pedido do dono: "segurando Ctrl, já deslizar ao tocar o chão"). Um aperto novo de Espaço ainda pula.
+  const wantsJump = p.jumpBuffer > 0 || (input.jump && p.onGround && !input.crouch);
   const jumping = !dashing && !onWall && canJump && wantsJump;
 
   // O golpe no chão (slam, F1-14) foi removido a pedido do dono (Teste humano #1, 28/11):
@@ -379,13 +383,19 @@ function jumpSteer(vel, dir, target, cfg, dt) {
 function updateCrouch(p, input, map, jumping, landed, dt, cfg) {
   p.slideCooldown = Math.max(0, p.slideCooldown - dt);
   const speed = Math.hypot(p.vel.x, p.vel.z);
-  const fromAir = landed && !input.crouchPressed && (input.crouch || p.slideBuffer > 0);
+  // Entrada pelo chão (aperto novo correndo acima de SLIDE_MIN_SPEED): como sempre, com impulso.
+  const groundEntry = input.crouchPressed && speed > cfg.SLIDE_MIN_SPEED;
+  // Entrada vinda do ar (pouso com agachar segurado, apertado agora ou nos últimos SLIDE_BUFFER s):
+  // basta estar se movendo (acima de SLIDE_AIR_MIN_SPEED); parado, só agacha.
+  const airEntry = landed && (input.crouch || input.crouchPressed || p.slideBuffer > 0) && speed > cfg.SLIDE_AIR_MIN_SPEED;
+  const fromAir = airEntry && !groundEntry;
   let startedFromAir = false;
 
-  if (p.onGround && !jumping && (input.crouchPressed || fromAir) && !p.sliding && speed > cfg.SLIDE_MIN_SPEED) {
+  if (p.onGround && !jumping && (groundEntry || airEntry) && !p.sliding) {
     p.sliding = true;
     p.crouching = true;
     p.slideBuffer = 0; // o aperto foi usado
+    p.slideSlow = fromAir && speed <= cfg.SLIDE_MIN_SPEED;
     startedFromAir = fromAir;
     // Vindo do ar (aperto antecipado ou C segurado no pouso), sem impulso: decisão do dono no #96
     // (encadear pulo e deslize segurando C chegava a 45 m/s). Só preserva a velocidade do ar.
@@ -400,7 +410,9 @@ function updateCrouch(p, input, map, jumping, landed, dt, cfg) {
   } else if (p.sliding) {
     p.slideTime += dt;
     // Pulo no deslize (slide hop): sai com a velocidade do deslize (o passo do pulo não tem atrito).
-    if (jumping || !p.onGround || !input.crouch || speed < cfg.CROUCH_SPEED) endSlide(p);
+    // Deslize lento vindo do ar: dura pelo menos SLIDE_AIR_MIN_TIME antes de virar agachado.
+    const tooSlow = speed < cfg.CROUCH_SPEED && !(p.slideSlow && p.slideTime < cfg.SLIDE_AIR_MIN_TIME);
+    if (jumping || !p.onGround || !input.crouch || tooSlow) endSlide(p);
   }
 
   if (input.crouch && p.onGround && !jumping) p.crouching = true;

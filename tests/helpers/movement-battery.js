@@ -129,6 +129,10 @@ export function specialScenarios(maps) {
         const crouchPressed = i === 10 || i === 90;
         return { moveZ: 1, moveX: 1, yaw, crouch: (i >= 10 && i < 70) || i >= 90, crouchPressed };
       } },
+    // Sandbox: cai de 3 m andando devagar (4 m/s) segurando C: o pouso desliza mesmo abaixo de
+    // SLIDE_MIN_SPEED (SLIDE_AIR_MIN_SPEED) e dura pelo menos SLIDE_AIR_MIN_TIME antes de agachar.
+    { name: 'pousoLento', map: sandbox, start: { x: 0, y: 3, z: 20, yaw: 0 }, vel: { x: 0, y: 0, z: -4 }, seconds: 2,
+      script: (i, p, yaw) => ({ moveZ: 1, yaw, crouch: true, crouchPressed: i === 0 }) },
     // Sandbox: pula correndo e aperta C rapidinho uns 0,1 s antes de tocar o chão (deslize antecipado,
     // SLIDE_BUFFER): desliza no pouso. Depois pula de novo segurando C até o chão.
     { name: 'deslizeAntecipado', map: sandbox, start: { x: 0, y: 0, z: 20, yaw: 0 }, vel: { x: 0, y: 0, z: -9 }, seconds: 2,
