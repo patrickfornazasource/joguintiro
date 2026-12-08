@@ -232,6 +232,8 @@ export function createNeonFixtureBuilder({ steelMat, cableMat, ledMats, haloMats
 
   const colorKeys = Object.keys(ledMats);
   const tubeByColor = Object.fromEntries(colorKeys.map((k) => [k, []]));
+  /** Luminárias do teto (posição, comprimento, giro e material do tubo): usadas pelos feixes de luz. */
+  const ceilingLamps = [];
   const tubeInnerHaloByColor = Object.fromEntries(colorKeys.map((k) => [k, []]));
   const tubeOuterHaloByColor = Object.fromEntries(colorKeys.map((k) => [k, []]));
   const diffuserByColor = Object.fromEntries(colorKeys.map((k) => [k, []]));
@@ -249,6 +251,7 @@ export function createNeonFixtureBuilder({ steelMat, cableMat, ledMats, haloMats
    */
   function addCeilingLamp({ x, y, z, length = 10.0, rotY = 0, color = 'cyan', ceilY = 19.15, flicker = false, flickerSeed = 0 }) {
     const colKey = ledMats[color] ? color : 'cyan';
+    ceilingLamps.push({ x, y, z, length, rotY, colKey, mat: ledMats[colKey] });
     const cos = Math.cos(rotY);
     const sin = Math.sin(rotY);
     // Eixo local X = ao longo do comprimento da luminaria; Y = para cima; Z = lateral
@@ -497,6 +500,7 @@ export function createNeonFixtureBuilder({ steelMat, cableMat, ledMats, haloMats
 
   return {
     addCeilingLamp,
+    ceilingLamps,
     addVerticalWallBar,
     addLedStripProfile,
     buildGroup,

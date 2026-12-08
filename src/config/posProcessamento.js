@@ -26,6 +26,11 @@ export const POS = Object.freeze({
   SANGRIA_FORCA: 1.0,
   SANGRIA_RAIO: 1.0,
   /**
+   * Quanto do brilho neon do cenário deixa de cair em cima da arma na mão (0 = todo, 1 = nada). Sem
+   * isso, o halo largo de um chão ou parede magenta cobre a arma inteira de rosa.
+   */
+  BRILHO_SOBRE_ARMA_CORTE: 0.95,
+  /**
    * Aberração cromática: separação do vermelho e do azul só perto das bordas (no meio da tela é zero,
    * a mira fica nítida). Valor = deslocamento no canto, em fração da tela.
    */

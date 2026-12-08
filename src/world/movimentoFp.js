@@ -321,11 +321,22 @@ export function createMovimentoFp(cfg = VIEWMODEL) {
           const glide = reduced ? 0 : Math.sin(elapsed * mc.GLIDE_FREQ * (0.6 + spd)) * mc.GLIDE_AMP * spd;
           ov.pos.z += glide;
           dirToVm(worldCamera, h.normal, _n);
-          _up.set(0, 1, 0);
-          _f.set(0, mc.WALL_FINGERS_UP, -1).normalize();
+          // Dorso virado um pouco para a câmera (diagonal leve): a palma continua de frente para a parede.
+          _p.copy(ov.pos).negate().normalize();
+          _n.addScaledVector(_p, mc.WALL_BACK_TO_CAM ?? 0).normalize();
+          // Dedos ao longo da parede, na direção da corrida (horizontais, com WALL_FINGERS_UP de subida).
+          worldCamera.getWorldDirection(_x);
+          _x.addScaledVector(h.normal, -_x.dot(h.normal));
+          _x.y = 0;
+          if (_x.lengthSq() < 1e-6) _x.set(-h.normal.z, 0, h.normal.x);
+          _x.normalize();
+          _x.y = mc.WALL_FINGERS_UP;
+          dirToVm(worldCamera, _x, _f);
           handQuat(_n, _f, ov.quat);
           ov.pole.set(sideSign * 0.7, -1, 0.15);
-          ov.shoulder.set(sideSign * mc.WALL_SHOULDER[0], mc.WALL_SHOULDER[1], mc.WALL_SHOULDER[2]);
+          // Ombro perto do corpo: o antebraço vai em direção à parede e o pulso dobra (mão empurrando).
+          const sh = mc.WALL_SHOULDER_PUSH ?? mc.WALL_SHOULDER;
+          ov.shoulder.set(sideSign * sh[0], sh[1], sh[2]);
           ov.curl = pushing ? mc.CURL_PUSH : mc.CURL_WALL;
           if (pushing) {
             // Empurrão: dedos abertos e punho estendido no começo do pulo.
