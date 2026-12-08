@@ -36,6 +36,7 @@ import { createSigns, createFloorMarks } from './world/signs.js';
 import { createCircuitTimer, createTimerDisplay } from './ui/timer.js';
 import { isTuningEnabled, loadTuning, createTuningPanel } from './ui/tuning.js';
 import { createSounds } from './audio/sounds.js';
+import { createNeonCube } from './world/cuboNeon.js';
 import { createNetClient, resolveOnline, resolveName, resolveKnockback, knockbackLabel, roomStatus, remoteTargets, scrubRemoteHits, applyServerCombat } from './net/client.js';
 import { generateRoomCode, roomUrl, inviteUrl } from '../shared/net/roomCode.js';
 import { playerState } from '../shared/net/snapshot.js';
@@ -83,11 +84,9 @@ console.info(`LUZ NEGRA: mapa "${map.name}" (${map.boxes.length} caixas)`);
 const camera = new THREE.PerspectiveCamera(VIEW.FOV, window.innerWidth / window.innerHeight, 0.05, 500);
 camera.rotation.order = 'YXZ'; // gira primeiro para os lados (yaw), depois para cima/baixo (pitch)
 
-// Cubo girando no alto do centro do mapa: sinal visual de que o jogo está rodando.
-const cube = new THREE.Mesh(
-  new THREE.BoxGeometry(1, 1, 1),
-  new THREE.MeshStandardMaterial({ color: 0xcccccc }),
-);
+// Cubo girando no alto do centro do mapa: sinal visual de que o jogo está rodando (F0-01). Desde o
+// polimento da F5, com o acabamento de luz negra (armação, neon e núcleo). Só visual, sem colisão.
+const cube = createNeonCube();
 cube.position.set(0, 3, 0);
 scene.add(cube);
 
@@ -437,6 +436,7 @@ const loop = createLoop({
   // Lógica em passos fixos: mesma física em qualquer FPS.
   update(dt) {
     cube.rotation.y += DEMO.CUBE_SPIN_SPEED * dt;
+    cube.userData.update?.(dt, DEMO.CUBE_SPIN_SPEED);
     for (const t of targets) stepTarget(t, map, dt, targetsCfg, me.move);
     // F3-05: na sala (conectado), o servidor decide a vida e as mortes e o tiro acerta os outros
     // jogadores (100 ms no passado, como desenhados). Se a conexão cair, volta às regras de sozinho.
