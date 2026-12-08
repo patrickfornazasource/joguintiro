@@ -63,8 +63,10 @@ test('todo modelo glb tem versão com texturas KTX2 (KHR_texture_basisu, sem web
 
 test('o decodificador Basis servido é o mesmo do three instalado', () => {
   for (const arq of ['basis_transcoder.js', 'basis_transcoder.wasm']) {
-    const servido = fs.readFileSync(path.join(PUB, 'basis', arq));
-    const doThree = fs.readFileSync(path.join(RAIZ, 'node_modules/three/examples/jsm/libs/basis', arq));
+    // No .js o Git do Windows pode trocar o fim de linha: compara sem o CR.
+    const ler = (f) => (arq.endsWith('.js') ? Buffer.from(fs.readFileSync(f, 'latin1').replace(/\r/g, ''), 'latin1') : fs.readFileSync(f));
+    const servido = ler(path.join(PUB, 'basis', arq));
+    const doThree = ler(path.join(RAIZ, 'node_modules/three/examples/jsm/libs/basis', arq));
     assert.ok(servido.equals(doThree), `public/basis/${arq} difere do three: copie de novo`);
   }
 });
