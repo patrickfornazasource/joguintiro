@@ -99,6 +99,14 @@ export const MOVE = Object.freeze({
    * dono no #96). Agachar no ar continua sem efeito no ar (sem slam).
    */
   SLIDE_BUFFER: 0.18,
+  /**
+   * Velocidade mínima para o pouso com agachar segurado virar deslize (m/s). Bem menor que
+   * SLIDE_MIN_SPEED (pedido do dono: "segurando Ctrl, já deslizar ao tocar o chão"): basta estar se
+   * movendo; parado, só agacha. Sem impulso (decisão do dono no #96).
+   */
+  SLIDE_AIR_MIN_SPEED: 2,
+  /** Tempo mínimo de um deslize vindo do ar abaixo de CROUCH_SPEED antes de virar agachado (s). */
+  SLIDE_AIR_MIN_TIME: 0.35,
   /** Impulso ao começar a deslizar (m/s), na direção do movimento. Dado aos poucos em SLIDE_BOOST_TIME. */
   SLIDE_BOOST: 4,
   /**

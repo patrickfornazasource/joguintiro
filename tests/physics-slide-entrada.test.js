@@ -83,11 +83,20 @@ test('comparação: pousar sem agachar freia com o atrito do chão; deslizando, 
   assert.ok(speedOf(slid.p) > speedOf(plain.p) + 0.5);
 });
 
-test('aperto no ar abaixo de SLIDE_MIN_SPEED: só agacha no pouso (não desliza)', () => {
-  const { p } = fall(MOVE.SLIDE_MIN_SPEED - 1, (i) => ({ crouch: true, crouchPressed: i === 0 }));
-  stepPlayer(p, input({ ...W, crouch: true }), floorMap, DT);
-  assert.ok(!has(p, 'slideStart'));
-  assert.equal(p.state, 'crouch');
+test('pouso com agachar segurado devagar: desliza acima de SLIDE_AIR_MIN_SPEED; parado, só agacha', () => {
+  // Pedido do dono: "segurando Ctrl, já deslizar ao tocar o chão" (antes, abaixo de 6 m/s só agachava).
+  for (const v of [MOVE.SLIDE_AIR_MIN_SPEED + 0.5, MOVE.CROUCH_SPEED, MOVE.SLIDE_MIN_SPEED - 1]) {
+    const { p } = fall(v, (i) => ({ crouch: true, crouchPressed: i === 0 }));
+    stepPlayer(p, input({ ...W, crouch: true }), floorMap, DT);
+    assert.equal(p.state, 'slide', `${v} m/s`);
+    assert.equal(p.slideBoostLeft, 0, 'sem impulso vindo do ar');
+  }
+  const still = fall(0, (i) => ({ moveZ: 0, crouch: true, crouchPressed: i === 0 })).p;
+  stepPlayer(still, input({ crouch: true }), floorMap, DT);
+  assert.equal(still.state, 'crouch', 'parado: agacha');
+  const slow = fall(MOVE.SLIDE_AIR_MIN_SPEED - 0.5, (i) => ({ crouch: true, crouchPressed: i === 0 })).p;
+  stepPlayer(slow, input({ ...W, crouch: true }), floorMap, DT);
+  assert.equal(slow.state, 'crouch', 'abaixo de SLIDE_AIR_MIN_SPEED: agacha');
 });
 
 test('pulo antecipado vence: apertar pulo e segurar agachar no pouso pula (slide hop), sem deslize', () => {
