@@ -2,6 +2,7 @@
 // Os números de balanceamento do jogo continuam em shared/constants.js.
 import { VIEW } from '../../shared/constants.js';
 import { SHOT_COLORS, BLOOM_SCALE } from './artPalette.js';
+import { HUD_THEME } from './hudTheme.js';
 
 const DEG = Math.PI / 180;
 
@@ -465,38 +466,39 @@ export const VIEWMODEL = Object.freeze({
   COLORS: Object.freeze({ rifle: 0x00e5ff, spray: 0xff2bd6, can: 0xb6ff00, sniper: 0xa06bff }),
 });
 
+// Cores e tamanhos do HUD vêm do tema (src/config/hudTheme.js); aqui ficam tempos e faixas.
 export const HUD = Object.freeze({
   /** Fundo escuro translúcido atrás dos números do canto inferior direito (Carga, arma, velocidade). */
-  BACKDROP: 'rgba(4, 3, 10, 0.42)',
+  BACKDROP: HUD_THEME.COLORS.BACKDROP,
   /** Velocímetro: acima destas velocidades (m/s) a cor muda. */
   SPEED_TIER_1: 15,
   SPEED_TIER_2: 25,
   /** Cores do velocímetro: normal, acima de 15, acima de 25. */
-  SPEED_COLORS: Object.freeze(['#f0f0f0', '#00e5ff', '#ff3df0']),
+  SPEED_COLORS: HUD_THEME.COLORS.SPEED,
   /** Aviso "+N Carga" ao lado da barra de Carga ao acender Tinta UV (F4-06): tempo na tela (s). */
   CHARGE_NOTE_TIME: 1.2,
   /** Cor do aviso "+N Carga" (o roxo da Tinta UV). */
-  CHARGE_NOTE_COLOR: '#b98aff',
+  CHARGE_NOTE_COLOR: HUD_THEME.COLORS.UV,
   /** Marcador de acerto (F2-04): tempo na tela (s). */
   HIT_MARKER_TIME: 0.25,
   /** Cores do marcador: acerto no corpo, na cabeça, acerto que mata. */
-  HIT_MARKER_COLORS: Object.freeze({ body: '#ffffff', head: '#ffd400', kill: '#ff2a2a' }),
+  HIT_MARKER_COLORS: Object.freeze({ body: HUD_THEME.COLORS.WHITE, head: HUD_THEME.COLORS.HIT_HEAD, kill: HUD_THEME.COLORS.KILL }),
   /** Tamanho do "x" do marcador (px): normal e no acerto que mata. */
-  HIT_MARKER_SIZE: 18,
-  HIT_MARKER_KILL_SIZE: 30,
+  HIT_MARKER_SIZE: HUD_THEME.SIZES.HIT_MARKER,
+  HIT_MARKER_KILL_SIZE: HUD_THEME.SIZES.HIT_MARKER_KILL,
   /** Carga perto da mira: texto "N rajadas/tiros" e barrinha, abaixo do dano (px a partir do centro). */
-  CROSSHAIR_CHARGE_OFFSET_X: 16,
-  CROSSHAIR_CHARGE_OFFSET_Y: 32,
-  CROSSHAIR_CHARGE_FONT_SIZE: 12,
-  CROSSHAIR_CHARGE_BAR_WIDTH: 48,
-  CROSSHAIR_CHARGE_BAR_HEIGHT: 3,
+  CROSSHAIR_CHARGE_OFFSET_X: HUD_THEME.SIZES.NEAR_CHARGE_OFFSET_X,
+  CROSSHAIR_CHARGE_OFFSET_Y: HUD_THEME.SIZES.NEAR_CHARGE_OFFSET_Y,
+  CROSSHAIR_CHARGE_FONT_SIZE: HUD_THEME.SIZES.NEAR_CHARGE_FONT,
+  CROSSHAIR_CHARGE_BAR_WIDTH: HUD_THEME.SIZES.NEAR_CHARGE_BAR_WIDTH,
+  CROSSHAIR_CHARGE_BAR_HEIGHT: HUD_THEME.SIZES.NEAR_CHARGE_BAR_HEIGHT,
   /** Transparência do bloco perto da mira (0 a 1), para não poluir. */
-  CROSSHAIR_CHARGE_OPACITY: 0.8,
+  CROSSHAIR_CHARGE_OPACITY: HUD_THEME.OPACITY.NEAR_CHARGE,
   /** Multiplicador do dano pela velocidade ("x1,8"), à direita do dano do próximo tiro: tamanho da letra (px). */
-  DAMAGE_MULT_FONT_SIZE: 12,
+  DAMAGE_MULT_FONT_SIZE: HUD_THEME.SIZES.DAMAGE_MULT_FONT,
   /** Transparência do multiplicador parado (x1,0) e no máximo (0 a 1): acende conforme a velocidade. */
-  DAMAGE_MULT_OPACITY_MIN: 0.45,
-  DAMAGE_MULT_OPACITY_MAX: 1,
+  DAMAGE_MULT_OPACITY_MIN: HUD_THEME.OPACITY.DAMAGE_MULT_MIN,
+  DAMAGE_MULT_OPACITY_MAX: HUD_THEME.OPACITY.DAMAGE_MULT_MAX,
 });
 
 // Número de dano flutuante perto do alvo atingido. Só imagem: não muda o dano.
@@ -508,10 +510,10 @@ export const DAMAGE_NUMBERS = Object.freeze({
   /** Parte do tempo (0 a 1) em que o número fica inteiro antes de começar a sumir. */
   FADE_START: 0.5,
   /** Tamanho da letra (px): acerto no corpo e na cabeça. */
-  FONT_SIZE: 18,
-  HEAD_FONT_SIZE: 26,
+  FONT_SIZE: HUD_THEME.SIZES.DAMAGE_NUMBER_FONT,
+  HEAD_FONT_SIZE: HUD_THEME.SIZES.DAMAGE_NUMBER_HEAD_FONT,
   /** Cores: corpo, cabeça. */
-  COLORS: Object.freeze({ body: '#ffffff', head: '#ffd400' }),
+  COLORS: Object.freeze({ body: HUD_THEME.COLORS.WHITE, head: HUD_THEME.COLORS.HEAD }),
   /** Máximo de números ao mesmo tempo (os mais velhos dão lugar aos novos; nada se acumula). */
   MAX: 24,
   /** Bagos do Spray no mesmo passo a até esta distância (m) viram um número só (a soma). */

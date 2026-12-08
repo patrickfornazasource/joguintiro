@@ -8,6 +8,7 @@ import { SCOREBOARD, PLAYER_COLORS } from '../../shared/constants.js';
 import { WEAPON_NAMES } from '../../shared/combat/weapons.js';
 import { colorOf } from '../../shared/net/colors.js';
 import { killCredit } from '../../shared/net/scoreboard.js';
+import { HUD_THEME } from '../config/hudTheme.js';
 
 /** Nomes das armas no feed: os da tela de armas e a Descarga (tiro alternativo). */
 const FEED_WEAPON_NAMES = Object.freeze({ ...WEAPON_NAMES, discharge: 'Descarga' });
@@ -71,31 +72,19 @@ export function createKillFeed({ doc = document, cfg = SCOREBOARD } = {}) {
   const list = createKillFeedList(cfg);
   const el = doc.createElement('div');
   el.id = 'feed-abates';
-  Object.assign(el.style, {
-    position: 'fixed',
-    top: '16px',
-    right: '20px',
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'flex-end',
-    gap: '4px',
-    font: '600 15px/1.3 ui-monospace, Consolas, monospace',
-    color: '#f4f4ff',
-    pointerEvents: 'none',
-    zIndex: '4',
-  });
-  const span = (style) => {
+  el.className = 'hud-feed'; // estilo em src/ui/hudStyle.js
+  const span = (className) => {
     const s = doc.createElement('span');
-    Object.assign(s.style, style);
+    if (className) s.className = className;
     return s;
   };
   const rows = [];
   for (let i = 0; i < Math.max(0, Math.floor(cfg.KILL_FEED_MAX)); i++) {
     const row = doc.createElement('div');
-    Object.assign(row.style, { display: 'none', padding: '3px 8px', background: 'rgba(5, 3, 8, 0.65)', borderRadius: '3px', whiteSpace: 'nowrap' });
-    const killer = span({});
-    const mid = span({ opacity: '0.85' });
-    const victim = span({});
+    row.className = 'hud-feed-linha';
+    const killer = span('');
+    const mid = span('hud-feed-meio');
+    const victim = span('');
     row.append(killer, mid, victim);
     el.appendChild(row);
     rows.push({ row, killer, mid, victim });
@@ -118,7 +107,7 @@ export function createKillFeed({ doc = document, cfg = SCOREBOARD } = {}) {
         r.killer.textContent = l.killer.name;
         r.killer.style.color = l.killer.color;
         r.mid.textContent = l.headshot ? ` [${l.weapon}, cabeça] ` : ` [${l.weapon}] `;
-        r.mid.style.color = l.headshot ? '#ffe81f' : '#f4f4ff';
+        r.mid.style.color = l.headshot ? HUD_THEME.COLORS.FEED_HEAD : HUD_THEME.COLORS.TEXT_SOFT;
       } else {
         r.killer.textContent = '';
         r.mid.textContent = '';

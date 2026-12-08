@@ -103,18 +103,7 @@ export function formatTime(s) {
 export function createTimerDisplay({ doc = document } = {}) {
   const el = doc.createElement('div');
   el.id = 'hud-timer';
-  Object.assign(el.style, {
-    position: 'fixed',
-    top: '14px',
-    left: '50%',
-    transform: 'translateX(-50%)',
-    font: '600 22px/1.3 ui-monospace, Consolas, monospace',
-    color: '#f0f0f0',
-    textShadow: '0 0 6px rgba(0, 0, 0, 0.8)',
-    textAlign: 'center',
-    pointerEvents: 'none',
-    zIndex: '4',
-  });
+  el.className = 'hud-cronometro'; // estilo em src/ui/hudStyle.js
   doc.body.appendChild(el);
   return {
     el,

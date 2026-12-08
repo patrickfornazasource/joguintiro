@@ -105,17 +105,28 @@ export function createDamageNumbers(cfg = DAMAGE_NUMBERS) {
 // ---------- Desenho (DOM) ----------
 
 /**
- * Camada dos números na página: MAX elementos criados uma vez e reaproveitados.
- * @param {{ doc?: Document, cfg?: object }} [opts]
+ * Posição na tela de um número (px), já com o desvio para o lado e a subida. `motion` vem do modo
+ * do HUD (hudMotion em src/ui/hudStyle.js): com ?reduzir=1 sobe menos e não espalha.
  */
-export function createDamageNumberLayer({ doc = document, cfg = DAMAGE_NUMBERS } = {}) {
+export function floatingNumberScreen(screen, n, st, motion = { damageRiseScale: 1, damageJitter: true }) {
+  const x = screen.x + (motion.damageJitter ? n.offsetX : 0);
+  const y = screen.y - st.rise * motion.damageRiseScale;
+  return { x, y };
+}
+
+/**
+ * Camada dos números na página: MAX elementos criados uma vez e reaproveitados.
+ * Estilo na classe hud-numero (src/ui/hudStyle.js).
+ * @param {{ doc?: Document, cfg?: object, motion?: () => { damageRiseScale: number, damageJitter: boolean } }} [opts]
+ */
+export function createDamageNumberLayer({ doc = document, cfg = DAMAGE_NUMBERS, motion = null } = {}) {
   const root = doc.createElement('div');
-  Object.assign(root.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: '4', overflow: 'hidden' });
+  root.className = 'hud-numeros';
   root.id = 'hud-damage-numbers';
   const slots = [];
   for (let i = 0; i < cfg.MAX; i++) {
     const el = doc.createElement('div');
-    Object.assign(el.style, { position: 'absolute', left: '0', top: '0', display: 'none', font: `800 ${cfg.FONT_SIZE}px/1 ui-monospace, Consolas, monospace`, textShadow: '0 0 4px #000, 0 0 2px #000', whiteSpace: 'nowrap', willChange: 'transform, opacity' });
+    el.className = 'hud-numero';
     root.appendChild(el);
     slots.push({ el, text: null, head: null, shown: false });
   }
@@ -159,7 +170,8 @@ export function createDamageNumberLayer({ doc = document, cfg = DAMAGE_NUMBERS }
           s.head = n.head;
         }
         s.el.style.opacity = String(st.opacity);
-        s.el.style.transform = `translate(${(screen.x + n.offsetX).toFixed(1)}px, ${(screen.y - st.rise).toFixed(1)}px) translate(-50%, -100%)`;
+        const pos = floatingNumberScreen(screen, n, st, motion ? motion() : undefined);
+        s.el.style.transform = `translate(${pos.x.toFixed(1)}px, ${pos.y.toFixed(1)}px) translate(-50%, -100%)`;
         if (!s.shown) {
           s.el.style.display = 'block';
           s.shown = true;

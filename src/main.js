@@ -24,7 +24,9 @@ import { iniciarEfeitosVisuais } from './world/visualFx.js';
 import { createMapMeshes } from './world/mapRenderer.js';
 import { iniciarKtx2 } from './world/ktx2.js';
 import { createGameRenderer, createPosProcessamento, isSoftwareRenderer } from './world/posProcessamento.js';
-import { useLowQualityIfNotChosen } from './config/artPalette.js';
+import { useLowQualityIfNotChosen, getArtQuality, onArtSettingsChange } from './config/artPalette.js';
+import { installHudStyle } from './ui/hudStyle.js';
+import { HUD_THEME } from './config/hudTheme.js';
 import { comoNoWebGLEmTudo } from './world/semTonsDeFilme.js';
 import { applySubsoloLighting } from './world/subsoloLighting.js';
 import { montarArDoGalpao } from './world/nevoaFeixes.js';
@@ -32,7 +34,7 @@ import { createScenarioAnim } from './world/scenarioAnim.js';
 import { createLocalPlayer, resolveSensitivity, resolveFov } from './player/localPlayer.js';
 import { createStartScreen } from './ui/startScreen.js';
 import { createHud } from './ui/hud.js';
-import { createCombatHud } from './ui/combatHud.js';
+import { createCombatHud, deathCauseText } from './ui/combatHud.js';
 import { createDamageNumberLayer } from './ui/damageNumbers.js';
 import { createSigns, createFloorMarks } from './world/signs.js';
 import { createCircuitTimer, createTimerDisplay } from './ui/timer.js';
@@ -44,8 +46,8 @@ import { generateRoomCode, roomUrl, inviteUrl } from '../shared/net/roomCode.js'
 import { playerState } from '../shared/net/snapshot.js';
 import { createRemotePlayers, ghostPlayers } from './world/remotePlayers.js';
 import { watchStartupErrors } from './ui/startupError.js';
-import { createScoreboardPanel, exampleScoreboard } from './ui/scoreboard.js';
-import { createKillFeed } from './ui/killFeed.js';
+import { createScoreboardPanel, exampleScoreboard, createScoreStrip } from './ui/scoreboard.js';
+import { createKillFeed, killFeedLine } from './ui/killFeed.js';
 import { scoreboardView } from '../shared/net/scoreboard.js';
 
 // Erro antes do primeiro quadro (ex.: o navegador não deixa usar a placa de vídeo): mostra um aviso
@@ -186,6 +188,10 @@ if (import.meta.env.DEV) window.__targets = targets;
 const sounds = createSounds({ storage });
 window.addEventListener('pointerdown', () => sounds.unlock(), true);
 if (import.meta.env.DEV) window.__sounds = sounds;
+// Estilo do HUD (art/hud-1): tema em src/config/hudTheme.js. ?reduzir=1 e a qualidade baixa mudam o HUD também.
+// O ?reduzir=1 entra mais abaixo, depois que os efeitos visuais decidem me.reduceFx.
+const hudStyle = installHudStyle({ quality: getArtQuality() });
+onArtSettingsChange((s) => hudStyle.setMode({ quality: s.quality }));
 const startScreen = createStartScreen({
   canvas,
   extra: tuningOn ? [['F4', 'painel de ajuste do movimento']] : [],
@@ -197,13 +203,27 @@ const startScreen = createStartScreen({
 });
 const hud = createHud();
 const combatHud = createCombatHud(); // F2-04: Carga em tiros, vida, dano do próximo tiro, marcador de acerto
-const damageNumbers = createDamageNumberLayer(); // número de dano flutuante perto do alvo atingido
+const damageNumbers = createDamageNumberLayer({ motion: () => hudStyle.motion }); // número de dano flutuante perto do alvo atingido
 // F3-07: placar (segurar Tab) e feed de abates. Com ?fantasma=1 (sem sala), um placar e um feed de
 // exemplo para a captura de tela; o feed de exemplo fica parado na tela.
 const scoreboardPanel = createScoreboardPanel();
 const killFeed = createKillFeed();
 const example = ghosts ? exampleScoreboard(ghosts.roster) : null;
 if (example) for (const d of example.deaths) killFeed.add(d, example.roster);
+// Placar curto no topo (HUD B2): sua posição e abates na sala; 4 vezes por segundo basta.
+const scoreStrip = createScoreStrip();
+let scoreStripWait = 0;
+function updateScoreStrip(dt) {
+  scoreStripWait -= dt;
+  if (scoreStripWait > 0) return;
+  scoreStripWait = 0.25;
+  if (netClient) {
+    const v = netClient.state.view;
+    scoreStrip.update(netClient.inRoom ? scoreboardView(v.players, netClient.state.scores, v.selfId) : null);
+  } else {
+    scoreStrip.update(example ? scoreboardView(example.roster, example.scores, example.selfId) : null);
+  }
+}
 function updateScoreboard() {
   if (!input.isDown('scoreboard')) {
     scoreboardPanel.hide();
@@ -364,6 +384,7 @@ if (new URLSearchParams(window.location.search).get('teste') === '1') {
   };
 }
 iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug, storage, tracers, netClient, post, scene, targets, ghosts, map }); // F5-06, F5-07, F5-09, F5-01 e F5-11 (Executor)
+hudStyle.setMode({ reduce: me.reduceFx }); // HUD sem piscar nem tremor com ?reduzir=1 (art/hud-1)
 let lastFrame = performance.now();
 // Diagnóstico do mouse no F3 (bug relatado: câmera travada na corrida na parede).
 let lastFrameMouse = { x: 0, y: 0 };
@@ -489,6 +510,8 @@ const loop = createLoop({
       for (const c of combatMsgs) {
         if (c.type === 'death') {
           killFeed.add(c, netClient.state.view.players);
+          // Tela "Você caiu" (HUD B2): quem te derrubou e com que arma, quando se sabe.
+          if (c.id === netClient.selfId) combatHud.setDeathCause(deathCauseText(killFeedLine(c, netClient.state.view.players)));
           if (c.by && c.by !== netClient.selfId) remotePlayers?.triggerShot(c.by);
         } else if (c.type === 'damage' && c.role === 'victim' && c.by && c.by !== netClient.selfId) {
           remotePlayers?.triggerShot(c.by);
@@ -554,6 +577,7 @@ const loop = createLoop({
     camera.updateMatrixWorld();
     damageNumbers.update(frameDt, projectToScreen); // depois da câmera deste quadro
     if (!example) killFeed.update(frameDt); // F3-07: as linhas velhas do feed somem
+    updateScoreStrip(frameDt);
     updateScoreboard(); // F3-07: placar enquanto Tab está apertado
     tracers.update(frameDt);
     targetMeshes.update(frameDt);
@@ -667,6 +691,7 @@ const loop = createLoop({
     debug.set('programas de desenho', renderer.info.memory.programs);
     debug.set('geometrias / texturas', `${renderer.info.memory.geometries} / ${renderer.info.memory.textures}`);
     debug.set('desenho (F5-10)', `${rendererKind}${softwareGpu ? ' (software)' : ''}, qualidade ${post.quality}, brilho neon ${post.bloomStrength.toFixed(2)}`);
+    debug.set('HUD', `tema ${HUD_THEME.NAME}, reduzir ${hudStyle.mode.reduce ? 'sim' : 'não'}, qualidade ${hudStyle.mode.quality}`);
     debug.set('efeitos na tela (traços, latas)', tracers.count + projectileMeshes.count);
     debug.set('teclas', ACTIONS.filter((a) => input.isDown(a)).map((a) => ACTION_LABELS[a] ?? a));
     // Diagnóstico: a última tecla que o navegador entregou (código físico / caractere).

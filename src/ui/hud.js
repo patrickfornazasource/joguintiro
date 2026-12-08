@@ -1,7 +1,19 @@
-// HUD (F1-18): velocímetro grande no canto inferior direito, em m/s.
-// A cor muda acima de 15 m/s e acima de 25 m/s (constantes em src/config/camera.js).
-import { HUD } from '../config/camera.js';
+// HUD (F1-18): velocidade horizontal em m/s. Visual B2: adesivo encavalado no topo do cartão de vida,
+// embaixo à esquerda. Muda de cor acima de 15 m/s e de 25 m/s (faixas em src/config/camera.js) e mostra
+// "UV!" quando a velocidade passa da que acende a aura de luz negra (UV.UV_AURA_MIN_SPEED, shared/).
+// Estilo nas classes hud-velocidade* (src/ui/hudStyle.js).
+import { UV } from '../../shared/constants.js';
 import { speedTier } from '../player/localPlayer.js';
+
+/** Classe do adesivo para a faixa de velocidade (0, 1, 2). */
+export function speedTierClass(tier) {
+  return `hud-velocidade hud-vel-f${tier}`;
+}
+
+/** A aura de luz negra acende nesta velocidade (mesma regra do jogo): o adesivo mostra "UV!". */
+export function speedUvOn(speed, uv = UV) {
+  return speed > uv.UV_AURA_MIN_SPEED;
+}
 
 /**
  * Cria o velocímetro.
@@ -10,31 +22,22 @@ import { speedTier } from '../player/localPlayer.js';
 export function createHud({ doc = document } = {}) {
   const el = doc.createElement('div');
   el.id = 'hud-speed';
-  Object.assign(el.style, {
-    position: 'fixed',
-    // Fundo escuro translúcido sutil (legível em cima da arma); a margem compensa o recuo, o número fica no mesmo lugar.
-    right: '18px',
-    bottom: '14px',
-    padding: '6px 10px',
-    background: HUD.BACKDROP,
-    borderRadius: '6px',
-    font: '700 56px/1 ui-monospace, Consolas, monospace',
-    color: HUD.SPEED_COLORS[0],
-    textShadow: '0 0 8px rgba(0, 0, 0, 0.8)',
-    pointerEvents: 'none',
-    zIndex: '4',
-    textAlign: 'right',
-  });
+  el.className = speedTierClass(0);
   const value = doc.createElement('span');
+  value.className = 'hud-velocidade-valor';
   value.textContent = '0';
   const unit = doc.createElement('span');
-  unit.textContent = ' m/s';
-  Object.assign(unit.style, { fontSize: '20px', fontWeight: '400', opacity: '0.8' });
-  el.append(value, unit);
+  unit.textContent = 'm/s';
+  unit.className = 'hud-velocidade-unidade';
+  const uvTag = doc.createElement('span');
+  uvTag.className = 'hud-velocidade-uv';
+  uvTag.textContent = 'UV!';
+  el.append(value, unit, uvTag);
   doc.body.appendChild(el);
 
   let lastText = '0';
   let lastTier = 0;
+  let lastUv = false;
   return {
     el,
     /** Atualiza com a velocidade horizontal (m/s). */
@@ -46,8 +49,13 @@ export function createHud({ doc = document } = {}) {
       }
       const tier = speedTier(speed);
       if (tier !== lastTier) {
-        el.style.color = HUD.SPEED_COLORS[tier];
+        el.className = speedTierClass(tier);
         lastTier = tier;
+      }
+      const uvOn = speedUvOn(speed);
+      if (uvOn !== lastUv) {
+        uvTag.style.display = uvOn ? 'inline-block' : 'none';
+        lastUv = uvOn;
       }
     },
     get text() {
@@ -55,6 +63,9 @@ export function createHud({ doc = document } = {}) {
     },
     get tier() {
       return lastTier;
+    },
+    get uv() {
+      return lastUv;
     },
   };
 }

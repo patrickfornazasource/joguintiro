@@ -60,3 +60,16 @@ Nenhum arquivo de som de terceiros. Todos os sons são gerados na hora pelo pró
 | Respingo (splat) | Onde o tiro acerta, em paredes, chão e jogadores | Ruído molhado que cai e um "plop" grave; mais baixo quanto mais longe (metade do volume a 8 m, nada além de 120 m) | Gerado no código do projeto |
 
 Cada tiro sorteia uma pequena variação de tom (até 8%) e de volume (até 15%), para não soar igual em repetição.
+
+## Fontes do HUD (Programador de HUD LUZ NEGRA, art/hud-1, visual B2 do Designer de HUD)
+
+Fontes livres, servidas pelo próprio jogo em `public/fonts/` (sem pedir nada a servidores de fora). Bungee, Space Grotesk e JetBrains Mono são **SIL Open Font License 1.1** (OFL); Permanent Marker é **Apache License 2.0** (também livre, com uso comercial e redistribuição). Baixadas do pacote Fontsource (npm `@fontsource/*` 5.3.1), subconjunto latino em WOFF2 (letras com acento do português incluídas). O texto da licença de cada uma fica ao lado dos arquivos.
+
+| Fonte | Arquivos em `public/fonts/` | Autores | Fonte e licença |
+| --- | --- | --- | --- |
+| Bungee | `bungee-latin-400-normal.woff2` | The Bungee Project Authors (David Jonathan Ross) | [github.com/djrrb/Bungee](https://github.com/djrrb/Bungee), OFL 1.1 (`OFL-bungee.txt`) |
+| Permanent Marker | `permanent-marker-latin-400-normal.woff2` | Font Diner (Stuart Sandler) | [fonts.google.com/specimen/Permanent+Marker](https://fonts.google.com/specimen/Permanent+Marker), Apache 2.0 (`LICENCA-permanent-marker.txt`) |
+| Space Grotesk | `space-grotesk-latin-400-normal.woff2`, `space-grotesk-latin-500-normal.woff2`, `space-grotesk-latin-700-normal.woff2` | The Space Grotesk Project Authors (Florian Karsten) | [github.com/floriankarsten/space-grotesk](https://github.com/floriankarsten/space-grotesk), OFL 1.1 (`OFL-space-grotesk.txt`) |
+| JetBrains Mono | `jetbrains-mono-latin-400-normal.woff2`, `jetbrains-mono-latin-700-normal.woff2` | The JetBrains Mono Project Authors | [github.com/JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono), OFL 1.1 (`OFL-jetbrains-mono.txt`) |
+
+Enfeites do HUD (mira stencil, respingo de spray, pingos, fitas e rabiscos): SVG e CSS desenhados em código para o LUZ NEGRA (`src/ui/hudDecor.js`), sem imagem de fora.
