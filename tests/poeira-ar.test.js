@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { POEIRA_AR, beamsForMap, dustCountFor } from '../src/config/poeiraAr.js';
+import { POEIRA_AR, adaptBeams, beamsForMap, dustCountFor } from '../src/config/poeiraAr.js';
 import { createPoeiraAr } from '../src/world/poeiraAr.js';
 import { iniciarEfeitosVisuais } from '../src/world/visualFx.js';
 import { BLOOM_LIMIAR } from '../src/config/artPalette.js';
@@ -56,9 +56,34 @@ test('createPoeiraAr: 1 unica chamada de desenho (InstancedMesh), zero alocacao 
   poeira.setReduced(false);
   assert.equal(poeira.visible, true);
 
-  // Aceita lista externa de feixes (futuro Executor Visual) sem criar objetos
-  poeira.setBeams([{ x: 0, topY: 14, bottomY: 2, z: 0, rTop: 2, rBottom: 4, slantX: 0, slantZ: 0, color: '#22f2ff', weight: 1 }]);
+  // Aceita lista externa de feixes no formato do Executor Visual (feixesLuz / scene.userData.feixesLuz) sem criar objetos
+  const feixesEv = [
+    { tipo: 'teto', topo: { x: 0, y: 16, z: 0 }, base: { x: 0, y: 2, z: 0 }, altura: 14, raioTopo: [5, 0.9], raioBase: [6.5, 2.6], giroY: 0.16, cor: '#22f2ff' },
+    { tipo: 'neon', topo: { x: -12, y: 8.5, z: -6 }, base: { x: -12, y: 1.5, z: -6 }, altura: 7, raioTopo: 1.4, raioBase: 3.8, giroY: 0, cor: '#ff2bd6' },
+  ];
+  const adapted = adaptBeams(feixesEv);
+  assert.equal(adapted.length, 2);
+  assert.equal(adapted[0].kind, 'strip');
+  assert.equal(adapted[1].kind, 'cone');
+  assert.equal(poeira.setBeams(feixesEv), true);
+  assert.equal(poeira.usingExternalBeams, true);
+  assert.equal(poeira.beamCount, 2);
   assert.equal(countAll(scene), baseObjects + 1);
+});
+
+test('createPoeiraAr le scene.userData.feixesLuz automaticamente e cai na reserva se nao existir', () => {
+  const sceneWithBeams = new THREE.Scene();
+  sceneWithBeams.userData.feixesLuz = [
+    { tipo: 'teto', topo: { x: 0, y: 16, z: -10 }, base: { x: 0, y: 2, z: -10 }, altura: 14, raioTopo: [4, 0.8], raioBase: [5.5, 2.2], giroY: 0, cor: '#ff2bd6' },
+  ];
+  const p1 = createPoeiraAr(sceneWithBeams, { id: 'sandbox' }, { quality: 'media' });
+  assert.equal(p1.usingExternalBeams, true);
+  assert.equal(p1.beamCount, 1);
+
+  const sceneFallback = new THREE.Scene();
+  const p2 = createPoeiraAr(sceneFallback, { id: 'sandbox' }, { quality: 'media' });
+  assert.equal(p2.usingExternalBeams, false);
+  assert.equal(p2.beamCount, beamsForMap('sandbox').length);
 });
 
 test('visualFx liga poeiraAr com ?reduzir=1 e qualidade', () => {
