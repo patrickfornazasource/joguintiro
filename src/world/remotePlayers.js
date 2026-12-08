@@ -75,12 +75,12 @@ const _darkPlate = new THREE.Color(0x0d0e13);
  * `far` é a fração da distância nessa faixa, elevada a `curve` (sobe mais cedo, sem pular).
  */
 const BODY_FILL = {
-  nearDist: 3.5, farDist: 12, curve: 0.5, neonNear: 0.55, outlineNear: 0.5, outlineFar: 0.95,
+  nearDist: 3.5, farDist: 12, curve: 0.5, neonNear: 0.55, outlineNear: 0.5, outlineFar: 1.5,
   tintNear: 0.05, tintFar: 0.30,
   jacketNear: 0.0, jacketFar: 1.7, baseNear: 0.0, baseFar: 1.15,
   baseGainNear: 0.62, baseGainFar: 1.5,
-  glowNear: 0.10, glowFar: 1.0, glowTintNear: 0.12,
-  neon: 1.55, neonLift: 0.22, refLum: 0.28, minScale: 0.2,
+  glowNear: 0.10, glowFar: 1.25, glowTintNear: 0.12,
+  neon: 1.55, neonLift: 0.38, refLum: 0.28, minScale: 0.2,
 };
 
 /**
