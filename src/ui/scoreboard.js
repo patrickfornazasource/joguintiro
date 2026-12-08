@@ -5,6 +5,7 @@
 // linhas (uma por vaga da sala) reaproveitadas, e só reescreve quando algo muda.
 import { NET } from '../../shared/constants.js';
 import { colorOf } from '../../shared/net/colors.js';
+import { HUD_THEME } from '../config/hudTheme.js';
 
 /** Texto de cada coluna de uma linha do placar. */
 export function scoreboardCells(row) {
@@ -22,30 +23,16 @@ export function scoreboardCells(row) {
 export function createScoreboardPanel({ doc = document, slots = NET.MAX_PLAYERS_PER_ROOM } = {}) {
   const el = doc.createElement('div');
   el.id = 'placar';
-  Object.assign(el.style, {
-    position: 'fixed',
-    left: '50%',
-    top: '18%',
-    transform: 'translateX(-50%)',
-    minWidth: '460px',
-    padding: '14px 18px',
-    background: 'rgba(5, 3, 8, 0.82)',
-    border: '1px solid rgba(244, 244, 255, 0.25)',
-    borderRadius: '4px',
-    font: '600 16px/1.6 ui-monospace, Consolas, monospace',
-    color: '#f4f4ff',
-    pointerEvents: 'none',
-    zIndex: '6',
-    display: 'none',
-  });
+  el.className = 'hud-placar'; // estilo em src/ui/hudStyle.js
   const title = doc.createElement('div');
-  Object.assign(title.style, { fontSize: '18px', marginBottom: '6px', letterSpacing: '0.08em' });
+  title.className = 'hud-placar-titulo';
   const table = doc.createElement('table');
-  Object.assign(table.style, { width: '100%', borderCollapse: 'collapse' });
+  table.className = 'hud-placar-tabela';
   const cell = (tag, text, align) => {
     const c = doc.createElement(tag);
     c.textContent = text;
-    Object.assign(c.style, { textAlign: align, padding: '2px 8px', fontWeight: tag === 'th' ? '400' : '600', opacity: tag === 'th' ? '0.7' : '1' });
+    c.className = tag === 'th' ? 'hud-placar-cabeca' : 'hud-placar-celula';
+    c.style.textAlign = align;
     return c;
   };
   const head = doc.createElement('tr');
@@ -57,7 +44,7 @@ export function createScoreboardPanel({ doc = document, slots = NET.MAX_PLAYERS_
     tr.style.display = 'none';
     const name = cell('td', '', 'left');
     const dot = doc.createElement('span');
-    Object.assign(dot.style, { display: 'inline-block', width: '10px', height: '10px', borderRadius: '50%', marginRight: '8px' });
+    dot.className = 'hud-placar-cor';
     const label = doc.createElement('span');
     name.append(dot, label);
     const kills = cell('td', '', 'right');
@@ -68,8 +55,11 @@ export function createScoreboardPanel({ doc = document, slots = NET.MAX_PLAYERS_
     rows.push({ tr, dot, label, kills, deaths, ping });
   }
   const note = doc.createElement('div');
-  Object.assign(note.style, { marginTop: '6px', fontSize: '13px', opacity: '0.7' });
-  el.append(title, table, note);
+  note.className = 'hud-placar-nota';
+  const tape = doc.createElement('div');
+  tape.className = 'hud-fita hud-fita-magenta';
+  Object.assign(tape.style, { left: '-12px', top: '-8px', width: '54px', transform: 'rotate(-14deg)' });
+  el.append(tape, title, table, note);
   doc.body.appendChild(el);
   let shown = '';
   let visible = false;
@@ -102,10 +92,10 @@ export function createScoreboardPanel({ doc = document, slots = NET.MAX_PLAYERS_
         }
         const c = scoreboardCells(row);
         r.tr.style.display = '';
-        r.tr.style.background = row.self ? 'rgba(244, 244, 255, 0.14)' : 'transparent';
+        r.tr.style.background = row.self ? HUD_THEME.COLORS.PANEL_SELF : 'transparent';
         r.dot.style.background = colorOf(row.color);
         r.label.textContent = c.name;
-        r.label.style.color = row.self ? '#ffffff' : colorOf(row.color);
+        r.label.style.color = row.self ? HUD_THEME.COLORS.WHITE : colorOf(row.color);
         r.kills.textContent = c.kills;
         r.deaths.textContent = c.deaths;
         r.ping.textContent = c.ping;
@@ -139,4 +129,60 @@ export function exampleScoreboard(ghostRoster) {
     { id: b.id, by: null, weapon: null, headshot: false },
   ];
   return { roster, scores, selfId: self.id, deaths };
+}
+
+/**
+ * Placar curto no topo (HUD B2): sua posição e seus abates na sala, e a tecla do placar inteiro.
+ * Sem sala (jogo sozinho), só a tecla. `rows` já na ordem do placar (scoreboardView).
+ * @returns {{ rank: string, kills: string, online: boolean }}
+ */
+export function scoreStripView(rows) {
+  const i = (rows ?? []).findIndex((r) => r.self);
+  if (i < 0) return { rank: '', kills: '', online: false };
+  return { rank: `${i + 1}º`, kills: String(rows[i].kills), online: true };
+}
+
+/**
+ * Placar curto no topo, à esquerda. Reescreve só quando algo muda.
+ * @param {{ doc?: Document }} [opts]
+ */
+export function createScoreStrip({ doc = document } = {}) {
+  const el = doc.createElement('div');
+  el.id = 'placar-curto';
+  el.className = 'hud-placar-curto';
+  const span = (className, text = '') => {
+    const s = doc.createElement('span');
+    s.className = className;
+    s.textContent = text;
+    el.appendChild(s);
+    return s;
+  };
+  const tape = doc.createElement('div');
+  tape.className = 'hud-fita hud-fita-limao';
+  Object.assign(tape.style, { left: '6px', top: '-7px', width: '34px', height: '9px', transform: 'rotate(-6deg)' });
+  el.appendChild(tape);
+  const rank = span('hud-curto-pos');
+  const kills = span('hud-curto-abates');
+  const label = span('hud-curto-rotulo', 'abates');
+  span('hud-curto-tab', 'TAB');
+  const hint = span('hud-curto-rotulo', 'placar');
+  doc.body.appendChild(el);
+  let shown = null;
+  return {
+    el,
+    /** Mostra estas linhas do placar (ou nenhuma, no jogo sozinho). */
+    update(rows) {
+      const v = scoreStripView(rows);
+      const key = `${v.rank}|${v.kills}`;
+      if (key === shown) return;
+      shown = key;
+      rank.textContent = v.rank;
+      kills.textContent = v.kills;
+      const on = v.online ? '' : 'none';
+      rank.style.display = on;
+      kills.style.display = on;
+      label.style.display = on;
+      hint.style.display = v.online ? 'none' : '';
+    },
+  };
 }

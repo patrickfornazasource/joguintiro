@@ -5,12 +5,38 @@
 // - rachaduras ramificadas de concreto espalhadas sem padrao de azulejo
 import * as THREE from 'three';
 import { BOX_TYPES as T } from '../../shared/maps/format.js';
+import { carregarArteKtx2 } from './ktx2.js';
 import { ESTETICA_PALETTE, createSeededRng } from './graffiti.js';
 
-/** Memoria estimada de GPU (RGBA + mipmaps) para os 6 decalques compartilhados do piso (~1.6 MB). */
+/** Memoria estimada de GPU (RGBA + mipmaps) para os decalques compartilhados do piso (~3.7 MB). */
 export const FLOOR_DETAILS_BYTES = Math.round(
-  (256 * 128 + 512 * 64 + 512 * 96 + 3 * 256 * 256) * 4 * 1.34,
+  (256 * 128 + 512 * 64 + 512 * 96 + 256 * 256 + 256 * 256 + 512 * 512 + 512 * 256 + 512 * 512) * 4 * 1.34,
 );
+
+let sharedFloorLoader = null;
+const floorWebpCache = new Map();
+
+function trackPendingFloorArt(delta) {
+  if (typeof window !== 'undefined') {
+    window.__artPending = Math.max(0, (window.__artPending ?? 0) + delta);
+  }
+}
+
+function loadFloorWebp(url) {
+  if (floorWebpCache.has(url)) return floorWebpCache.get(url);
+  if (!sharedFloorLoader) sharedFloorLoader = new THREE.TextureLoader();
+  trackPendingFloorArt(1);
+  const done = () => trackPendingFloorArt(-1);
+  // Cópia comprimida na placa (KTX2) quando disponível; senão o webp de sempre.
+  const tex = carregarArteKtx2(url, done) ?? sharedFloorLoader.load(url, done, undefined, done);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 16;
+  tex.generateMipmaps = !tex.isCompressedTexture; // a cópia KTX2 já traz os mipmaps
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  floorWebpCache.set(url, tex);
+  return tex;
+}
 
 function makeCanvas(w, h) {
   if (typeof document === 'undefined') return null;
@@ -261,44 +287,65 @@ function getDetailMaterials(mapId) {
   if (detailMatCache.has(mapId)) return detailMatCache.get(mapId);
   if (typeof document === 'undefined') {
     const stub = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5 });
-    const entry = { grime: stub, lane: stub, hazard: stub, oil: stub, splatter: stub, crack: stub };
+    const entry = {
+      grime: stub,
+      lane: stub,
+      hazard: stub,
+      puddle: stub,
+      uvSplatter: stub,
+      tireMarks: stub,
+      floorStencil: stub,
+      crack: stub,
+    };
     detailMatCache.set(mapId, entry);
     return entry;
   }
 
   const baseSeed = mapId === 'treino' ? 8801 : 4401;
-  const makeMatte = (tex, opacity = 0.82) =>
+  const makeMatte = (tex, opacity = 0.82, emissiveIntensity = 0) =>
     new THREE.MeshLambertMaterial({
       map: tex,
+      ...(emissiveIntensity > 0 ? { emissive: new THREE.Color(0xffffff), emissiveMap: tex, emissiveIntensity } : {}),
       transparent: true,
       opacity,
       alphaTest: 0.03,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-    });
-  const makeGlossy = (tex, { opacity = 0.86, roughness = 0.24, metalness = 0.28, envMapIntensity = 1.9 } = {}) =>
-    new THREE.MeshStandardMaterial({
-      map: tex,
-      transparent: true,
-      opacity,
-      alphaTest: 0.03,
-      roughness,
-      metalness,
-      envMapIntensity,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     });
 
+  // Poca umida refletora de neon: MeshPhysicalMaterial com clearcoat alto (100% WebGPU-safe)
+  const puddleTex = loadFloorWebp('/art/piso/poca-neon.webp');
+  const puddle = new THREE.MeshPhysicalMaterial({
+    map: puddleTex,
+    color: new THREE.Color(0x88a2cc),
+    transparent: true,
+    opacity: 0.72,
+    alphaTest: 0.02,
+    roughness: 0.03,
+    metalness: 0.62,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+    envMapIntensity: 5.2,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+
+  const uvSplatterTex = loadFloorWebp('/art/piso/respingo-tinta-uv.webp');
+  const tireTex = loadFloorWebp('/art/piso/marcas-pneu.webp');
+  const stencilTex = loadFloorWebp('/art/piso/stencil-piso.webp');
+
   const entry = {
     grime: makeMatte(createWallEdgeGrimeTexture(baseSeed + 11), 0.88),
     lane: makeMatte(createWornLaneTexture(baseSeed + 23), 0.82),
     hazard: makeMatte(createWornHazardTexture(baseSeed + 37), 0.78),
-    oil: makeGlossy(createOilStainTexture(baseSeed + 53), { opacity: 0.86, roughness: 0.24, metalness: 0.28, envMapIntensity: 1.9 }),
-    splatter: makeMatte(createPaintSplatterTexture(baseSeed + 71), 0.74),
+    puddle,
+    uvSplatter: makeMatte(uvSplatterTex, 0.78, 0.24),
+    tireMarks: makeMatte(tireTex, 0.80),
+    floorStencil: makeMatte(stencilTex, 0.64, 0.14),
     crack: makeMatte(createCrackStampTexture(baseSeed + 89), 0.78),
   };
   detailMatCache.set(mapId, entry);
@@ -429,16 +476,126 @@ export function createFloorDetails(map, { quality = 'media' } = {}) {
     addFlat(mats.hazard, 14.5, -13.5, 5.4, 0.95, Math.PI / 2, 0.015);
   }
 
-  // 3. MANCHAS IRREGULARES DE OLEO, RESPINGOS DE TINTA E RACHADURAS EM POSICOES UNICAS
+  // 3. CHAO COM VIDA ("menos e mais"): pocas refletoras de neon, marcas de pneu, respingos UV e stencils discretos
+  if (mapId === 'treino') {
+    // Pocas refletoras de neon nos corredores principais e na arena UV (fora das faixas de largada/chegada)
+    const treinoPuddles = [
+      { x: -18, z: 75, w: 6.4, h: 4.2, r: 0.18 },
+      { x: -5, z: 78, w: 5.6, h: 3.8, r: -0.22 },
+      { x: 10, z: 74, w: 5.2, h: 3.6, r: 0.35 },
+      { x: 42, z: 77, w: 6.0, h: 4.0, r: -0.15 },
+      { x: 76, z: 24, w: 6.2, h: 4.4, r: 1.38 },
+      { x: 78, z: 2, w: 5.8, h: 4.0, r: 1.68 },
+      { x: 75, z: -24, w: 6.4, h: 4.2, r: 1.48 },
+      { x: 84, z: -50, w: 5.6, h: 3.8, r: 0.42 },
+      { x: 35, z: -76, w: 6.2, h: 4.1, r: -0.12 },
+      { x: -12, z: -77, w: 5.8, h: 3.9, r: 0.25 },
+      { x: -76, z: -32, w: 5.6, h: 3.8, r: 1.52 },
+      { x: -77, z: 18, w: 6.0, h: 4.1, r: -1.45 },
+    ];
+    for (const p of treinoPuddles) {
+      if (isOnSolidFloor(p.x, p.z, floorBoxes, 1.8)) addFlat(mats.puddle, p.x, p.z, p.w, p.h, p.r, 0.013);
+    }
+
+    // Marcas de pneu discretas ao longo das retas e curvas de galpao
+    const treinoTires = [
+      { x: -24, z: 75.5, w: 11.5, h: 2.3, r: 0.04 },
+      { x: -6, z: 74.2, w: 10.5, h: 2.2, r: -0.06 },
+      { x: 30, z: 76.5, w: 11.0, h: 2.3, r: 0.08 },
+      { x: 77, z: 14, w: 11.5, h: 2.2, r: Math.PI / 2 - 0.05 },
+      { x: 75, z: -12, w: 10.5, h: 2.2, r: Math.PI / 2 + 0.07 },
+      { x: 24, z: -77, w: 11.0, h: 2.3, r: -0.05 },
+      { x: -77, z: -18, w: 11.0, h: 2.2, r: Math.PI / 2 + 0.04 },
+    ];
+    for (const t of treinoTires) {
+      if (isOnSolidFloor(t.x, t.z, floorBoxes, 1.5)) addFlat(mats.tireMarks, t.x, t.z, t.w, t.h, t.r, 0.012);
+    }
+
+    // Respingos de tinta e Tinta UV perto de paredes, entradas e estacoes UV
+    const treinoSplats = [
+      { x: -30, z: 71.5, s: 2.6, r: 0.4 },
+      { x: -12, z: 81.5, s: 2.9, r: 2.1 },
+      { x: 5, z: 72.0, s: 2.4, r: 1.2 },
+      { x: 71.5, z: 8, s: 2.8, r: 0.9 },
+      { x: 82.0, z: -4, s: 2.5, r: 3.8 },
+      { x: 72.5, z: -34, s: 2.7, r: 2.5 },
+      { x: 86.0, z: -42, s: 2.6, r: 5.1 },
+      { x: 22, z: -72.0, s: 2.6, r: 1.7 },
+      { x: -72.0, z: -40, s: 2.5, r: 4.2 },
+      { x: -82.0, z: 10, s: 2.7, r: 0.6 },
+    ];
+    for (const sp of treinoSplats) {
+      if (isOnSolidFloor(sp.x, sp.z, floorBoxes, 1.2)) addFlat(mats.uvSplatter, sp.x, sp.z, sp.s, sp.s, sp.r, 0.015);
+    }
+
+    // Pequenas pichacoes / stencils discretos no piso
+    const treinoStencils = [
+      { x: -27, z: 76.0, s: 2.5, r: -Math.PI / 2 },
+      { x: 4, z: 77.2, s: 2.4, r: -Math.PI / 2 },
+      { x: 76.5, z: 4.5, s: 2.5, r: 0 },
+      { x: 80.5, z: -38.5, s: 2.6, r: 0 },
+      { x: 20, z: -76.5, s: 2.5, r: Math.PI / 2 },
+      { x: -77, z: -26, s: 2.4, r: Math.PI },
+    ];
+    for (const st of treinoStencils) {
+      if (isOnSolidFloor(st.x, st.z, floorBoxes, 1.4)) addFlat(mats.floorStencil, st.x, st.z, st.s, st.s, st.r, 0.014);
+    }
+  } else {
+    // Sandbox: pocas refletoras, marcas de pneu, respingos UV e stencils discretos na arena aberta
+    const sandboxPuddles = [
+      { x: -1.8, z: 9.2, w: 6.2, h: 4.0, r: 0.24 },
+      { x: 5.4, z: 2.8, w: 5.8, h: 3.8, r: -0.35 },
+      { x: -8.5, z: -5.2, w: 5.4, h: 3.6, r: 0.52 },
+      { x: 2.2, z: -11.5, w: 6.0, h: 4.1, r: -0.18 },
+      { x: 16.5, z: 7.5, w: 5.2, h: 3.5, r: 1.15 },
+      { x: -17.5, z: 10.5, w: 5.0, h: 3.4, r: -0.95 },
+    ];
+    for (const p of sandboxPuddles) {
+      if (isOnSolidFloor(p.x, p.z, floorBoxes, 1.5)) addFlat(mats.puddle, p.x, p.z, p.w, p.h, p.r, 0.013);
+    }
+
+    const sandboxTires = [
+      { x: 1.5, z: 6.5, w: 11.0, h: 2.3, r: Math.PI / 2 - 0.14 },
+      { x: -5.5, z: -1.5, w: 10.2, h: 2.2, r: Math.PI / 2 + 0.18 },
+      { x: 8.5, z: -13.5, w: 10.0, h: 2.2, r: 0.16 },
+      { x: -11.5, z: 13.0, w: 9.5, h: 2.2, r: -0.22 },
+    ];
+    for (const t of sandboxTires) {
+      if (isOnSolidFloor(t.x, t.z, floorBoxes, 1.4)) addFlat(mats.tireMarks, t.x, t.z, t.w, t.h, t.r, 0.012);
+    }
+
+    const sandboxSplats = [
+      { x: -4.2, z: 11.4, s: 2.6, r: 0.5 },
+      { x: 6.8, z: 7.6, s: 2.8, r: 2.3 },
+      { x: 11.2, z: -2.2, s: 2.5, r: 1.1 },
+      { x: -10.8, z: -10.4, s: 2.7, r: 3.9 },
+      { x: 2.6, z: -17.0, s: 2.6, r: 5.0 },
+      { x: 18.5, z: -6.0, s: 2.5, r: 1.8 },
+    ];
+    for (const sp of sandboxSplats) {
+      if (isOnSolidFloor(sp.x, sp.z, floorBoxes, 1.2)) addFlat(mats.uvSplatter, sp.x, sp.z, sp.s, sp.s, sp.r, 0.015);
+    }
+
+    const sandboxStencils = [
+      { x: 2.4, z: 11.8, s: 2.5, r: 0.06 },
+      { x: -6.8, z: 1.2, s: 2.4, r: -0.28 },
+      { x: 7.2, z: -8.5, s: 2.5, r: 0.22 },
+      { x: -15.5, z: -13.5, s: 2.3, r: Math.PI / 2 },
+    ];
+    for (const st of sandboxStencils) {
+      if (isOnSolidFloor(st.x, st.z, floorBoxes, 1.3)) addFlat(mats.floorStencil, st.x, st.z, st.s, st.s, st.r, 0.014);
+    }
+  }
+
+  // 4. RACHADURAS E RESPINGOS ESPARSOS EM POSICOES UNICAS (complemento organico discreto)
   const rng = createSeededRng(mapId === 'treino' ? 7719 : 3319);
-  const stampCount = mapId === 'treino' ? 110 : 38;
+  const stampCount = mapId === 'treino' ? 68 : 22;
 
   for (let i = 0; i < stampCount; i++) {
     const px = inMinX + 2.4 + rng() * (spanX - 4.8);
     const pz = inMinZ + 2.4 + rng() * (spanZ - 4.8);
     if (!isOnSolidFloor(px, pz, floorBoxes, 2.2)) continue;
 
-    // Decide o tipo: oleo irregular (42%), rachadura grande (28%), respingo de tinta perto de paredes (30%)
     const roll = rng();
     const nearWall =
       Math.abs(px - inMinX) < 6 || Math.abs(px - inMaxX) < 6
@@ -446,16 +603,16 @@ export function createFloorDetails(map, { quality = 'media' } = {}) {
       || (mapId === 'treino' && Math.abs(Math.abs(px) - 55) < 6);
 
     const rotY = rng() * Math.PI * 2;
-    if (roll < 0.42) {
-      const w = 1.8 + rng() * 3.1;
-      const h = w * (0.65 + rng() * 0.65);
-      addFlat(mats.oil, px, pz, w, h, rotY, 0.013);
-    } else if (roll < 0.70 || !nearWall) {
+    if (roll < 0.34) {
+      const w = 2.6 + rng() * 3.2;
+      const h = w * (0.65 + rng() * 0.35);
+      addFlat(mats.puddle, px, pz, w, h, rotY, 0.013);
+    } else if (roll < 0.72 || !nearWall) {
       const s = 2.0 + rng() * 2.8;
       addFlat(mats.crack, px, pz, s, s * (0.75 + rng() * 0.4), rotY, 0.013);
     } else {
-      const s = 1.4 + rng() * 2.2;
-      addFlat(mats.splatter, px, pz, s, s, rotY, 0.015);
+      const s = 1.5 + rng() * 1.9;
+      addFlat(mats.uvSplatter, px, pz, s, s, rotY, 0.015);
     }
   }
 

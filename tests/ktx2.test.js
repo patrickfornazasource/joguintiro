@@ -14,6 +14,7 @@ const KTX2_ASSINATURA = Buffer.from([0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0
 test('endereços das cópias comprimidas', () => {
   assert.equal(urlKtx2DaArte('/art/superficies/tijolo-cor-2048.webp'), '/art/ktx2/superficies/tijolo-cor-2048.ktx2');
   assert.equal(urlKtx2DaArte('/art/pecas/01-luz-negra-wildstyle.webp'), '/art/ktx2/pecas/01-luz-negra-wildstyle.ktx2');
+  assert.equal(urlKtx2DaArte('/art/piso/poca-neon.webp'), '/art/ktx2/piso/poca-neon.ktx2');
   assert.equal(urlKtx2DaArte('/outra/coisa.webp'), '/outra/coisa.webp'); // fora da lista: fica igual
   assert.equal(urlKtx2DoModelo('/models/rifle.glb'), '/models/ktx2/rifle.glb');
 });
@@ -44,7 +45,7 @@ test('os modelos usam carregarModelo (com a reserva), não o endereço KTX2 dire
   }
 });
 
-for (const pasta of ['superficies', 'pecas']) {
+for (const pasta of ['superficies', 'pecas', 'piso']) {
   test(`toda imagem de ${pasta} tem cópia KTX2 válida`, () => {
     const de = path.join(PUB, 'art', pasta);
     const nomes = fs.readdirSync(de).filter((f) => f.endsWith('.webp'));

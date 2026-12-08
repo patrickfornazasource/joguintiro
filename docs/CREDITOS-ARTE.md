@@ -60,3 +60,29 @@ Nenhum arquivo de som de terceiros. Todos os sons são gerados na hora pelo pró
 | Respingo (splat) | Onde o tiro acerta, em paredes, chão e jogadores | Ruído molhado que cai e um "plop" grave; mais baixo quanto mais longe (metade do volume a 8 m, nada além de 120 m) | Gerado no código do projeto |
 
 Cada tiro sorteia uma pequena variação de tom (até 8%) e de volume (até 15%), para não soar igual em repetição.
+
+## Fontes do HUD (Programador de HUD LUZ NEGRA, art/hud-1, visual B2 do Designer de HUD)
+
+Fontes livres, servidas pelo próprio jogo em `public/fonts/` (sem pedir nada a servidores de fora). Bungee, Space Grotesk e JetBrains Mono são **SIL Open Font License 1.1** (OFL); Permanent Marker é **Apache License 2.0** (também livre, com uso comercial e redistribuição). Baixadas do pacote Fontsource (npm `@fontsource/*` 5.3.1), subconjunto latino em WOFF2 (letras com acento do português incluídas). O texto da licença de cada uma fica ao lado dos arquivos.
+
+| Fonte | Arquivos em `public/fonts/` | Autores | Fonte e licença |
+| --- | --- | --- | --- |
+| Bungee | `bungee-latin-400-normal.woff2` | The Bungee Project Authors (David Jonathan Ross) | [github.com/djrrb/Bungee](https://github.com/djrrb/Bungee), OFL 1.1 (`OFL-bungee.txt`) |
+| Permanent Marker | `permanent-marker-latin-400-normal.woff2` | Font Diner (Stuart Sandler) | [fonts.google.com/specimen/Permanent+Marker](https://fonts.google.com/specimen/Permanent+Marker), Apache 2.0 (`LICENCA-permanent-marker.txt`) |
+| Space Grotesk | `space-grotesk-latin-400-normal.woff2`, `space-grotesk-latin-500-normal.woff2`, `space-grotesk-latin-700-normal.woff2` | The Space Grotesk Project Authors (Florian Karsten) | [github.com/floriankarsten/space-grotesk](https://github.com/floriankarsten/space-grotesk), OFL 1.1 (`OFL-space-grotesk.txt`) |
+| JetBrains Mono | `jetbrains-mono-latin-400-normal.woff2`, `jetbrains-mono-latin-700-normal.woff2` | The JetBrains Mono Project Authors | [github.com/JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono), OFL 1.1 (`OFL-jetbrains-mono.txt`) |
+
+Enfeites do HUD (mira stencil, respingo de spray, pingos, fitas e rabiscos): SVG e CSS desenhados em código para o LUZ NEGRA (`src/ui/hudDecor.js`), sem imagem de fora.
+
+## Polimento de cenário: pichações HD e decalques de piso (Artista LUZ NEGRA)
+
+- **Pichações refeitas em alta resolução (`1024x1024` WebP RGBA em `public/art/pecas/`):** `01-luz-negra-wildstyle.webp`, `02-subsolo-throwup.webp`, `03-corre-wildstyle.webp`, `07-frase-sem-freio.webp`, `17-velocidade-wildstyle.webp`, `18-caos-throwup.webp`, `19-pulso-tag.webp` e `20-fuga-subway.webp` (geradas exclusivamente com o gerador nativo do Gemini/Antigravity, recortadas com fundo transparente limpo e prontas para compressão KTX2).
+- **Decalques discretos do chão (`public/art/piso/`):** combinam texturas base CC0 1.0 da ambientCG com composição própria de respingos UV e stencils industriais de subsolo.
+
+| Uso no jogo | Arquivo em `public/art/piso/` | Base original | Fonte e licença |
+| :--- | :--- | :--- | :--- |
+| Marcas de pneu e sujeira no piso | `marcas-pneu.webp` | `TireTracks001` (Ambient Occlusion e Displacement 1K) | [ambientCG: TireTracks001](https://ambientcg.com/view?id=TireTracks001) (CC0 1.0) |
+| Poças úmidas refletoras de neon | `poca-neon.webp` | `Leaking013A` (Roughness 1K para microvariação de borda) | [ambientCG: Leaking013A](https://ambientcg.com/view?id=Leaking013A) (CC0 1.0) |
+| Respingos de tinta e Tinta UV no chão | `respingo-tinta-uv.webp` | `Leaking012A` (máscara de desgaste 1K) + arte procedural do projeto | [ambientCG: Leaking012A](https://ambientcg.com/view?id=Leaking012A) (CC0 1.0) |
+| Pequenas pichações / stencils no piso | `stencil-piso.webp` | `Leaking012A` (máscara de desgaste 1K) + stencil tipográfico do projeto | [ambientCG: Leaking012A](https://ambientcg.com/view?id=Leaking012A) (CC0 1.0) |
+

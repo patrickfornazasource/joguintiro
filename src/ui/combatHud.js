@@ -2,9 +2,11 @@
 // lado da mira e marcador de acerto.
 // A lógica (funções puras e o marcador) não usa DOM e é testada no Node; o desenho fica em
 // createCombatHud. Os números de jogo vêm de shared/constants.js; os visuais, de src/config/camera.js.
-import { CHARGE, WEAPONS, MOVE, PLAYER } from '../../shared/constants.js';
-import { rifleDamage, sprayCloseDamage, sniperDamage, speedDamageMultiplier, weaponSpeedMultMax, weaponCost as sharedWeaponCost, WEAPON_NAMES } from '../../shared/combat/weapons.js';
+import { CHARGE, WEAPONS, MOVE, PLAYER, HEALTH } from '../../shared/constants.js';
+import { rifleDamage, sprayCloseDamage, sniperDamage, speedDamageMultiplier, weaponSpeedMultMax, weaponCost as sharedWeaponCost, WEAPON_NAMES, WEAPON_SLOTS } from '../../shared/combat/weapons.js';
 import { HUD } from '../config/camera.js';
+import { HUD_THEME } from '../config/hudTheme.js';
+import { crosshairSvg, spraySvg, dripsSvg } from './hudDecor.js';
 import { speedTier } from '../player/localPlayer.js';
 
 /** Custo de um disparo da arma atual (pontos de Carga): Rifle = uma rajada, Spray = um disparo, Lata = uma lata (regra em shared/). */
@@ -190,100 +192,210 @@ export function createChargeNote(time = HUD.CHARGE_NOTE_TIME) {
   };
 }
 
-// ---------- Desenho (DOM) ----------
+/** Cartão de vida em alerta (só imagem): vivo e com a vida igual ou abaixo de HUD_THEME.HEALTH_LOW. */
+export function healthLow(health, dead = false, limit = HUD_THEME.HEALTH_LOW) {
+  return !dead && Number.isFinite(health) && health <= limit;
+}
 
-const BAR_WIDTH = 260; // px
-const BAR_HEIGHT = 14; // px
+/** Quanto falta para renascer (1 logo ao cair, 0 ao renascer), para a barrinha da tela "Você caiu". */
+export function respawnFraction(respawnIn, delay = HEALTH.RESPAWN_DELAY) {
+  if (!(delay > 0) || !Number.isFinite(respawnIn)) return 0;
+  return Math.max(0, Math.min(1, respawnIn / delay));
+}
+
+/**
+ * Linha "eliminado por" da tela "Você caiu", a partir da linha do feed da sua morte (killFeedLine).
+ * Sem quem matou (queda, a própria Lata) ou fora da sala: vazio (não mostra).
+ */
+export function deathCauseText(line) {
+  if (!line?.killer) return '';
+  return `eliminado por ${line.killer.name} · ${line.weapon}`;
+}
+
+/**
+ * Adesivo "+N CABEÇA!" perto da mira: soma o dano dos acertos seguidos enquanto ele está na tela e
+ * diz o tipo do último (corpo, cabeça ou abate). Sem DOM.
+ */
+export function createHitSticker(time = HUD_THEME.HIT_STICKER_TIME) {
+  let left = 0;
+  let damage = 0;
+  let kind = null;
+  let count = 0;
+  return {
+    /** Vê um evento do jogador; só o 'shot' que acertou um alvo conta. */
+    onEvent(e) {
+      if (!e || e.type !== 'shot' || e.hit !== 'target') return;
+      const d = Number.isFinite(e.damage) && e.damage > 0 ? e.damage : 0;
+      damage = left > 0 ? damage + d : d;
+      const k = e.killed ? 'kill' : e.part === 'head' ? 'head' : 'body';
+      kind = kind === 'kill' && left > 0 ? 'kill' : k;
+      left = time;
+      count++;
+    },
+    step(dt) {
+      if (left <= 0) return;
+      left = Math.max(0, left - dt);
+      if (left <= 0) {
+        damage = 0;
+        kind = null;
+      }
+    },
+    get visible() {
+      return left > 0 && damage > 0;
+    },
+    /** Número do adesivo ("+46"). */
+    get text() {
+      return left > 0 && damage > 0 ? `+${Math.max(1, Math.round(damage))}` : '';
+    },
+    /** Selo ao lado: "CABEÇA!" ou "ABATE!" ('' no acerto no corpo). */
+    get tag() {
+      if (!(left > 0)) return '';
+      return kind === 'kill' ? 'ABATE!' : kind === 'head' ? 'CABEÇA!' : '';
+    },
+    get kind() {
+      return left > 0 ? kind : null;
+    },
+    /** Quantos acertos já entraram (o desenho recomeça o "pop" a cada um). */
+    get count() {
+      return count;
+    },
+  };
+}
+
+// ---------- Desenho (DOM) ----------
+// Visual B2 (adesivo e pichação). Cores, fontes, tamanhos e posições: classes hud-* de
+// src/ui/hudStyle.js (tema em src/config/hudTheme.js). No estilo do próprio elemento só fica o que muda
+// durante o jogo (larguras, cores por estado, mostrar/esconder).
 
 /**
  * Cria o HUD de combate na página.
- * @param {{ doc?: Document, chargeMax?: number, healthMax?: number }} [opts]
+ * @param {{ doc?: Document, chargeMax?: number, healthMax?: number, respawnDelay?: number }} [opts]
  */
-export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX, healthMax = PLAYER.MAX_HEALTH } = {}) {
-  const make = (tag, style, parent) => {
+export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX, healthMax = PLAYER.MAX_HEALTH, respawnDelay = HEALTH.RESPAWN_DELAY } = {}) {
+  const make = (tag, className, parent) => {
     const el = doc.createElement(tag);
-    Object.assign(el.style, style);
+    el.className = className;
     if (parent) parent.appendChild(el);
     return el;
   };
-  const shadow = '0 0 6px rgba(0, 0, 0, 0.9)';
-  const root = make('div', { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: '4', font: '600 14px/1 ui-monospace, Consolas, monospace', color: '#f0f0f0', textShadow: shadow });
+  const tape = (parent, color, x, y, w, rot, side = 'left') => {
+    const el = make('div', `hud-fita hud-fita-${color}`, parent);
+    Object.assign(el.style, { [side]: `${x}px`, top: `${y}px`, width: `${w}px`, transform: `rotate(${rot}deg)` });
+    return el;
+  };
+  const root = make('div', 'hud-combate');
   root.id = 'hud-combat';
 
-  // Mira: um ponto no centro. Dano do próximo tiro à direita dela.
-  make('div', { position: 'absolute', left: '50%', top: '50%', width: '4px', height: '4px', margin: '-2px 0 0 -2px', borderRadius: '50%', background: '#ffffff', boxShadow: '0 0 3px #000' }, root);
-  const damageEl = make('div', { position: 'absolute', left: 'calc(50% + 16px)', top: 'calc(50% + 10px)', fontSize: '16px', fontWeight: '700' }, root);
+  // Vinheta da vida baixa (atrás de tudo).
+  const vignette = make('div', 'hud-vinheta', root);
+
+  // Enfeites da doca (atrás dos cartões): respingo de spray e pingos/rabiscos. Desenhados uma vez.
+  make('div', 'hud-enfeite hud-spray', root).innerHTML = spraySvg();
+  make('div', 'hud-enfeite hud-pingos', root).innerHTML = dripsSvg();
+
+  // Mira stencil: 4 cantos e o ponto do meio. Dano do próximo tiro na pílula logo abaixo.
+  make('div', 'hud-mira', root).innerHTML = crosshairSvg();
+  const damageEl = make('div', 'hud-dano', root);
   damageEl.id = 'hud-damage';
-  const damageValueEl = make('span', {}, damageEl);
+  const damageValueEl = make('span', 'hud-dano-valor', damageEl);
   // Multiplicador pela velocidade ("x1,8"), logo depois do número do dano: acende ao correr.
-  const multEl = make('span', { marginLeft: '6px', fontSize: `${HUD.DAMAGE_MULT_FONT_SIZE}px`, fontWeight: '600' }, damageEl);
+  const multEl = make('span', 'hud-dano-mult', damageEl);
   multEl.id = 'hud-damage-mult';
 
-  // Carga perto da mira: "N rajadas/tiros" e uma barrinha, logo abaixo do dano. Discreto.
-  const nearBox = make('div', { position: 'absolute', left: `calc(50% + ${HUD.CROSSHAIR_CHARGE_OFFSET_X}px)`, top: `calc(50% + ${HUD.CROSSHAIR_CHARGE_OFFSET_Y}px)`, width: `${HUD.CROSSHAIR_CHARGE_BAR_WIDTH}px`, opacity: String(HUD.CROSSHAIR_CHARGE_OPACITY) }, root);
+  // Carga perto da mira: "N rajadas/tiros" e uma barrinha, abaixo do dano. Discreto.
+  const nearBox = make('div', 'hud-carga-mira', root);
   nearBox.id = 'hud-charge-crosshair';
-  const nearText = make('div', { fontSize: `${HUD.CROSSHAIR_CHARGE_FONT_SIZE}px`, whiteSpace: 'nowrap', marginBottom: '3px' }, nearBox);
-  const nearTrack = make('div', { position: 'relative', height: `${HUD.CROSSHAIR_CHARGE_BAR_HEIGHT}px`, background: 'rgba(255, 255, 255, 0.18)' }, nearBox);
-  const nearFill = make('div', { position: 'absolute', left: '0', top: '0', bottom: '0', width: '0', background: '#00e5ff' }, nearTrack);
+  const nearText = make('div', 'hud-carga-mira-texto', nearBox);
+  const nearTrack = make('div', 'hud-carga-mira-trilho', nearBox);
+  const nearFill = make('div', 'hud-barra-cheia hud-barra-carga', nearTrack);
 
-  // Marcador de acerto: "x" no centro.
-  const markerEl = make('div', { position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', fontWeight: '700', display: 'none' }, root);
+  // Marcador de acerto: "x" no centro. Adesivo "+N CABEÇA!" ao lado.
+  const markerEl = make('div', 'hud-acerto', root);
   markerEl.id = 'hud-hitmarker';
   markerEl.textContent = '×';
+  const stickerEl = make('div', 'hud-acerto-adesivo', root);
+  stickerEl.id = 'hud-hit-sticker';
+  const stickerNum = make('span', 'hud-acerto-numero', stickerEl);
+  const stickerTag = make('span', 'hud-acerto-tag', stickerEl);
 
-  // Barra de Carga: embaixo à direita, acima do velocímetro.
-  // Fundo escuro translúcido sutil atrás dos números (legíveis em cima da arma); a margem compensa o recuo.
-  const chargeBox = make('div', { position: 'absolute', right: '18px', bottom: '84px', padding: '8px 10px', width: `${BAR_WIDTH}px`, textAlign: 'right', background: HUD.BACKDROP, borderRadius: '6px' }, root);
+  // Vida: cartão embaixo à esquerda ("VIDA", número, barra e o selo "CRÍTICO!" da vida baixa).
+  const healthBox = make('div', 'hud-vida', root);
+  healthBox.id = 'hud-health';
+  const healthText = make('div', 'hud-vida-numero', healthBox);
+  const healthTrack = make('div', 'hud-trilho hud-vida-trilho', healthBox);
+  const healthFill = make('div', 'hud-barra-cheia hud-barra-vida', healthTrack);
+  make('div', 'hud-vida-rotulo', healthBox).textContent = 'Vida';
+  make('div', 'hud-vida-selo', healthBox).textContent = 'CRÍTICO!';
+  tape(healthBox, 'laranja', -13, -7, 38, -28);
+
+  // Arma e Carga: cartão ao lado da vida. Os dois primeiros filhos ficam sendo o texto e a barra.
+  const chargeBox = make('div', 'hud-carga', root);
   chargeBox.id = 'hud-charge';
-  const chargeLabel = make('div', { marginBottom: '6px' }, chargeBox);
-  const chargeTrack = make('div', { position: 'relative', height: `${BAR_HEIGHT}px`, background: 'rgba(255, 255, 255, 0.12)', border: '1px solid rgba(255, 255, 255, 0.5)' }, chargeBox);
-  const chargeFill = make('div', { position: 'absolute', left: '0', top: '0', bottom: '0', width: '0', background: '#00e5ff' }, chargeTrack);
-  const divisionsBox = make('div', { position: 'absolute', inset: '0' }, chargeTrack);
-  const dischargeMark = make('div', { position: 'absolute', top: '-5px', bottom: '-5px', width: '3px', marginLeft: '-1px', background: '#ff3df0' }, chargeTrack);
+  const chargeLabel = make('div', 'hud-carga-rotulo', chargeBox);
+  const chargeTrack = make('div', 'hud-trilho hud-carga-trilho', chargeBox);
+  const chargeFill = make('div', 'hud-barra-cheia hud-barra-carga', chargeTrack);
+  const divisionsBox = make('div', 'hud-divisoes', chargeTrack);
+  const dischargeMark = make('div', 'hud-descarga', chargeTrack);
+  // Arma equipada (F2-08) e as 4 armas (teclas 1 a 4), a equipada acesa.
+  const weaponEl = make('div', 'hud-arma', chargeBox);
+  weaponEl.id = 'hud-weapon';
+  const slotsEl = make('div', 'hud-slots', chargeBox);
+  const slots = WEAPON_SLOTS.map((id, i) => {
+    const el = make('div', 'hud-slot', slotsEl);
+    el.textContent = String(i + 1);
+    return { id, el };
+  });
+  make('div', 'hud-descarga-selo', chargeBox).textContent = 'DESCARGA!';
+  make('div', 'hud-carga-vazia-tag', chargeBox).textContent = 'SEM CARGA · CORRE!';
+  tape(chargeBox, 'magenta', -10, -7, 44, 19, 'right');
 
-  // Aviso "+N Carga" ao acender Tinta UV (F4-06): à esquerda da barra de Carga.
-  const noteEl = make('div', { position: 'absolute', right: `${28 + BAR_WIDTH + 14}px`, bottom: '92px', font: '700 18px/1 ui-monospace, Consolas, monospace', color: HUD.CHARGE_NOTE_COLOR, display: 'none' }, root);
+  // Aviso "+N Carga" ao acender Tinta UV (F4-06): adesivo verde-limão acima do cartão da arma.
+  const noteEl = make('div', 'hud-aviso-carga', root);
   noteEl.id = 'hud-charge-note';
 
-  // Arma equipada (F2-08): acima da barra de Carga.
-  const weaponEl = make('div', { position: 'absolute', right: '18px', bottom: '130px', padding: '6px 10px', font: '700 18px/1 ui-monospace, Consolas, monospace', background: HUD.BACKDROP, borderRadius: '6px' }, root);
-  weaponEl.id = 'hud-weapon';
-
-  // Vida: embaixo à esquerda.
-  const healthBox = make('div', { position: 'absolute', left: '28px', bottom: '20px', width: '220px' }, root);
-  healthBox.id = 'hud-health';
-  const healthText = make('div', { font: '700 40px/1 ui-monospace, Consolas, monospace', marginBottom: '6px' }, healthBox);
-  const healthTrack = make('div', { position: 'relative', height: '10px', background: 'rgba(255, 255, 255, 0.12)', border: '1px solid rgba(255, 255, 255, 0.5)' }, healthBox);
-  const healthFill = make('div', { position: 'absolute', left: '0', top: '0', bottom: '0', width: '100%', background: '#f0f0f0' }, healthTrack);
-
-  // Tela "você caiu" (F2-09): escurece tudo enquanto espera renascer.
-  const deathEl = make('div', { position: 'absolute', inset: '0', display: 'none', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '14px', background: 'rgba(0, 0, 0, 0.6)' }, root);
+  // Tela "você caiu" (F2-09): véu escuro e a faixa no meio, com a contagem real e a barrinha.
+  const deathEl = make('div', 'hud-morte', root);
   deathEl.id = 'hud-death';
-  make('div', { font: '700 56px/1 ui-monospace, Consolas, monospace', color: '#ff5a5a' }, deathEl).textContent = 'Você caiu';
-  const deathText = make('div', { fontSize: '20px' }, deathEl);
+  const deathBanner = make('div', 'hud-morte-faixa', deathEl);
+  make('div', 'hud-morte-titulo', deathBanner).textContent = 'Você caiu';
+  const deathCause = make('div', 'hud-morte-causa', deathBanner);
+  const deathText = make('div', 'hud-morte-texto', deathBanner);
+  const deathTrack = make('div', 'hud-morte-trilho', deathBanner);
+  const deathFill = make('div', 'hud-morte-cheia', deathTrack);
+  tape(deathBanner, 'magenta', -14, -9, 52, -12);
+  tape(deathBanner, 'ciano', -12, 112, 46, 8, 'right');
 
   doc.body.appendChild(root);
 
   const marker = createHitMarker();
+  const hitSticker = createHitSticker();
   const chargeNote = createChargeNote();
   let lastCost = null;
   let lastDischargeAt = null;
-  const view = { note: '', noteOpacity: null, weapon: null, shots: null, damageText: null, multText: null, multOpacity: null, tier: null, health: null, markerKind: undefined, death: null };
+  let lastCount = 0;
+  let cause = '';
+  let wasDead = false;
+  const view = { note: '', noteOpacity: null, weapon: null, slot: null, shots: null, chargeState: null, fill: null, damageText: null, multText: null, multOpacity: null, tier: null, health: null, low: null, markerKind: undefined, sticker: null, death: null, cause: null, deathFill: null };
 
   function drawDivisions(cost) {
     divisionsBox.textContent = '';
     for (const f of chargeDivisions(cost, chargeMax)) {
-      make('div', { position: 'absolute', top: '0', bottom: '0', left: `${f * 100}%`, width: '2px', marginLeft: '-1px', background: 'rgba(0, 0, 0, 0.75)' }, divisionsBox);
+      make('div', 'hud-divisao', divisionsBox).style.left = `${f * 100}%`;
     }
   }
 
   return {
     el: root,
     marker,
+    hitSticker,
     chargeNote,
     /** Bônus de Carga que entrou (F4-06): mostra "+N Carga". */
     chargeBonus(amount) {
       chargeNote.add(amount);
+    },
+    /** Quem te derrubou (texto de deathCauseText); vale até renascer. */
+    setDeathCause(text) {
+      cause = text || '';
     },
     /**
      * Atualiza a cada quadro.
@@ -293,6 +405,8 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
      *   dead/respawnIn: tela "você caiu" (F2-09).
      */
     update({ charge, speed, health, weaponId = 'rifle', switching = false, events = [], dt = 0, weaponsCfg = WEAPONS, move = MOVE, dead = false, respawnIn = null }) {
+      if (wasDead && !dead) cause = '';
+      wasDead = dead;
       const ds = deathScreen(dead, respawnIn);
       const dKey = ds.show ? ds.text : '';
       if (dKey !== view.death) {
@@ -300,11 +414,28 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
         deathText.textContent = ds.text;
         view.death = dKey;
       }
+      const shownCause = ds.show ? cause : '';
+      if (shownCause !== view.cause) {
+        deathCause.textContent = shownCause;
+        deathCause.style.display = shownCause ? 'block' : 'none';
+        view.cause = shownCause;
+      }
+      if (ds.show) {
+        const df = `${(respawnFraction(respawnIn, respawnDelay) * 100).toFixed(1)}%`;
+        if (df !== view.deathFill) {
+          deathFill.style.width = df;
+          view.deathFill = df;
+        }
+      }
       const w = weaponLabel(weaponId, switching);
       if (w !== view.weapon) {
         weaponEl.textContent = w;
-        weaponEl.style.opacity = switching ? '0.5' : '1';
+        weaponEl.style.opacity = switching ? String(HUD_THEME.OPACITY.WEAPON_SWITCHING) : '1';
         view.weapon = w;
+      }
+      if (weaponId !== view.slot) {
+        for (const sl of slots) sl.el.className = sl.id === weaponId ? 'hud-slot hud-slot-ativa' : 'hud-slot';
+        view.slot = weaponId;
       }
       const cost = weaponCost(weaponId, weaponsCfg);
       if (cost !== lastCost) {
@@ -317,11 +448,20 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
       }
       const c = chargeReadout(charge, weaponId, weaponsCfg, chargeMax);
       const fillWidth = `${c.fraction * 100}%`;
-      chargeFill.style.width = fillWidth;
-      nearFill.style.width = fillWidth;
-      dischargeMark.style.opacity = dischargeReady(charge, weaponsCfg) ? '1' : '0.2';
+      if (fillWidth !== view.fill) {
+        chargeFill.style.width = fillWidth;
+        nearFill.style.width = fillWidth;
+        view.fill = fillWidth;
+      }
+      const ready = dischargeReady(charge, weaponsCfg);
+      const chargeState = c.empty ? 'sem' : ready ? 'pronta' : '';
+      if (chargeState !== view.chargeState) {
+        chargeBox.className = `hud-carga${c.empty ? ' hud-carga-sem' : ''}${ready ? ' hud-descarga-pronta' : ''}`;
+        dischargeMark.style.opacity = ready ? '1' : String(HUD_THEME.OPACITY.DISCHARGE_OFF);
+        view.chargeState = chargeState;
+      }
       if (c.text !== view.shots) {
-        const color = c.empty ? '#ff5a5a' : '#f0f0f0';
+        const color = c.empty ? HUD_THEME.COLORS.CHARGE_EMPTY : HUD_THEME.COLORS.TEXT;
         chargeLabel.textContent = `Carga: ${c.text}`;
         chargeLabel.style.color = color;
         nearText.textContent = c.text;
@@ -357,6 +497,12 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
         healthFill.style.width = `${h.fraction * 100}%`;
         view.health = h.text;
       }
+      const low = healthLow(h.value, dead);
+      if (low !== view.low) {
+        healthBox.className = low ? 'hud-vida hud-vida-baixa' : 'hud-vida';
+        vignette.style.display = low ? 'block' : 'none';
+        view.low = low;
+      }
 
       const hudDt = Math.min(dt, 0.1);
       chargeNote.step(hudDt);
@@ -373,7 +519,11 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
       }
 
       marker.step(hudDt);
-      for (const e of events) marker.onEvent(e);
+      hitSticker.step(hudDt);
+      for (const e of events) {
+        marker.onEvent(e);
+        hitSticker.onEvent(e);
+      }
       const kind = marker.kind;
       if (kind !== view.markerKind) {
         if (kind) {
@@ -384,6 +534,22 @@ export function createCombatHud({ doc = document, chargeMax = CHARGE.CHARGE_MAX,
           markerEl.style.display = 'none';
         }
         view.markerKind = kind;
+      }
+      const sKey = hitSticker.visible ? `${hitSticker.text}|${hitSticker.tag}` : '';
+      if (sKey !== view.sticker || (sKey && hitSticker.count !== lastCount)) {
+        if (sKey) {
+          stickerNum.textContent = hitSticker.text;
+          stickerTag.textContent = hitSticker.tag;
+          stickerTag.style.display = hitSticker.tag ? 'inline-block' : 'none';
+          stickerTag.className = hitSticker.kind === 'kill' ? 'hud-acerto-tag hud-acerto-abate' : 'hud-acerto-tag';
+          // "Pop" a cada acerto novo: troca entre duas animações iguais (recomeça sem medir a página).
+          stickerEl.className = `hud-acerto-adesivo ${hitSticker.count % 2 ? 'hud-acerto-pop-a' : 'hud-acerto-pop-b'}`;
+          stickerEl.style.display = 'block';
+        } else {
+          stickerEl.style.display = 'none';
+        }
+        view.sticker = sKey;
+        lastCount = hitSticker.count;
       }
     },
   };

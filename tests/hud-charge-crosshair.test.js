@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { WEAPONS, CHARGE } from '../shared/constants.js';
+import { HUD_THEME } from '../src/config/hudTheme.js';
 import { chargeReadout, shotsAvailable, shotsText, weaponCost, createCombatHud } from '../src/ui/combatHud.js';
 
 // Página mínima de mentira (só o que o HUD usa), para rodar no Node sem navegador.
@@ -54,5 +55,5 @@ test('perto da mira mostra o mesmo texto e a mesma barra do canto, e troca com a
   hud.update({ charge: 30, speed: 0, weaponId: 'rifle', dt: 0 });
   assert.equal(nearText(), '2 rajadas');
   hud.update({ charge: 0, speed: 0, weaponId: 'rifle', dt: 0 });
-  assert.equal(near.children[0].style.color, '#ff5a5a', 'sem Carga fica vermelho, como no canto');
+  assert.equal(near.children[0].style.color, HUD_THEME.COLORS.CHARGE_EMPTY, 'sem Carga muda de cor, como no canto (cor no tema do HUD)');
 });

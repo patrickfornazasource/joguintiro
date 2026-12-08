@@ -6,7 +6,7 @@ import { CAMERA, HUD } from '../src/config/camera.js';
 import {
   createLocalPlayer, fovForSpeed, speedTier, strafeTiltTarget, landDipDepth, resolveFov, FOV_STORAGE_KEY,
 } from '../src/player/localPlayer.js';
-import { createHud } from '../src/ui/hud.js';
+import { createHud, speedTierClass, speedUvOn } from '../src/ui/hud.js';
 
 const DT = PHYSICS.FIXED_DT;
 const floor = box(0, -0.5, 0, 400, 1, 400);
@@ -52,12 +52,15 @@ test('velocímetro: cor muda acima de 15 e de 25 m/s', () => {
   const hud = createHud({ doc: fakeDoc });
   hud.update(9.4);
   assert.equal(hud.text, '9');
-  assert.equal(hud.el.style.color, HUD.SPEED_COLORS[0]);
+  assert.equal(hud.el.className, speedTierClass(0)); // HUD B2: a faixa vira classe (cor no tema)
   hud.update(18);
-  assert.equal(hud.el.style.color, HUD.SPEED_COLORS[1]);
+  assert.equal(hud.el.className, speedTierClass(1)); // HUD B2: a faixa vira classe (cor no tema)
   hud.update(31.6);
   assert.equal(hud.text, '32');
-  assert.equal(hud.el.style.color, HUD.SPEED_COLORS[2]);
+  assert.equal(hud.el.className, speedTierClass(2)); // HUD B2: a faixa vira classe (cor no tema)
+  assert.equal(hud.uv, true);
+  assert.equal(speedUvOn(15), false);
+  assert.equal(speedUvOn(15.1), true);
 });
 
 test('inclinação ao andar de lado no chão: ±1,5 graus; no ar ou deslizando, não', () => {

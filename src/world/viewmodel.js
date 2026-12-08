@@ -1366,6 +1366,8 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
       holder.updateMatrixWorld(true);
       _base.set(fr.POS[0], fr.POS[1], fr.POS[2]);
       bracos.update(rigs[activeId], activeId, holder, movimento.out.overrides, _base);
+      // Relógio do pulso: mesma velocidade do HUD; brilho simples com ?reduzir=1 e na qualidade baixa.
+      bracos.relogio.update(speed, isReduced || getArtQuality() === 'baixa');
 
       // Clarão do cano: curto, na cor da arma, sem luz real e suavizado em ?reduzir=1.
       if (flashState) {

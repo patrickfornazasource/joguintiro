@@ -29,66 +29,40 @@ const CONTROLS = [
 export function createStartScreen({ canvas, doc = document, extra = [], sound = null, rooms = null }) {
   const el = doc.createElement('div');
   el.id = 'start-screen';
-  Object.assign(el.style, {
-    position: 'fixed',
-    inset: '0',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    background: 'rgba(0, 0, 0, 0.35)',
-    cursor: 'pointer',
-    zIndex: '5',
-    font: '16px/1.5 system-ui, sans-serif',
-    color: '#f0f0f0',
-  });
+  el.className = 'hud-inicio'; // estilo em src/ui/hudStyle.js (tema em src/config/hudTheme.js)
 
   const box = doc.createElement('div');
-  Object.assign(box.style, {
-    padding: '24px 32px',
-    background: 'rgba(10, 10, 16, 0.85)',
-    border: '1px solid #00e5ff',
-    borderRadius: '8px',
-    textAlign: 'center',
-  });
+  box.className = 'hud-inicio-caixa';
+  // Fitas coladas nos cantos (HUD B2, adesivo e pichação).
+  for (const [color, side, x, y, w, rot] of [['magenta', 'left', -16, -9, 64, -14], ['ciano', 'right', -14, -8, 52, 12]]) {
+    const t = doc.createElement('div');
+    t.className = `hud-fita hud-fita-${color}`;
+    Object.assign(t.style, { [side]: `${x}px`, top: `${y}px`, width: `${w}px`, transform: `rotate(${rot}deg)` });
+    box.append(t);
+  }
   const title = doc.createElement('div');
   title.textContent = 'LUZ NEGRA';
-  Object.assign(title.style, { fontSize: '28px', fontWeight: '700', letterSpacing: '4px' });
+  title.className = 'hud-inicio-titulo';
   const cta = doc.createElement('div');
   cta.textContent = 'Clique para jogar';
-  Object.assign(cta.style, { margin: '8px 0 16px', fontSize: '20px', color: '#00e5ff' });
+  cta.className = 'hud-inicio-chamada';
   // Teclas em duas colunas (tecla em destaque, o que faz ao lado).
   const list = doc.createElement('div');
-  Object.assign(list.style, {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(2, auto)',
-    gap: '4px 28px',
-    fontSize: '13px',
-    textAlign: 'left',
-    opacity: '0.9',
-  });
+  list.className = 'hud-inicio-teclas';
   for (const [k, v] of [...CONTROLS, ...extra]) {
     const row = doc.createElement('div');
     const key = doc.createElement('b');
     key.textContent = `${k}: `;
-    key.style.color = '#00e5ff';
+    key.className = 'hud-inicio-tecla';
     const what = doc.createElement('span');
     what.textContent = v;
     row.append(key, what);
     list.append(row);
   }
   box.append(title, cta, list);
-  const BUTTON_STYLE = {
-    padding: '6px 16px',
-    font: '14px system-ui, sans-serif',
-    color: '#f0f0f0',
-    background: 'transparent',
-    border: '1px solid #00e5ff',
-    borderRadius: '4px',
-    cursor: 'pointer',
-  };
   // Sala (F3-08): os cliques aqui não começam o jogo (não travam o mouse).
   let roomUi = null;
-  if (rooms) roomUi = createRoomControls(doc, rooms, BUTTON_STYLE);
+  if (rooms) roomUi = createRoomControls(doc, rooms);
   if (roomUi) box.append(roomUi.el);
   // Botão de som (F2-11): liga e desliga sem começar o jogo (o clique não trava o mouse).
   let soundButton = null;
@@ -96,16 +70,7 @@ export function createStartScreen({ canvas, doc = document, extra = [], sound = 
     soundButton = doc.createElement('button');
     soundButton.id = 'sound-toggle';
     soundButton.type = 'button';
-    Object.assign(soundButton.style, {
-      marginTop: '16px',
-      padding: '6px 16px',
-      font: '14px system-ui, sans-serif',
-      color: '#f0f0f0',
-      background: 'transparent',
-      border: '1px solid #00e5ff',
-      borderRadius: '4px',
-      cursor: 'pointer',
-    });
+    soundButton.className = 'hud-botao hud-botao-som';
     const label = () => {
       soundButton.textContent = sound.enabled ? 'Som: ligado' : 'Som: desligado';
     };
@@ -145,17 +110,17 @@ export function createStartScreen({ canvas, doc = document, extra = [], sound = 
 /**
  * Parte da sala na tela inicial: Criar sala, situação, Copiar convite e o link para copiar à mão.
  */
-function createRoomControls(doc, rooms, buttonStyle) {
+function createRoomControls(doc, rooms) {
   const el = doc.createElement('div');
   el.id = 'room-controls';
-  Object.assign(el.style, { marginTop: '16px', fontSize: '14px' });
+  el.className = 'hud-sala';
   el.addEventListener('click', (e) => e.stopPropagation());
   const button = (id, text) => {
     const b = doc.createElement('button');
     b.id = id;
     b.type = 'button';
     b.textContent = text;
-    Object.assign(b.style, buttonStyle, { margin: '0 6px' });
+    b.className = 'hud-botao hud-botao-sala';
     return b;
   };
   const create = button('create-room', 'Criar sala');
@@ -163,21 +128,12 @@ function createRoomControls(doc, rooms, buttonStyle) {
   copy.style.display = 'none';
   const status = doc.createElement('div');
   status.id = 'room-status';
-  Object.assign(status.style, { marginTop: '8px', color: '#00e5ff', display: 'none' });
+  status.className = 'hud-sala-situacao';
   // Link para copiar à mão quando o navegador não deixa copiar sozinho.
   const manual = doc.createElement('input');
   manual.id = 'invite-link';
   manual.readOnly = true;
-  Object.assign(manual.style, {
-    display: 'none',
-    width: '100%',
-    marginTop: '6px',
-    padding: '4px',
-    font: '13px monospace',
-    color: '#f0f0f0',
-    background: 'rgba(0, 0, 0, 0.5)',
-    border: '1px solid #00e5ff',
-  });
+  manual.className = 'hud-sala-link';
   el.append(create, copy, status, manual);
 
   let roomText = '';
@@ -185,7 +141,7 @@ function createRoomControls(doc, rooms, buttonStyle) {
   let noticeTimer = null;
   const render = () => {
     status.textContent = [roomText, notice].filter(Boolean).join(' · ');
-    status.style.display = status.textContent ? '' : 'none';
+    status.style.display = status.textContent ? 'block' : 'none'; // a classe começa escondida
   };
   const flash = (text) => {
     notice = text;
