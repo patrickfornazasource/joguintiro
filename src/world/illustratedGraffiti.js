@@ -4,6 +4,7 @@
 // leve, e zero repeticao da mesma peca lado a lado. So visual: nao altera colisao nem shared/maps.
 import * as THREE from 'three';
 import { createSeededRng } from './graffiti.js';
+import { carregarArteKtx2 } from './ktx2.js';
 
 /** Catalogo das 24 pecas ilustradas aprovadas em public/art/pecas/ (512x512 WebP transparente). */
 export const ILLUSTRATED_PIECES = Object.freeze([
@@ -233,10 +234,11 @@ function loadStableTexture(url) {
   if (!sharedTextureLoader) sharedTextureLoader = new THREE.TextureLoader();
   trackPendingArt(1);
   const done = () => trackPendingArt(-1);
-  const tex = sharedTextureLoader.load(url, done, undefined, done);
+  // Cópia comprimida na placa (KTX2) quando disponível; senão o webp de sempre.
+  const tex = carregarArteKtx2(url, done) ?? sharedTextureLoader.load(url, done, undefined, done);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  tex.generateMipmaps = true;
+  tex.generateMipmaps = !tex.isCompressedTexture;
   pieceTexCache.set(url, tex);
   return tex;
 }

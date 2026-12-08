@@ -6,6 +6,7 @@
 // - mipmaps trilineares completos e anisotropia maxima (renderer.capabilities.getMaxAnisotropy())
 // - variacao macro por vertex colors em coordenadas de mundo para evitar repeticao visivel
 import * as THREE from 'three';
+import { carregarArteKtx2 } from './ktx2.js';
 
 const MIP_FACTOR = 1.34;
 const bytesForTex = (size) => Math.round(size * size * 4 * MIP_FACTOR);
@@ -179,10 +180,11 @@ function loadPbrTex(url, { isColor = false, channel = 0 } = {}) {
   if (!sharedLoader) sharedLoader = new THREE.TextureLoader();
   trackPendingArt(1);
   const done = () => trackPendingArt(-1);
-  const tex = sharedLoader.load(url, done, undefined, done);
+  // Cópia comprimida na placa (KTX2) quando disponível; senão o webp de sempre.
+  const tex = carregarArteKtx2(url, done) ?? sharedLoader.load(url, done, undefined, done);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.generateMipmaps = true;
+  tex.generateMipmaps = !tex.isCompressedTexture; // a cópia comprimida já traz os mipmaps
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.anisotropy = 16; // ajustado para renderer.capabilities.getMaxAnisotropy() ao aplicar luz
@@ -323,6 +325,7 @@ export function applyMaxAnisotropyToScene(scene, renderer = null) {
     if (!tex || visited.has(tex) || tex.isCubeTexture) return;
     visited.add(tex);
     tex.anisotropy = maxAniso;
+    if (tex.isCompressedTexture) return; // KTX2: mipmaps já vêm prontos no arquivo
     tex.generateMipmaps = true;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;

@@ -22,6 +22,7 @@ import { addUvChargeBonus } from '../shared/combat/charge.js';
 import { createUvPaintLayer } from './world/uvPaint.js';
 import { iniciarEfeitosVisuais } from './world/visualFx.js';
 import { createMapMeshes } from './world/mapRenderer.js';
+import { iniciarKtx2 } from './world/ktx2.js';
 import { createGameRenderer, createPosProcessamento, isSoftwareRenderer } from './world/posProcessamento.js';
 import { useLowQualityIfNotChosen } from './config/artPalette.js';
 import { comoNoWebGLEmTudo } from './world/semTonsDeFilme.js';
@@ -58,6 +59,8 @@ window.__RENDERIZADOR = rendererKind; // npm run shot e npm run desempenho mostr
 // Desenho por software (CI, máquina sem placa): qualidade baixa se ninguém escolheu outra, antes de
 // montar o mapa e carregar os modelos (texturas menores; o jogo abre bem mais rápido).
 if (isSoftwareRenderer(renderer)) useLowQualityIfNotChosen();
+// Texturas comprimidas na placa (KTX2), fora da qualidade baixa; sem suporte, ficam os webp/glb originais.
+iniciarKtx2(renderer);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x101014);
