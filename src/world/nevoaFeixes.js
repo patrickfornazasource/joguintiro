@@ -80,17 +80,19 @@ const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _e = new THREE.Euler();
 const _c = new THREE.Color();
+const _hsl = { h: 0, s: 0, l: 0 };
 
 /**
  * Monta os feixes. `lamps`: luminárias do teto ({ x, y, z, length, rotY, mat }); `neons`: focos neon
  * ({ pos: [x, y, z], color }). `quality`: 'alta' | 'media' | 'baixa'. Devolve o grupo (vazio se desligado).
  */
-export function criarFeixesLuz({ lamps = [], neons = [], quality = 'alta', reduzir = false, floorY = 0 } = {}) {
+export function criarFeixesLuz({ lamps = [], neons = [], quality = 'alta', reduzir = false, floorY = 0, mapId = 'sandbox' } = {}) {
   const group = new THREE.Group();
   group.name = 'feixesLuz';
   _feixes = [];
   if (quality === 'baixa' || reduzir) return group;
   const fc = ATMOSFERA.FEIXES;
+  const forcaMapa = fc.MAPA?.[mapId] ?? { TETO: 1, NEON: 1 };
   const step = quality === 'media' ? 2 : 1;
   const tetoList = lamps.filter((_, i) => i % step === 0).slice(0, fc.MAX_TETO);
   const neonList = neons.slice(0, Math.ceil(fc.MAX_NEON / step));
@@ -99,7 +101,7 @@ export function criarFeixesLuz({ lamps = [], neons = [], quality = 'alta', reduz
     const t = fc.TETO;
     // Unidade: 1 m de comprimento de luminária (x) por 1 m de altura; escala por instância.
     const geo = beamGeometry(0.5, t.LARGURA_TOPO, 0.5 + t.ABRE, t.LARGURA_BASE);
-    const inst = new THREE.InstancedMesh(geo, beamMaterial(t.FORCA, true), tetoList.length);
+    const inst = new THREE.InstancedMesh(geo, beamMaterial(t.FORCA * forcaMapa.TETO, true), tetoList.length);
     tetoList.forEach((l, i) => {
       const h = Math.max(1, (l.y - floorY) * t.COMPRIMENTO);
       _p.set(l.x, l.y - 0.08, l.z);
@@ -130,7 +132,7 @@ export function criarFeixesLuz({ lamps = [], neons = [], quality = 'alta', reduz
   if (neonList.length) {
     const n = fc.NEON;
     const geo = beamGeometry(n.RAIO_TOPO, n.RAIO_TOPO, n.RAIO_BASE, n.RAIO_BASE);
-    const inst = new THREE.InstancedMesh(geo, beamMaterial(n.FORCA), neonList.length);
+    const inst = new THREE.InstancedMesh(geo, beamMaterial(n.FORCA * forcaMapa.NEON), neonList.length);
     neonList.forEach((s, i) => {
       const [x, y, z] = s.pos;
       const h = Math.max(1, (y - floorY) * n.COMPRIMENTO);
@@ -139,8 +141,13 @@ export function criarFeixesLuz({ lamps = [], neons = [], quality = 'alta', reduz
       _s.set(1, h, 1);
       inst.setMatrixAt(i, _m.compose(_p, _q, _s));
       _c.set(s.color);
+      // Focos rosa e roxos (cor quente-violeta) aparecem pouco no ar escuro: um pouco mais fortes.
+      const hue = _c.getHSL(_hsl).h;
+      const quente = hue > 0.7 && hue < 0.97;
+      const cor = `#${_c.getHexString()}`;
+      if (quente) _c.multiplyScalar(fc.NEON_QUENTE ?? 1);
       inst.setColorAt(i, _c);
-      _feixes.push({ tipo: 'neon', topo: { x, y, z }, base: { x, y: y - h, z }, altura: h, raioTopo: n.RAIO_TOPO, raioBase: n.RAIO_BASE, giroY: 0, cor: `#${_c.getHexString()}` });
+      _feixes.push({ tipo: 'neon', topo: { x, y, z }, base: { x, y: y - h, z }, altura: h, raioTopo: n.RAIO_TOPO, raioBase: n.RAIO_BASE, giroY: 0, cor });
     });
     inst.instanceMatrix.needsUpdate = true;
     if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
@@ -172,7 +179,7 @@ export function montarArDoGalpao(scene, map, { search = globalThis.location?.sea
     scene.traverse((o) => {
       if (o.userData?.ceilingLamps) lamps.push(...o.userData.ceilingLamps);
     });
-    scene.add(criarFeixesLuz({ lamps, neons: zoneLightsForMap(map?.id ?? 'sandbox'), quality, reduzir }));
+    scene.add(criarFeixesLuz({ lamps, neons: zoneLightsForMap(map?.id ?? 'sandbox'), quality, reduzir, mapId: map?.id ?? 'sandbox' }));
   }
   scene.userData.feixesLuz = _feixes;
   return _feixes;

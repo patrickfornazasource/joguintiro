@@ -125,7 +125,7 @@ export const VIEWMODEL = Object.freeze({
    * pontuais da cena; luz a menos de DIST_MIN m da câmera é afastada até lá. CHAVE_MIN é o piso da luz
    * principal (pintura legível em área escura). AMBIENTE_TINGE: quanto a luz ambiente pega a cor da zona.
    */
-  ARMA_LUZ: Object.freeze({ PONTO: 1.25, PONTO_BRANCO: 0.55, DIST_MIN: 2.5, CHAVE_BRANCO: 0.5, CHAVE_MIN: 0.9, REBOTE_BRANCO: 0.6, AMBIENTE_TINGE: 0.1 }),
+  ARMA_LUZ: Object.freeze({ PONTO: 1.25, PONTO_BRANCO: 0.82, DIST_MIN: 2.5, CHAVE_BRANCO: 0.6, CHAVE_MIN: 0.75, REBOTE_BRANCO: 0.85, AMBIENTE_TINGE: 0 }),
   /** Balanço ao andar no chão: altura e largura (m), passos por metro andado, velocidade do balanço cheio (m/s). */
   BOB_Y: 0.012,
   BOB_X: 0.008,
@@ -376,13 +376,13 @@ export const VIEWMODEL = Object.freeze({
      * Raio da palma até a parede: [altura em relação ao olho, distância à frente] (m). À direita a
      * palma fica mais alta e mais perto da borda, para não sumir atrás da arma.
      */
-    WALL_RAY_L: Object.freeze([-0.12, 0.2]),
+    WALL_RAY_L: Object.freeze([-0.05, 0.2]),
     WALL_RAY_R: Object.freeze([0.08, 0.2]),
     /**
      * A palma fica no mesmo ponto da tela que a parede, mas este tanto mais longe da câmera da arma:
      * a mão aparece menor (tamanho de mão perto da arma), cortada pela borda.
      */
-    WALL_DEPTH_SCALE: 2.1,
+    WALL_DEPTH_SCALE: 1.8,
     WALL_RAY_MAX: 2.0,
     /** Folga entre a palma e a parede (m). */
     PALM_GAP: 0.015,
@@ -391,7 +391,7 @@ export const VIEWMODEL = Object.freeze({
     /** Parede do lado da arma (direita): sem mão na parede, arma um pouco para dentro e inclinada. */
     WALL_R_WEAPON_SHIFT: 0.02,
     WALL_R_WEAPON_ROLL: 0.09,
-    WALL_FINGERS_UP: 0.2,
+    WALL_FINGERS_UP: -0.12,
     /** Mão empurrando a parede: dorso puxado para a câmera (diagonal leve) e ombro perto do corpo. */
     WALL_BACK_TO_CAM: 0.2,
     WALL_SHOULDER_PUSH: Object.freeze([0.1, -0.5, 0.12]),

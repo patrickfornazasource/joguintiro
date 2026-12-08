@@ -324,8 +324,14 @@ export function createMovimentoFp(cfg = VIEWMODEL) {
           // Dorso virado um pouco para a câmera (diagonal leve): a palma continua de frente para a parede.
           _p.copy(ov.pos).negate().normalize();
           _n.addScaledVector(_p, mc.WALL_BACK_TO_CAM ?? 0).normalize();
-          _up.set(0, 1, 0);
-          _f.set(0, mc.WALL_FINGERS_UP, -1).normalize();
+          // Dedos ao longo da parede, na direção da corrida (horizontais, com WALL_FINGERS_UP de subida).
+          worldCamera.getWorldDirection(_x);
+          _x.addScaledVector(h.normal, -_x.dot(h.normal));
+          _x.y = 0;
+          if (_x.lengthSq() < 1e-6) _x.set(-h.normal.z, 0, h.normal.x);
+          _x.normalize();
+          _x.y = mc.WALL_FINGERS_UP;
+          dirToVm(worldCamera, _x, _f);
           handQuat(_n, _f, ov.quat);
           ov.pole.set(sideSign * 0.7, -1, 0.15);
           // Ombro perto do corpo: o antebraço vai em direção à parede e o pulso dobra (mão empurrando).

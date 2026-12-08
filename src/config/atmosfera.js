@@ -9,7 +9,7 @@ export const ATMOSFERA = Object.freeze({
    */
   NEVOA: Object.freeze({
     sandbox: Object.freeze({ COR: 0x0d1022, DENSIDADE: 0.0068, ALTURA_DENSIDADE: 0.02, ALTURA_BASE: 1.5, ALTURA_QUEDA: 0.3, MAX: 0.62 }),
-    treino: Object.freeze({ COR: 0x10122a, DENSIDADE: 0.0048, ALTURA_DENSIDADE: 0.015, ALTURA_BASE: 1.5, ALTURA_QUEDA: 0.3, MAX: 0.6 }),
+    treino: Object.freeze({ COR: 0x120f2c, DENSIDADE: 0.0052, ALTURA_DENSIDADE: 0.028, ALTURA_BASE: 2.0, ALTURA_QUEDA: 0.25, MAX: 0.6 }),
   }),
   /**
    * Feixes de luz suaves (cones aditivos). TETO: das luminárias do teto. NEON: dos focos neon principais
@@ -22,6 +22,9 @@ export const ATMOSFERA = Object.freeze({
     NEON: Object.freeze({ FORCA: 0.12, COMPRIMENTO: 0.85, RAIO_TOPO: 0.25, RAIO_BASE: 3.2 }),
     SUMIR_PERTO: Object.freeze([0.8, 5]),
     MAX_TETO: 64,
+    /** Força dos feixes por mapa (multiplica TETO e NEON); NEON_QUENTE reforça os focos rosa e roxos. */
+    MAPA: Object.freeze({ sandbox: Object.freeze({ TETO: 1, NEON: 1 }), treino: Object.freeze({ TETO: 1.7, NEON: 2.2 }) }),
+    NEON_QUENTE: 1.5,
     MAX_NEON: 6,
   }),
 });

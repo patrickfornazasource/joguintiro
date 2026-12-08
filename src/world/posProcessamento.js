@@ -121,7 +121,11 @@ export function createPosProcessamento({ renderer, scene, camera, viewmodel, qua
     // sangra nas paredes, no chão e no teto em volta). Os dois só pegam o que passa do limiar.
     const glow = bloom(vec4(base, 1), strength, POS.BLOOM_RAIO, BLOOM_LIMIAR);
     const spill = bloom(vec4(base, 1), strength.mul(POS.SANGRIA_FORCA), POS.SANGRIA_RAIO, BLOOM_LIMIAR);
-    const color = renderOutput(vec4(lensed.add(glow.rgb).add(spill.rgb), 1)).rgb; // tons de filme e cor da tela
+    // Em cima da arma na mão, o brilho do cenário (ex.: chão magenta) quase não passa: a arma mostra as
+    // cores dela e a cor da zona fica nas bordas e nos reflexos. O halo dos tubos da arma para fora fica.
+    const armCover = armColor.sample(screenUV).a;
+    const overArm = float(1).sub(armCover.mul(POS.BRILHO_SOBRE_ARMA_CORTE));
+    const color = renderOutput(vec4(lensed.add(glow.rgb.add(spill.rgb).mul(overArm)), 1)).rgb; // tons de filme e cor da tela
     // Vinheta leve (com a proporção da tela, para ser redonda).
     const r = length(vec2(fromCenter.x.mul(aspect), fromCenter.y)).div(length(vec2(aspect.mul(0.5), 0.5)));
     const vig = float(1).sub(vignette.mul(smoothstep(POS.VINHETA_INICIO, 1, r)));
