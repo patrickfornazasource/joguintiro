@@ -381,6 +381,11 @@ if (new URLSearchParams(window.location.search).get('teste') === '1') {
     },
     /** Resumo das animações do cenário neon (falhas LED, poeira, vapor, pingos, ?reduzir=1). */
     scenarioAnim: () => scenarioAnim.summary(),
+    /** Tela do relógio do pulso e o número do HUD (devem ser iguais), triângulos e redesenhos. */
+    relogio: () => {
+      const r = viewmodel.bracos.relogio;
+      return { ...r.display, hud: hud.text, hudTier: hud.tier, triangles: r.triangles, redraws: r.redraws, ready: r.ready };
+    },
   };
 }
 iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug, storage, tracers, netClient, post, scene, targets, ghosts, map }); // F5-06, F5-07, F5-09, F5-01 e F5-11 (Executor)

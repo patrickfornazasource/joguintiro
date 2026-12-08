@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { lights, uniform, normalViewGeometry, positionViewDirection, dot, pow, float, clamp } from 'three/tsl';
 import { VIEWMODEL } from '../config/camera.js';
+import { RELOGIO } from '../config/relogio.js';
+import { createRelogio } from './relogio.js';
 
 const SIDES = Object.freeze({ left: 'E_', right: 'D_' });
 const FINGERS = Object.freeze(['Indicador', 'Medio', 'Anelar', 'Minimo', 'Polegar']);
@@ -87,6 +89,8 @@ export function createBracos(cfg = VIEWMODEL) {
   const rimColor = uniform(new THREE.Color(...(borda ? borda.COR : [0, 0, 0])));
   const rimNeutral = new THREE.Color(...(borda ? borda.COR : [0, 0, 0]));
   let rimSky = null;
+  // Relógio tático no pulso (velocímetro): peça separada presa ao osso do antebraço (relogio.js).
+  const relogio = createRelogio(RELOGIO);
 
   function setupSide(scene, key) {
     const P = SIDES[key];
@@ -227,6 +231,31 @@ export function createBracos(cfg = VIEWMODEL) {
     return q;
   }
 
+  /** Prende o relógio ao antebraço do lado escolhido, com as mesmas luzes e o mesmo brilho de borda do braço. */
+  function attachRelogio(gltfScene, armLights) {
+    const arm = arms[RELOGIO.LADO];
+    if (!arm) return;
+    let mesh = null;
+    gltfScene.traverse((o) => {
+      if (!mesh && o.isSkinnedMesh && o.skeleton.bones.includes(arm.fore)) mesh = o;
+    });
+    if (!mesh) return;
+    // Onde o ombro fica na malha (o .glb desloca cada braço para o lado).
+    const bi = mesh.skeleton.bones.indexOf(arm.upper);
+    const armOffsetX = bi >= 0 ? new THREE.Vector3().setFromMatrixPosition(_m1.copy(mesh.skeleton.boneInverses[bi]).invert()).x : 0;
+    const makeMaterial = (params, rimK) => {
+      const m = new MeshStandardNodeMaterial(params);
+      if (armLights) m.lightsNode = lights(armLights);
+      const k = borda ? borda.FORCA * rimK : 0;
+      if (k > 0) {
+        const ndv = clamp(dot(normalViewGeometry, positionViewDirection), 0, 1);
+        m.emissiveNode = rimColor.mul(pow(float(1).sub(ndv), borda.POTENCIA).mul(k));
+      }
+      return m;
+    };
+    relogio.attach({ mesh, bone: arm.fore, armOffsetX, makeMaterial });
+  }
+
   const _palm = new THREE.Vector3();
   const _gq = new THREE.Quaternion();
   const _pq = new THREE.Quaternion();
@@ -238,6 +267,8 @@ export function createBracos(cfg = VIEWMODEL) {
     get ready() {
       return ready;
     },
+    /** Relógio tático do pulso (relogio.js). */
+    relogio,
     /** Encaixa o .glb carregado (cena do GLTFLoader) e troca o neon pelo material compartilhado. */
     attach(gltfScene, ledMat, armLights = null) {
       const converted = new Map();
@@ -278,6 +309,7 @@ export function createBracos(cfg = VIEWMODEL) {
       arms.left = setupSide(gltfScene, 'left');
       arms.right = setupSide(gltfScene, 'right');
       ready = !!(arms.left && arms.right);
+      if (ready) attachRelogio(gltfScene, armLights);
       return ready;
     },
     /**
