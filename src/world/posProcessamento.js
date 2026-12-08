@@ -18,7 +18,7 @@
 // opções remonta o passe final uma vez (ação do jogador, fora da partida).
 import * as THREE from 'three';
 import { WebGPURenderer, RenderPipeline } from 'three/webgpu';
-import { pass, uniform, screenUV, screenCoordinate, vec2, vec3, vec4, float, dot, length, smoothstep, fract, sin, luminance, renderOutput, time } from 'three/tsl';
+import { pass, uniform, screenUV, screenCoordinate, vec2, vec3, vec4, float, dot, length, smoothstep, fract, floor, clamp, max, luminance, renderOutput, time } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { BLOOM_LIMIAR, artSettings, getArtQuality, onArtSettingsChange } from '../config/artPalette.js';
 import { POS } from '../config/posProcessamento.js';
@@ -107,7 +107,10 @@ export function createPosProcessamento({ renderer, scene, camera, viewmodel, qua
     let base = sceneColor.sample(uvNode).rgb;
     if (speedLines) base = speedLines.apply(base, uvNode);
     const arm = armColor.sample(uvNode); // cor já multiplicada pela cobertura (fundo transparente)
-    return base.mul(float(1).sub(arm.a)).add(arm.rgb);
+    // Cobertura presa entre 0 e 1 e cor sem negativos: um valor fora da faixa (placa ou navegador
+    // diferente) não vira mancha nem chiado no cenário.
+    const cover = clamp(arm.a, 0, 1);
+    return max(base, vec3(0)).mul(float(1).sub(cover)).add(max(arm.rgb, vec3(0)));
   }
 
   function buildOutput(q) {
@@ -123,17 +126,19 @@ export function createPosProcessamento({ renderer, scene, camera, viewmodel, qua
     const spill = bloom(vec4(base, 1), strength.mul(POS.SANGRIA_FORCA), POS.SANGRIA_RAIO, BLOOM_LIMIAR);
     // Em cima da arma na mão, o brilho do cenário (ex.: chão magenta) quase não passa: a arma mostra as
     // cores dela e a cor da zona fica nas bordas e nos reflexos. O halo dos tubos da arma para fora fica.
-    const armCover = armColor.sample(screenUV).a;
+    const armCover = clamp(armColor.sample(screenUV).a, 0, 1);
     const overArm = float(1).sub(armCover.mul(POS.BRILHO_SOBRE_ARMA_CORTE));
     const color = renderOutput(vec4(lensed.add(glow.rgb.add(spill.rgb).mul(overArm)), 1)).rgb; // tons de filme e cor da tela
     // Vinheta leve (com a proporção da tela, para ser redonda).
     const r = length(vec2(fromCenter.x.mul(aspect), fromCenter.y)).div(length(vec2(aspect.mul(0.5), 0.5)));
     const vig = float(1).sub(vignette.mul(smoothstep(POS.VINHETA_INICIO, 1, r)));
     // Granulação: ruído por pixel que muda a cada quadro, mais fraco nas partes claras.
-    const seed = fract(time.mul(0.6180339)).mul(97);
-    const noise = fract(sin(dot(screenCoordinate.add(seed), vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5);
-    const grainK = grain.mul(float(1).sub(luminance(color).mul(POS.GRAO_SOMBRAS)));
-    return vec4(color.mul(vig).add(noise.mul(grainK)), 1);
+    // Ruído de gradiente intercalado (só multiplicação e fract, sem seno de número grande): o mesmo
+    // resultado em qualquer placa e em telas largas. A força fica presa entre 0 e GRAO.
+    const seed = floor(fract(time.mul(0.6180339)).mul(64)).mul(5.588238);
+    const noise = fract(fract(dot(screenCoordinate.xy.add(seed), vec2(0.06711056, 0.00583715))).mul(52.9829189)).sub(0.5);
+    const grainK = clamp(grain.mul(float(1).sub(luminance(color).mul(POS.GRAO_SOMBRAS))), 0, grain);
+    return vec4(clamp(color.mul(vig).add(noise.mul(grainK)), 0, 1), 1);
   }
 
   const pipeline = new RenderPipeline(renderer);

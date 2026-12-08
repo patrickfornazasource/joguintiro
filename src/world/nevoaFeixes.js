@@ -39,7 +39,7 @@ export function aplicarNevoaAltura(scene, { mapId = 'sandbox', simples = false }
   // Perto do chão a névoa engrossa com a distância; acima de ALTURA_BASE ela some aos poucos.
   const heightK = exp(positionWorld.y.sub(base0).max(0).mul(falloff).negate());
   const extra = exp(viewZ.mul(heightDensity).negate()).oneMinus().mul(heightK);
-  const factor = base.add(extra.mul(base.oneMinus())).min(maxF);
+  const factor = base.add(extra.mul(base.oneMinus())).clamp(0, maxF);
   scene.fogNode = fog(uniform(new THREE.Color(c.COR)), factor);
   return c;
 }
@@ -64,12 +64,12 @@ function beamMaterial(forca, fatia = false) {
   m.color.set(0xffffff);
   // Some nas bordas (vistas de lado), embaixo (perto do chão) e quando a câmera chega perto.
   const edge = pow(abs(dot(normalView, positionViewDirection)), float(1.5));
-  const vert = pow(uv().y, float(1.7));
+  const vert = pow(uv().y.clamp(0, 1), float(1.7)); // base nunca negativa (pow de negativo dá NaN)
   const near = smoothstep(float(fc.SUMIR_PERTO[0]), float(fc.SUMIR_PERTO[1]), positionView.z.negate());
   let op = edge.mul(vert).mul(near).mul(uniform(forca));
   // Fatia (luminária comprida): mais forte no meio da face e sumindo para as pontas (sem borda dura).
   if (fatia) op = op.mul(pow(abs(cos(uv().x.mul(Math.PI * 2))), float(1.4)));
-  m.opacityNode = op;
+  m.opacityNode = op.clamp(0, 1);
   m.userData.artRole = 'feixeLuz';
   return m;
 }
