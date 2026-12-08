@@ -116,13 +116,15 @@ def material(name, rgb=None, metallic=0.0, roughness=0.5, cor=None, orm=None, no
 def build_materials():
     return [
         material('BracoManga', cor='manga_cor.png', orm='manga_orm.png', nor='manga_nor.png', normal_strength=1.4),
-        material('BracoLuva', cor='luva_cor.png', orm='luva_orm.png', nor='luva_nor.png', normal_strength=1.2),
+        # Luva 2: três rugosidades bem separadas (couro liso ~0,4, tecido ~0,75, borracha e camurça ~0,9)
+        # e relevo mais forte nos reforços, para a luva preta mostrar a forma sob neon forte.
+        material('BracoLuva', cor='luva_cor.png', orm='luva_orm.png', nor='luva_nor.png', normal_strength=2.0),
         material('BracoPlaca', (0.030, 0.032, 0.038), 0.55, 0.36),
         material('CyberArmLED', (0.0, 0.3, 0.35), 0.0, 0.4, emissive=(0.0, 0.85, 0.95)),
-        material('BracoSola', (0.026, 0.026, 0.029), 0.0, 0.72, nor='manga_nor.png', normal_strength=0.5),
-        material('BracoCostura', (0.13, 0.13, 0.135), 0.0, 0.7),
-        material('BracoBorracha', (0.024, 0.024, 0.026), 0.0, 0.86, nor='luva_nor.png', normal_strength=0.5),
-        material('BracoPalma', (0.045, 0.042, 0.042), 0.0, 0.95, nor='luva_nor.png', normal_strength=1.6),
+        material('BracoSola', (0.03, 0.03, 0.033), 0.0, 0.76, nor='manga_nor.png', normal_strength=1.2),
+        material('BracoCostura', (0.16, 0.16, 0.17), 0.0, 0.48),
+        material('BracoBorracha', (0.042, 0.042, 0.045), 0.0, 1.0, orm='borracha_orm.png', nor='borracha_nor.png', normal_strength=1.6),
+        material('BracoPalma', (0.055, 0.052, 0.052), 0.0, 1.0, orm='palma_orm.png', nor='palma_nor.png', normal_strength=2.0),
         material('BracoPele', (0.25, 0.15, 0.105), 0.0, 0.55),
         material('BracoUnha', (0.36, 0.25, 0.21), 0.0, 0.35),
         material('BracoMetal', (0.40, 0.40, 0.42), 1.0, 0.3),

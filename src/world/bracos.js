@@ -38,8 +38,12 @@ function armMaterial(src, armLights, rim = null) {
   const m = new MeshStandardNodeMaterial(params);
   if (armLights) m.lightsNode = lights(armLights);
   if (rim && rim.strength > 0) {
+    // Força e potência como uniformes: dá para ajustar ao vivo (m.userData.borda) sem recompilar.
+    const strength = uniform(rim.strength);
+    const power = uniform(rim.power);
     const ndv = clamp(dot(normalViewGeometry, positionViewDirection), 0, 1);
-    m.emissiveNode = rim.color.mul(pow(float(1).sub(ndv), rim.power).mul(rim.strength));
+    m.emissiveNode = rim.color.mul(pow(float(1).sub(ndv), power).mul(strength));
+    m.userData.borda = { strength, power, color: rim.color };
   }
   return m;
 }
