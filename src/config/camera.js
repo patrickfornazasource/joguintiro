@@ -119,6 +119,13 @@ export const VIEWMODEL = Object.freeze({
   /** Brilho neon pela Carga: intensidade com Carga 0 e com Carga cheia. */
   GLOW_MIN: 0,
   GLOW_MAX: 2.5,
+  /**
+   * Luz da arma (viewmodel): a cor do ambiente aparece como reflexo e contorno, sem tingir a arma
+   * inteira. *_BRANCO = quanto a cor da luz é puxada para o branco (0 a 1). PONTO multiplica as luzes
+   * pontuais da cena; luz a menos de DIST_MIN m da câmera é afastada até lá. CHAVE_MIN é o piso da luz
+   * principal (pintura legível em área escura). AMBIENTE_TINGE: quanto a luz ambiente pega a cor da zona.
+   */
+  ARMA_LUZ: Object.freeze({ PONTO: 1.25, PONTO_BRANCO: 0.82, DIST_MIN: 2.5, CHAVE_BRANCO: 0.6, CHAVE_MIN: 0.75, REBOTE_BRANCO: 0.85, AMBIENTE_TINGE: 0 }),
   /** Balanço ao andar no chão: altura e largura (m), passos por metro andado, velocidade do balanço cheio (m/s). */
   BOB_Y: 0.012,
   BOB_X: 0.008,
@@ -239,29 +246,32 @@ export const VIEWMODEL = Object.freeze({
     /** Reflexo do ambiente no braço (baixo: a manga e a luva reagem à luz da cena, sem brilho de plástico). */
     ENV_INTENSITY: 0.3,
     /**
-     * Luva: multiplicador da cor da textura (média ~0,02 linear, vezes 1,7 = albedo ~0,035, couro preto)
-     * e da rugosidade (o mapa vai de 0,3 a 0,8: couro usado, liso onde gasta, que pega o reflexo do neon).
+     * Luva: multiplicador da cor da textura (média ~0,025 linear, vezes 2,2 = albedo ~0,055, couro preto
+     * carvão) e da rugosidade (o mapa vai de 0,24 a 0,62, vezes 0,8: couro liso, com reflexo suave do neon).
      */
-    LUVA_COR: 1.7,
-    LUVA_ROUGHNESS: 1.0,
+    LUVA_COR: 2.2,
+    LUVA_ROUGHNESS: 0.8,
     /**
-     * Brilho de borda (rim) do braço: COR neutra puxada TINGE para a cor do céu da zona; FORCA no
-     * contorno e POTENCIA (maior = mais fino). Fraco de propósito: mostra a forma da luva preta contra o
-     * fundo escuro, sem cara de desenho.
+     * Brilho de borda (rim) do braço: COR fria, puxada só TINGE para a cor do céu da zona; FORCA no
+     * contorno e POTENCIA (maior = mais fino). Fraco de propósito: separa a luva preta do fundo escuro,
+     * sem cara de desenho nem azul chapado.
      */
-    BORDA: Object.freeze({ COR: Object.freeze([0.5, 0.52, 0.58]), TINGE: 0.4, FORCA: 0.16, POTENCIA: 3.0 }),
-    /** Por material do .glb: reflexo do ambiente (ENV) e fator do brilho de borda (BORDA). */
+    BORDA: Object.freeze({ COR: Object.freeze([0.42, 0.5, 0.64]), TINGE: 0.15, FORCA: 0.2, POTENCIA: 2.4 }),
+    /**
+     * Por material do .glb: reflexo do ambiente (ENV) e fator do brilho de borda (BORDA). O couro reflete
+     * mais o neon; borracha e camurça, foscas, quase nada; a linha da costura pega um pouco de luz.
+     */
     MATERIAIS: Object.freeze({
-      BracoLuva: Object.freeze({ ENV: 0.55 }),
+      BracoLuva: Object.freeze({ ENV: 1.15, BORDA: 1.5 }),
       BracoBorracha: Object.freeze({ ENV: 0.2, BORDA: 0.8 }),
-      BracoPalma: Object.freeze({ ENV: 0.15 }),
-      BracoSola: Object.freeze({ ENV: 0.25 }),
-      BracoManga: Object.freeze({ ENV: 0.3 }),
+      BracoPalma: Object.freeze({ ENV: 0.12, BORDA: 0.9 }),
+      BracoSola: Object.freeze({ ENV: 0.3, BORDA: 1.0 }),
+      BracoManga: Object.freeze({ ENV: 0.5, BORDA: 1.3 }),
       BracoPlaca: Object.freeze({ ENV: 0.9 }),
       BracoMetal: Object.freeze({ ENV: 1.1 }),
       BracoPele: Object.freeze({ ENV: 0.3, BORDA: 0.45 }),
       BracoUnha: Object.freeze({ ENV: 0.5, BORDA: 0.45 }),
-      BracoCostura: Object.freeze({ ENV: 0.2, BORDA: 0.6 }),
+      BracoCostura: Object.freeze({ ENV: 0.5, BORDA: 1.75 }),
     }),
     /**
      * Luzes do braço: as pontuais da cena vezes PONTO (a arma usa 1,55) e com a cor puxada para o
@@ -369,13 +379,13 @@ export const VIEWMODEL = Object.freeze({
      * Raio da palma até a parede: [altura em relação ao olho, distância à frente] (m). À direita a
      * palma fica mais alta e mais perto da borda, para não sumir atrás da arma.
      */
-    WALL_RAY_L: Object.freeze([-0.12, 0.2]),
+    WALL_RAY_L: Object.freeze([-0.05, 0.2]),
     WALL_RAY_R: Object.freeze([0.08, 0.2]),
     /**
      * A palma fica no mesmo ponto da tela que a parede, mas este tanto mais longe da câmera da arma:
      * a mão aparece menor (tamanho de mão perto da arma), cortada pela borda.
      */
-    WALL_DEPTH_SCALE: 2.1,
+    WALL_DEPTH_SCALE: 1.8,
     WALL_RAY_MAX: 2.0,
     /** Folga entre a palma e a parede (m). */
     PALM_GAP: 0.015,
@@ -384,7 +394,10 @@ export const VIEWMODEL = Object.freeze({
     /** Parede do lado da arma (direita): sem mão na parede, arma um pouco para dentro e inclinada. */
     WALL_R_WEAPON_SHIFT: 0.02,
     WALL_R_WEAPON_ROLL: 0.09,
-    WALL_FINGERS_UP: 0.4,
+    WALL_FINGERS_UP: -0.12,
+    /** Mão empurrando a parede: dorso puxado para a câmera (diagonal leve) e ombro perto do corpo. */
+    WALL_BACK_TO_CAM: 0.2,
+    WALL_SHOULDER_PUSH: Object.freeze([0.1, -0.5, 0.12]),
     WALL_SHOULDER: Object.freeze([0.34, -0.36, 0.14]),
     GLIDE_FREQ: 1.6,
     GLIDE_AMP: 0.012,
@@ -407,7 +420,7 @@ export const VIEWMODEL = Object.freeze({
     VIB_AMP: 0.0018,
     VIB_FREQ: 38,
     /** Palma aberta na parede: dedos estendidos e afastados, polegar aberto. */
-    CURL_WALL: Object.freeze({ Indicador: [0.04, 0.06, 0.03, 0.14], Medio: [0.04, 0.06, 0.03, 0.03], Anelar: [0.05, 0.07, 0.04, -0.08], Minimo: [0.06, 0.08, 0.05, -0.2], Polegar: [-0.1, 0.05, 0.03, -0.35] }),
+    CURL_WALL: Object.freeze({ Indicador: [-0.12, 0.04, 0.02, 0.2], Medio: [-0.12, 0.04, 0.02, 0.05], Anelar: [-0.1, 0.05, 0.03, -0.1], Minimo: [-0.08, 0.06, 0.04, -0.26], Polegar: [-0.15, 0.05, 0.03, -0.5] }),
     CURL_PUSH: Object.freeze({ Indicador: [-0.1, 0, 0], Medio: [-0.1, 0, 0], Anelar: [-0.08, 0, 0], Minimo: [-0.05, 0, 0], Polegar: [0, 0, 0, 0.4] }),
     CURL_SLIDE: Object.freeze({ Indicador: [0.55, 0.7, 0.45], Medio: [0.65, 0.8, 0.5], Anelar: [0.75, 0.85, 0.55], Minimo: [0.85, 0.9, 0.6], Polegar: [0.35, 0.4, 0.25, 0.6] }),
   }),

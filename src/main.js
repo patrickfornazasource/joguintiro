@@ -22,10 +22,12 @@ import { addUvChargeBonus } from '../shared/combat/charge.js';
 import { createUvPaintLayer } from './world/uvPaint.js';
 import { iniciarEfeitosVisuais } from './world/visualFx.js';
 import { createMapMeshes } from './world/mapRenderer.js';
+import { iniciarKtx2 } from './world/ktx2.js';
 import { createGameRenderer, createPosProcessamento, isSoftwareRenderer } from './world/posProcessamento.js';
 import { useLowQualityIfNotChosen } from './config/artPalette.js';
 import { comoNoWebGLEmTudo } from './world/semTonsDeFilme.js';
 import { applySubsoloLighting } from './world/subsoloLighting.js';
+import { montarArDoGalpao } from './world/nevoaFeixes.js';
 import { createScenarioAnim } from './world/scenarioAnim.js';
 import { createLocalPlayer, resolveSensitivity, resolveFov } from './player/localPlayer.js';
 import { createStartScreen } from './ui/startScreen.js';
@@ -36,6 +38,7 @@ import { createSigns, createFloorMarks } from './world/signs.js';
 import { createCircuitTimer, createTimerDisplay } from './ui/timer.js';
 import { isTuningEnabled, loadTuning, createTuningPanel } from './ui/tuning.js';
 import { createSounds } from './audio/sounds.js';
+import { createNeonCube } from './world/cuboNeon.js';
 import { createNetClient, resolveOnline, resolveName, resolveKnockback, knockbackLabel, roomStatus, remoteTargets, scrubRemoteHits, applyServerCombat } from './net/client.js';
 import { generateRoomCode, roomUrl, inviteUrl } from '../shared/net/roomCode.js';
 import { playerState } from '../shared/net/snapshot.js';
@@ -57,6 +60,8 @@ window.__RENDERIZADOR = rendererKind; // npm run shot e npm run desempenho mostr
 // Desenho por software (CI, máquina sem placa): qualidade baixa se ninguém escolheu outra, antes de
 // montar o mapa e carregar os modelos (texturas menores; o jogo abre bem mais rápido).
 if (isSoftwareRenderer(renderer)) useLowQualityIfNotChosen();
+// Texturas comprimidas na placa (KTX2), fora da qualidade baixa; sem suporte, ficam os webp/glb originais.
+iniciarKtx2(renderer);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x101014);
@@ -83,16 +88,17 @@ console.info(`LUZ NEGRA: mapa "${map.name}" (${map.boxes.length} caixas)`);
 const camera = new THREE.PerspectiveCamera(VIEW.FOV, window.innerWidth / window.innerHeight, 0.05, 500);
 camera.rotation.order = 'YXZ'; // gira primeiro para os lados (yaw), depois para cima/baixo (pitch)
 
-// Cubo girando no alto do centro do mapa: sinal visual de que o jogo está rodando.
-const cube = new THREE.Mesh(
-  new THREE.BoxGeometry(1, 1, 1),
-  new THREE.MeshStandardMaterial({ color: 0xcccccc }),
-);
+// Cubo girando no alto do centro do mapa: sinal visual de que o jogo está rodando (F0-01). Desde o
+// polimento da F5, com o acabamento de luz negra (armação, neon e núcleo). Só visual, sem colisão.
+const cube = createNeonCube();
 cube.position.set(0, 3, 0);
 scene.add(cube);
 
 // Luzes de subsolo, zonas de cor LED e claridade base (F5-05 / Etapa C)
 applySubsoloLighting(scene, map, renderer);
+
+// Ar do galpão: névoa de altura e feixes de luz (baixa e ?reduzir=1: simples; ?nevoa=0 desliga).
+montarArDoGalpao(scene, map);
 
 function onResize() {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -357,7 +363,7 @@ if (new URLSearchParams(window.location.search).get('teste') === '1') {
     scenarioAnim: () => scenarioAnim.summary(),
   };
 }
-iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug, storage, tracers, netClient, post, scene, targets, ghosts }); // F5-06, F5-07, F5-09, F5-01 e F5-11 (Executor)
+iniciarEfeitosVisuais({ renderer, camera, me, uvLayer, uvAuras, viewmodel, debug, storage, tracers, netClient, post, scene, targets, ghosts, map }); // F5-06, F5-07, F5-09, F5-01 e F5-11 (Executor)
 let lastFrame = performance.now();
 // Diagnóstico do mouse no F3 (bug relatado: câmera travada na corrida na parede).
 let lastFrameMouse = { x: 0, y: 0 };
@@ -437,6 +443,7 @@ const loop = createLoop({
   // Lógica em passos fixos: mesma física em qualquer FPS.
   update(dt) {
     cube.rotation.y += DEMO.CUBE_SPIN_SPEED * dt;
+    cube.userData.update?.(dt, DEMO.CUBE_SPIN_SPEED);
     for (const t of targets) stepTarget(t, map, dt, targetsCfg, me.move);
     // F3-05: na sala (conectado), o servidor decide a vida e as mortes e o tiro acerta os outros
     // jogadores (100 ms no passado, como desenhados). Se a conexão cair, volta às regras de sozinho.
