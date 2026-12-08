@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { prepararModelo } from './ktx2.js';
+import { carregarModelo } from './ktx2.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { VIEWMODEL } from '../config/camera.js';
 import { COMBAT_FX } from '../config/combatFx.js';
@@ -1455,8 +1455,7 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
       const entries = Object.entries(GLB_WEAPONS);
       await Promise.all(
         entries.map(([id, spec]) =>
-          loader
-            .loadAsync(prepararModelo(loader, spec.url))
+          carregarModelo(loader, spec.url)
             .then((gltf) => {
               // Qualidade baixa: imagens das armas em no máximo 512 (menos memória e abertura mais rápida).
               if (getArtQuality() === 'baixa') limitarTexturas(gltf.scene);
@@ -1464,8 +1463,7 @@ export function createViewmodel(cfgIn = VIEWMODEL) {
             })
             .catch((err) => console.warn(`LUZ NEGRA: falha ao carregar ${spec.url}:`, err)),
         ).concat(
-          loader
-            .loadAsync(prepararModelo(loader, (cfg.BRACOS ?? VIEWMODEL.BRACOS).URL))
+          carregarModelo(loader, (cfg.BRACOS ?? VIEWMODEL.BRACOS).URL)
             .then((gltf) => {
               if (getArtQuality() === 'baixa') limitarTexturas(gltf.scene);
               bracos.attach(gltf.scene, armLedMat, [armHemi, dirLight, ...armPoints]); // braço: só as luzes que espelham a cena

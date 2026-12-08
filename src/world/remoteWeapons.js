@@ -7,7 +7,7 @@
 // Materiais 100% padrão Three.js (compatível com WebGPU, zero alocação por quadro).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { prepararModelo } from './ktx2.js';
+import { carregarModelo } from './ktx2.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { getArtQuality } from '../config/artPalette.js';
 import { limitarTexturas } from './limitarTexturas.js';
@@ -152,7 +152,7 @@ function loadWeaponTemplate(id) {
   const cfg = WEAPON_POSES[key];
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const p = loader.loadAsync(prepararModelo(loader, cfg.url)).then((gltf) => {
+  const p = carregarModelo(loader, cfg.url).then((gltf) => {
     if (getArtQuality() === 'baixa') limitarTexturas(gltf.scene);
     const holder = new THREE.Group();
     holder.name = `RemoteWeapon_${key}`;

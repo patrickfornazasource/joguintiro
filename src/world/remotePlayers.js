@@ -10,7 +10,7 @@
 // - Zero alocação por quadro; descarte limpo ao sair da sala.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { prepararModelo } from './ktx2.js';
+import { carregarModelo } from './ktx2.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { NET, PLAYER, REMOTE_VIEW } from '../../shared/constants.js';
@@ -150,7 +150,7 @@ function loadRunnerTemplate() {
 
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  templatePromise = loader.loadAsync(prepararModelo(loader, RUNNER_MODEL_URL)).then((gltf) => {
+  templatePromise = carregarModelo(loader, RUNNER_MODEL_URL).then((gltf) => {
     // Qualidade baixa: imagens do corredor em no máximo 512 (menos memória e abertura mais rápida).
     if (getArtQuality() === 'baixa') limitarTexturas(gltf.scene);
     let sharedPbrMat = null;

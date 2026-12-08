@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { temFormatoComprimido, urlKtx2DaArte, urlKtx2DoModelo, ktx2Ativo, iniciarKtx2 } from '../src/world/ktx2.js';
+import { temFormatoComprimido, urlKtx2DaArte, urlKtx2DoModelo, ktx2Ativo, iniciarKtx2, carregarModelo } from '../src/world/ktx2.js';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUB = path.join(RAIZ, 'public');
@@ -26,6 +26,22 @@ test('sem formato comprimido na placa, fica a reserva (webp e glb originais)', (
   // Fora do navegador (e na qualidade baixa) nunca liga.
   assert.equal(iniciarKtx2({}, 'alta'), false);
   assert.equal(ktx2Ativo(), false);
+});
+
+test('sem KTX2 ligado, o modelo vem do .glb original (reserva)', async () => {
+  const pedidos = [];
+  const falso = { setKTX2Loader: () => assert.fail('não devia ligar o KTX2'), loadAsync: async (u) => (pedidos.push(u), { scene: u }) };
+  const g = await carregarModelo(falso, '/models/bracos.glb');
+  assert.deepEqual(pedidos, ['/models/bracos.glb']);
+  assert.equal(g.scene, '/models/bracos.glb');
+});
+
+test('os modelos usam carregarModelo (com a reserva), não o endereço KTX2 direto', () => {
+  for (const arq of ['viewmodel.js', 'remotePlayers.js', 'remoteWeapons.js']) {
+    const src = fs.readFileSync(path.join(RAIZ, 'src/world', arq), 'utf8');
+    assert.ok(src.includes('carregarModelo(loader'), `${arq} sem carregarModelo`);
+    assert.ok(!/loadAsync\([^)]*glb/.test(src), `${arq} carrega .glb sem a reserva`);
+  }
 });
 
 for (const pasta of ['superficies', 'pecas']) {

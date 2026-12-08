@@ -13,6 +13,8 @@ export const BASIS_PASTA = '/basis/';
 
 let loader = null;
 let ativo = false;
+/** Promessa: true quando o decodificador Basis abriu (sem ele, os modelos usam o .glb original). */
+let decodificadorPronto = Promise.resolve(false);
 
 /** Algum formato comprimido que a placa lê direto (sem isso o Basis abriria a imagem inteira). */
 export function temFormatoComprimido(cfg) {
@@ -37,6 +39,13 @@ export function iniciarKtx2(renderer, quality = getArtQuality()) {
     }
     loader = k;
     ativo = true;
+    decodificadorPronto = k.init().then(
+      () => true,
+      (err) => {
+        console.warn('LUZ NEGRA: decodificador de texturas comprimidas não abriu; usando os modelos originais.', err);
+        return false;
+      },
+    );
   } catch (err) {
     console.warn('LUZ NEGRA: texturas comprimidas indisponíveis; usando as originais.', err);
   }
@@ -58,11 +67,41 @@ export function urlKtx2DoModelo(url) {
   return url.replace(/^\/models\/([^/]+\.glb)$/, '/models/ktx2/$1');
 }
 
-/** Liga o KTX2 num GLTFLoader e devolve o endereço do modelo a carregar (comprimido ou original). */
-export function prepararModelo(gltfLoader, url) {
-  if (!ativo) return url;
-  gltfLoader.setKTX2Loader(loader);
-  return urlKtx2DoModelo(url);
+/**
+ * Carrega um modelo .glb: a versão com texturas comprimidas quando o KTX2 está ligado e, se ela falhar
+ * (arquivo, decodificador ou placa), o .glb original. Devolve a mesma promessa do loadAsync.
+ */
+export function carregarModelo(gltfLoader, url) {
+  if (!ativo) return gltfLoader.loadAsync(url);
+  return decodificadorPronto.then((ok) => {
+    if (!ok) return gltfLoader.loadAsync(url);
+    gltfLoader.setKTX2Loader(loader);
+    return gltfLoader.loadAsync(urlKtx2DoModelo(url)).catch((err) => {
+      console.warn(`LUZ NEGRA: modelo comprimido falhou, usando o original ${url}:`, err);
+      return gltfLoader.loadAsync(url);
+    });
+  });
+}
+
+/** Vira a textura vazia numa textura comum com a imagem webp original (reserva quando o KTX2 falha). */
+function usarReservaWebp(tex, url, fim) {
+  new THREE.ImageLoader().load(
+    url,
+    (img) => {
+      tex.isCompressedTexture = false;
+      tex.image = img;
+      tex.mipmaps = [];
+      tex.format = THREE.RGBAFormat;
+      tex.type = THREE.UnsignedByteType;
+      tex.flipY = true; // como o TextureLoader
+      tex.generateMipmaps = true;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.needsUpdate = true;
+      fim();
+    },
+    undefined,
+    () => fim(),
+  );
 }
 
 /**
@@ -90,8 +129,8 @@ export function carregarArteKtx2(url, fim = () => {}) {
     },
     undefined,
     (err) => {
-      console.warn(`LUZ NEGRA: falha ao carregar ${urlK}:`, err);
-      fim();
+      console.warn(`LUZ NEGRA: textura comprimida falhou, usando o original ${url}:`, err);
+      usarReservaWebp(tex, url, fim);
     },
   );
   return tex;
